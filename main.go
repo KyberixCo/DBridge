@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 
 	"github.com/wailsapp/wails/v2"
@@ -17,6 +18,7 @@ import (
 	"oramcp/backend/audit"
 	"oramcp/backend/mcp"
 	"oramcp/backend/oracle"
+	"oramcp/backend/sshbridge"
 	"oramcp/backend/storage"
 )
 
@@ -90,9 +92,19 @@ func runStdioMCP(args []string) error {
 
 	ora := oracle.NewClientManager()
 	aud := audit.NewAuditManager(500)
+	if err := aud.EnablePersistence(filepath.Join(cfg.Dir(), "audit")); err != nil {
+		fmt.Fprintf(os.Stderr, "dbridge: audit log persistence disabled: %v\n", err)
+	}
 	server := mcp.NewMCPServer(cfg, ora, aud)
 	if err := server.SetRequestTimeout(opts.timeout); err != nil {
 		return err
+	}
+	if opts.noSSH {
+		server.DisableSSH()
+	} else {
+		sshMgr := sshbridge.NewManager()
+		defer sshMgr.Close()
+		server.SetSSHExecutor(sshMgr)
 	}
 	if opts.inspect {
 		if err := server.ConfigureInspection(opts.connectionID); err != nil {

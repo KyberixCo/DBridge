@@ -2,9 +2,13 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -15,6 +19,7 @@ import (
 	"oramcp/backend/models"
 	"oramcp/backend/oracle"
 	"oramcp/backend/security"
+	"oramcp/backend/sshbridge"
 	"oramcp/backend/storage"
 )
 
@@ -25,6 +30,19 @@ type App struct {
 	oracleMgr *oracle.ClientManager
 	auditMgr  *audit.AuditManager
 	mcpServer *mcp.MCPServer
+	sshMgr    *sshbridge.Manager
+
+	httpToken string
+	cancelBg  context.CancelFunc
+
+	stagedMu   sync.Mutex
+	stagedKeys map[string]stagedKey
+}
+
+type stagedKey struct {
+	name    string
+	content string
+	expires time.Time
 }
 
 // NewApp creates a new App application struct.
@@ -36,14 +54,43 @@ func NewApp() *App {
 
 	ora := oracle.NewClientManager()
 	aud := audit.NewAuditManager(500)
+	if cfg != nil {
+		if err := aud.EnablePersistence(filepath.Join(cfg.Dir(), "audit")); err != nil {
+			fmt.Printf("Warning: audit persistence disabled: %v\n", err)
+		}
+	}
 	srv := mcp.NewMCPServer(cfg, ora, aud)
+	sshMgr := sshbridge.NewManager()
+	srv.SetSSHExecutor(sshMgr)
+
+	token := ""
+	if cfg != nil {
+		if t, err := cfg.GetHTTPToken(); err == nil {
+			token = t
+		} else {
+			fmt.Printf("Warning: could not persist HTTP token in OS keychain (%v); using an ephemeral token\n", err)
+		}
+	}
+	if token == "" {
+		token = randomHex(32)
+	}
+	srv.SetHTTPToken(token)
 
 	return &App{
-		configMgr: cfg,
-		oracleMgr: ora,
-		auditMgr:  aud,
-		mcpServer: srv,
+		configMgr:  cfg,
+		oracleMgr:  ora,
+		auditMgr:   aud,
+		mcpServer:  srv,
+		sshMgr:     sshMgr,
+		httpToken:  token,
+		stagedKeys: make(map[string]stagedKey),
 	}
+}
+
+func randomHex(n int) string {
+	raw := make([]byte, n)
+	_, _ = rand.Read(raw)
+	return hex.EncodeToString(raw)
 }
 
 // startup is called when the app starts.
@@ -56,6 +103,11 @@ func (a *App) startup(ctx context.Context) {
 			runtime.EventsEmit(a.ctx, "mcp:audit", entry)
 		}
 	})
+
+	// Surface MCP activity from IDE-launched STDIO processes in the audit view.
+	bg, cancel := context.WithCancel(context.Background())
+	a.cancelBg = cancel
+	go a.auditMgr.Follow(bg, 2*time.Second)
 
 	// Start local MCP HTTP/SSE server
 	port := a.configMgr.GetMCPPort()
@@ -93,6 +145,12 @@ func (a *App) domReady(ctx context.Context) {
 func (a *App) shutdown(ctx context.Context) {
 	if a.mcpServer != nil {
 		_ = a.mcpServer.StopHTTP()
+	}
+	if a.cancelBg != nil {
+		a.cancelBg()
+	}
+	if a.sshMgr != nil {
+		a.sshMgr.Close()
 	}
 }
 
@@ -243,22 +301,272 @@ func (a *App) ClearAuditLogs() error {
 	return nil
 }
 
-// --- Assisted & Automated Client Integrations ---
+// --- MCP Client Discovery & Configuration ---
 
-func (a *App) AutoConfigureClaude() (string, error) {
-	port := a.configMgr.GetMCPPort()
-	return integrations.AutoConfigureClaude(port)
+// DetectMCPClients lists IDE/agent clients, whether they are installed and configured.
+func (a *App) DetectMCPClients(workspaceDir string) []models.MCPClientTarget {
+	return integrations.Targets(workspaceDir)
 }
 
-func (a *App) AutoConfigureVSCode(targetDir string, transport string) (string, error) {
-	port := a.configMgr.GetMCPPort()
-	return integrations.AutoConfigureVSCodeWorkspace(targetDir, transport, port)
+// ConfigureMCPClient registers dbridge in a client. transport is "stdio" or "http".
+func (a *App) ConfigureMCPClient(clientID, workspaceDir, transport string, inspect, noSSH bool) (string, error) {
+	return integrations.Configure(clientID, integrations.Options{
+		Transport:    transport,
+		Inspect:      inspect,
+		NoSSH:        noSSH,
+		Port:         a.configMgr.GetMCPPort(),
+		Token:        a.httpToken,
+		WorkspaceDir: workspaceDir,
+	})
 }
 
-func (a *App) AutoConfigureCursor() (string, error) {
-	port := a.configMgr.GetMCPPort()
-	return integrations.AutoConfigureCursor(port)
+// GetMCPLaunchCommand returns the STDIO command line clients should run.
+func (a *App) GetMCPLaunchCommand() (map[string]interface{}, error) {
+	exe, err := integrations.ResolveExecutable()
+	if err != nil {
+		return nil, err
+	}
+	return map[string]interface{}{"command": exe, "args": integrations.LaunchArgs(integrations.Options{})}, nil
 }
+
+// SelectWorkspaceFolder asks for a project folder for workspace-scoped configuration.
+func (a *App) SelectWorkspaceFolder() (string, error) {
+	if a.ctx == nil {
+		return "", fmt.Errorf("application context is not ready")
+	}
+	return runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{Title: "Select workspace folder"})
+}
+
+// GetMCPHTTPToken returns the bearer token required by the local HTTP transport.
+func (a *App) GetMCPHTTPToken() string { return a.httpToken }
+
+// RotateMCPHTTPToken invalidates the current HTTP token immediately.
+func (a *App) RotateMCPHTTPToken() (string, error) {
+	token, err := a.configMgr.RotateHTTPToken()
+	if err != nil {
+		return "", err
+	}
+	a.httpToken = token
+	a.mcpServer.SetHTTPToken(token)
+	a.auditMgr.Record(models.AuditLogEntry{ClientInfo: "desktop-ui", ToolName: "rotate_http_token", Kind: "mcp", Allowed: true, Reason: "operator rotated the HTTP bearer token"})
+	return token, nil
+}
+
+// --- Audit integrity ---
+
+// VerifyAuditLog recomputes the hash chains of the persistent audit log.
+func (a *App) VerifyAuditLog() models.AuditVerification {
+	dir := a.auditMgr.Dir()
+	if dir == "" {
+		return models.AuditVerification{OK: false, Problems: []string{"audit persistence is disabled"}, Files: []string{}}
+	}
+	return audit.Verify(dir)
+}
+
+// GetAuditLogDir returns where the append-only audit files live.
+func (a *App) GetAuditLogDir() string { return a.auditMgr.Dir() }
+
+// --- SSH Bridge ---
+
+func (a *App) GetSSHProfiles() []models.SSHProfile {
+	return a.configMgr.GetSSHProfiles()
+}
+
+// StageSSHKeyFile reads a private key chosen by the operator and keeps it in backend
+// memory; the UI only receives a short-lived token and the key's public metadata.
+func (a *App) StageSSHKeyFile() (*models.StagedSSHKey, error) {
+	if a.ctx == nil {
+		return nil, fmt.Errorf("application context is not ready")
+	}
+	path, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
+		Title: "Select SSH private key (OpenSSH, PEM or PuTTY .ppk)",
+		Filters: []runtime.FileFilter{
+			{DisplayName: "Private keys (*.ppk, *.pem, id_*)", Pattern: "*.ppk;*.pem;*.key;id_*"},
+			{DisplayName: "All Files (*.*)", Pattern: "*.*"},
+		},
+	})
+	if err != nil || path == "" {
+		return nil, err
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if info.Size() > sshbridge.MaxPrivateKeySize {
+		return nil, fmt.Errorf("file is too large to be a private key")
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	keyInfo, err := sshbridge.InspectPrivateKey(data, nil)
+	if err != nil {
+		return nil, err
+	}
+	token := randomHex(16)
+	a.stagedMu.Lock()
+	for t, k := range a.stagedKeys {
+		if time.Now().After(k.expires) {
+			delete(a.stagedKeys, t)
+		}
+	}
+	a.stagedKeys[token] = stagedKey{name: filepath.Base(path), content: string(data), expires: time.Now().Add(15 * time.Minute)}
+	a.stagedMu.Unlock()
+	return &models.StagedSSHKey{
+		Token: token, FileName: filepath.Base(path), Format: keyInfo.Format, Encrypted: keyInfo.Encrypted,
+		KeyType: keyInfo.KeyType, PublicKeySHA256: keyInfo.PublicKeySHA256,
+	}, nil
+}
+
+func (a *App) stagedKey(token string, consume bool) (stagedKey, bool) {
+	a.stagedMu.Lock()
+	defer a.stagedMu.Unlock()
+	k, ok := a.stagedKeys[token]
+	if !ok || time.Now().After(k.expires) {
+		delete(a.stagedKeys, token)
+		return stagedKey{}, false
+	}
+	if consume {
+		delete(a.stagedKeys, token)
+	}
+	return k, true
+}
+
+// resolveSSHCredentials merges secrets typed in the form with those already stored.
+func (a *App) resolveSSHCredentials(p *models.SSHProfile, consumeStaged bool) (sshbridge.Credentials, error) {
+	var stored storage.SSHSecrets
+	if p.ID != "" {
+		if _, ok := a.configMgr.GetSSHProfile(p.ID); ok {
+			var err error
+			if stored, err = a.configMgr.GetSSHSecrets(p.ID); err != nil {
+				return sshbridge.Credentials{}, err
+			}
+		}
+	}
+	if p.StagedKeyToken != "" {
+		k, ok := a.stagedKey(p.StagedKeyToken, consumeStaged)
+		if !ok {
+			return sshbridge.Credentials{}, errors.New("the selected key file expired; select it again")
+		}
+		p.PrivateKey, p.KeyFileName = k.content, k.name
+	}
+	creds := sshbridge.Credentials{Password: stored.Password, PrivateKey: stored.PrivateKey, Passphrase: stored.Passphrase}
+	if p.Password != "" {
+		creds.Password = p.Password
+	}
+	if p.PrivateKey != "" {
+		creds.PrivateKey = p.PrivateKey
+	}
+	if p.KeyPassphrase != "" {
+		creds.Passphrase = p.KeyPassphrase
+	} else if p.ClearPassphrase {
+		creds.Passphrase = ""
+	}
+	return creds, nil
+}
+
+func (a *App) SaveSSHProfile(p models.SSHProfile) (*models.SSHProfile, error) {
+	isNew := p.ID == ""
+	if isNew {
+		p.ID = "ssh-" + randomHex(8)
+		p.CreatedAt = time.Now()
+	}
+	p.UpdatedAt = time.Now()
+	p.Policy = sshbridge.NormalizePolicy(p.Policy)
+	if err := sshbridge.ValidatePolicy(p.Policy); err != nil {
+		return nil, err
+	}
+	creds, err := a.resolveSSHCredentials(&p, true)
+	if err != nil {
+		return nil, err
+	}
+	switch p.AuthMethod {
+	case models.SSHAuthKey:
+		if creds.PrivateKey == "" {
+			return nil, errors.New("a private key is required for key authentication")
+		}
+		info, err := sshbridge.InspectPrivateKey([]byte(creds.PrivateKey), []byte(creds.Passphrase))
+		if err != nil {
+			return nil, err
+		}
+		if info.PublicKeySHA256 == "" {
+			return nil, errors.New("the private key is encrypted: enter its passphrase so DBridge can use it unattended")
+		}
+		if p.PrivateKey != "" {
+			p.KeyFormat, p.KeyType, p.PublicKeySHA256 = info.Format, info.KeyType, info.PublicKeySHA256
+			if p.KeyFileName == "" {
+				p.KeyFileName = "pasted key"
+			}
+		}
+	case models.SSHAuthPassword:
+		if creds.Password == "" {
+			return nil, errors.New("a password is required for password authentication")
+		}
+	}
+	saved, err := a.configMgr.SaveSSHProfile(p)
+	a.sshMgr.Invalidate(p.ID)
+	if err != nil {
+		return nil, err
+	}
+	a.auditMgr.Record(models.AuditLogEntry{ClientInfo: "desktop-ui", ToolName: "ssh_profile_saved", Kind: "ssh", Target: saved.Name, Allowed: true, Reason: fmt.Sprintf("operator saved SSH profile (mode %s, mcp %v)", saved.Policy.Mode, saved.MCPEnabled)})
+	return &saved, nil
+}
+
+func (a *App) DeleteSSHProfile(id string) error {
+	a.sshMgr.Invalidate(id)
+	profile, _ := a.configMgr.GetSSHProfile(id)
+	if err := a.configMgr.DeleteSSHProfile(id); err != nil {
+		return err
+	}
+	a.auditMgr.Record(models.AuditLogEntry{ClientInfo: "desktop-ui", ToolName: "ssh_profile_deleted", Kind: "ssh", Target: profile.Name, Allowed: true, Reason: "operator deleted SSH profile and its keychain secrets"})
+	return nil
+}
+
+// TestSSHProfile checks reachability and, once the host key is trusted, authentication.
+func (a *App) TestSSHProfile(p models.SSHProfile) models.SSHTestResult {
+	if p.Port == 0 {
+		p.Port = 22
+	}
+	if stored, ok := a.configMgr.GetSSHProfile(p.ID); ok && stored.Host == p.Host && stored.Port == p.Port {
+		p.HostKeyFingerprint = stored.HostKeyFingerprint
+	} else {
+		p.HostKeyFingerprint = ""
+	}
+	creds, err := a.resolveSSHCredentials(&p, false)
+	if err != nil {
+		return models.SSHTestResult{Message: err.Error()}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	return a.sshMgr.Test(ctx, p, creds)
+}
+
+// TrustSSHHostKey pins a fingerprint returned by TestSSHProfile.
+func (a *App) TrustSSHHostKey(id, fingerprint, algorithm string) (*models.SSHProfile, error) {
+	saved, err := a.configMgr.TrustSSHHostKey(id, fingerprint, algorithm)
+	a.sshMgr.Invalidate(id)
+	if err != nil {
+		return nil, err
+	}
+	a.auditMgr.Record(models.AuditLogEntry{ClientInfo: "desktop-ui", ToolName: "ssh_host_key_trusted", Kind: "ssh", Target: saved.Name, Query: fingerprint, Allowed: true, Reason: "operator pinned host key " + algorithm})
+	return &saved, nil
+}
+
+// SetSSHProfileMCPEnabled exposes or hides a host from MCP agents.
+func (a *App) SetSSHProfileMCPEnabled(id string, enabled bool) (*models.SSHProfile, error) {
+	saved, err := a.configMgr.SetSSHMCPEnabled(id, enabled)
+	if err != nil {
+		return nil, err
+	}
+	if !enabled {
+		a.sshMgr.Invalidate(id)
+	}
+	a.auditMgr.Record(models.AuditLogEntry{ClientInfo: "desktop-ui", ToolName: "ssh_mcp_access", Kind: "ssh", Target: saved.Name, Allowed: true, Reason: fmt.Sprintf("operator set MCP access to %v", enabled)})
+	return &saved, nil
+}
+
+// GetDefaultSSHPolicy returns the secure defaults for new hosts.
+func (a *App) GetDefaultSSHPolicy() models.SSHPolicy { return models.DefaultSSHPolicy() }
 
 // --- TNS Discovery & Parsing ---
 

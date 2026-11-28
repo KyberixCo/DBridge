@@ -1,10 +1,16 @@
 package storage
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
+	"time"
 
 	"oramcp/backend/models"
 )
@@ -15,6 +21,7 @@ type AppConfig struct {
 	Connections        []models.ConnectionProfile `json:"connections"`
 	SecurityPolicy     models.SecurityPolicy      `json:"securityPolicy"`
 	MCPPort            int                        `json:"mcpPort"`
+	SSHProfiles        []models.SSHProfile        `json:"sshProfiles"`
 }
 
 // ConfigManager handles loading and persisting configurations safely.
@@ -23,6 +30,10 @@ type ConfigManager struct {
 	filePath  string
 	config    AppConfig
 	secretMgr *SecretManager
+
+	// Last observed on-disk state, used to pick up edits made by another dbridge process.
+	modTime time.Time
+	size    int64
 }
 
 // NewConfigManager initializes the configuration manager and loads existing configuration.
@@ -44,15 +55,43 @@ func NewConfigManager() (*ConfigManager, error) {
 			Connections:    make([]models.ConnectionProfile, 0),
 			SecurityPolicy: models.DefaultSecurityPolicy(),
 			MCPPort:        8085,
+			SSHProfiles:    make([]models.SSHProfile, 0),
 		},
 	}
 
 	if err := cm.load(); err != nil {
-		// If file doesn't exist, save defaults
+		if !errors.Is(err, os.ErrNotExist) {
+			// Never silently replace a damaged config with defaults: keep a copy for recovery.
+			backup := fmt.Sprintf("%s.corrupt-%d", cfgPath, time.Now().Unix())
+			_ = os.Rename(cfgPath, backup)
+			fmt.Fprintf(os.Stderr, "dbridge: configuration was unreadable (%v); moved to %s\n", err, backup)
+		}
 		_ = cm.save()
 	}
 
 	return cm, nil
+}
+
+// RefreshIfChanged reloads the configuration when another process (for example the
+// desktop UI while an IDE runs dbridge over STDIO) changed it. Revoking SSH access in
+// the UI therefore takes effect on the next tool call.
+func (cm *ConfigManager) RefreshIfChanged() error {
+	if cm == nil || cm.filePath == "" {
+		return nil
+	}
+	info, err := os.Stat(cm.filePath)
+	if err != nil {
+		return err
+	}
+	cm.mu.RLock()
+	unchanged := info.ModTime().Equal(cm.modTime) && info.Size() == cm.size
+	cm.mu.RUnlock()
+	if unchanged {
+		return nil
+	}
+	cm.mu.Lock()
+	defer cm.mu.Unlock()
+	return cm.load()
 }
 
 func (cm *ConfigManager) load() error {
@@ -63,6 +102,15 @@ func (cm *ConfigManager) load() error {
 	var cfg AppConfig
 	if err := json.Unmarshal(data, &cfg); err != nil {
 		return err
+	}
+	if info, err := os.Stat(cm.filePath); err == nil {
+		cm.modTime, cm.size = info.ModTime(), info.Size()
+	}
+	if cfg.SSHProfiles == nil {
+		cfg.SSHProfiles = make([]models.SSHProfile, 0)
+	}
+	for i := range cfg.SSHProfiles {
+		scrubSSHSecrets(&cfg.SSHProfiles[i])
 	}
 	if cfg.MCPPort == 0 {
 		cfg.MCPPort = 8085
@@ -101,12 +149,53 @@ func (cm *ConfigManager) save() error {
 		scrubbedConns[i] = scrubbed
 	}
 	scrubbedConfig.Connections = scrubbedConns
+	scrubbedSSH := make([]models.SSHProfile, len(cm.config.SSHProfiles))
+	for i, p := range cm.config.SSHProfiles {
+		scrubSSHSecrets(&p)
+		scrubbedSSH[i] = p
+	}
+	scrubbedConfig.SSHProfiles = scrubbedSSH
 
 	data, err := json.MarshalIndent(scrubbedConfig, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(cm.filePath, data, 0600)
+	if err := writeFileAtomic(cm.filePath, data, 0600); err != nil {
+		return err
+	}
+	if info, err := os.Stat(cm.filePath); err == nil {
+		cm.modTime, cm.size = info.ModTime(), info.Size()
+	}
+	return nil
+}
+
+// writeFileAtomic writes via a synced temporary file and rename, so readers in other
+// processes never observe a partially written file and a crash cannot truncate it.
+func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	defer os.Remove(name)
+	_ = tmp.Chmod(perm) // CreateTemp already uses 0600; Windows ignores POSIX modes.
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(name, path)
+}
+
+func scrubSSHSecrets(p *models.SSHProfile) {
+	p.Password, p.PrivateKey, p.KeyPassphrase, p.StagedKeyToken = "", "", "", ""
+	p.ClearPassphrase = false
 }
 
 // GetConfig returns a copy of the configuration.
@@ -278,4 +367,244 @@ func (cm *ConfigManager) SetMCPPort(port int) error {
 	defer cm.mu.Unlock()
 	cm.config.MCPPort = port
 	return cm.save()
+}
+
+// SSHSecrets are the keychain-held credentials of one SSH profile.
+type SSHSecrets struct {
+	Password   string
+	PrivateKey string
+	Passphrase string
+}
+
+func sshSecretKey(id, kind string) string { return "ssh:" + id + ":" + kind }
+
+// GetSSHProfiles returns all SSH profiles without secret material.
+func (cm *ConfigManager) GetSSHProfiles() []models.SSHProfile {
+	cm.mu.RLock()
+	defer cm.mu.RUnlock()
+	out := make([]models.SSHProfile, len(cm.config.SSHProfiles))
+	copy(out, cm.config.SSHProfiles)
+	for i := range out {
+		scrubSSHSecrets(&out[i])
+		out[i].Policy.AllowedCommands = append([]string{}, out[i].Policy.AllowedCommands...)
+		out[i].Policy.DeniedPatterns = append([]string{}, out[i].Policy.DeniedPatterns...)
+	}
+	return out
+}
+
+// GetSSHProfile returns one profile without secrets.
+func (cm *ConfigManager) GetSSHProfile(id string) (models.SSHProfile, bool) {
+	for _, p := range cm.GetSSHProfiles() {
+		if p.ID == id {
+			return p, true
+		}
+	}
+	return models.SSHProfile{}, false
+}
+
+// GetSSHSecrets resolves credentials from the OS keychain. Only the SSH bridge should call it.
+func (cm *ConfigManager) GetSSHSecrets(id string) (SSHSecrets, error) {
+	var s SSHSecrets
+	var err error
+	if s.Password, err = cm.secretMgr.GetPassword(sshSecretKey(id, "password")); err != nil {
+		return s, err
+	}
+	if s.PrivateKey, err = cm.secretMgr.GetLargeSecret(sshSecretKey(id, "key")); err != nil {
+		return s, err
+	}
+	if s.Passphrase, err = cm.secretMgr.GetPassword(sshSecretKey(id, "passphrase")); err != nil {
+		return s, err
+	}
+	return s, nil
+}
+
+// SaveSSHProfile creates or updates a profile. Secrets present in the profile are moved
+// into the keychain; host-key trust fields are preserved from the stored profile and can
+// only change through TrustSSHHostKey. Changing the endpoint revokes trust and MCP access.
+func (cm *ConfigManager) SaveSSHProfile(p models.SSHProfile) (models.SSHProfile, error) {
+	p.Name, p.Host, p.Username = strings.TrimSpace(p.Name), strings.TrimSpace(p.Host), strings.TrimSpace(p.Username)
+	if p.ID == "" || p.Name == "" || p.Host == "" || p.Username == "" {
+		return p, errors.New("SSH profile requires id, name, host and username")
+	}
+	if strings.ContainsAny(p.Host, " \t\r\n/@") {
+		return p, errors.New("host must be a hostname or IP address")
+	}
+	if p.Port == 0 {
+		p.Port = 22
+	}
+	if p.Port < 1 || p.Port > 65535 {
+		return p, errors.New("port must be between 1 and 65535")
+	}
+	if p.AuthMethod != models.SSHAuthPassword && p.AuthMethod != models.SSHAuthKey {
+		return p, errors.New("auth method must be password or key")
+	}
+
+	cm.mu.Lock()
+	defer cm.mu.Unlock()
+
+	index := -1
+	for i, existing := range cm.config.SSHProfiles {
+		if existing.ID == p.ID {
+			index = i
+			break
+		}
+	}
+	if index >= 0 {
+		old := cm.config.SSHProfiles[index]
+		p.CreatedAt = old.CreatedAt
+		p.HostKeyFingerprint, p.HostKeyAlgorithm, p.HostKeyTrustedAt = old.HostKeyFingerprint, old.HostKeyAlgorithm, old.HostKeyTrustedAt
+		p.HasPassword, p.HasPrivateKey, p.HasPassphrase = old.HasPassword, old.HasPrivateKey, old.HasPassphrase
+		if p.PrivateKey == "" {
+			p.KeyFileName, p.KeyFormat, p.KeyType, p.PublicKeySHA256 = old.KeyFileName, old.KeyFormat, old.KeyType, old.PublicKeySHA256
+		}
+		if !strings.EqualFold(old.Host, p.Host) || old.Port != p.Port {
+			p.HostKeyFingerprint, p.HostKeyAlgorithm, p.HostKeyTrustedAt = "", "", nil
+		}
+	} else {
+		p.HostKeyFingerprint, p.HostKeyAlgorithm, p.HostKeyTrustedAt = "", "", nil
+		p.HasPassword, p.HasPrivateKey, p.HasPassphrase = false, false, false
+	}
+	if p.HostKeyFingerprint == "" {
+		p.MCPEnabled = false
+	}
+
+	sm := cm.secretMgr
+	switch p.AuthMethod {
+	case models.SSHAuthPassword:
+		if p.Password != "" {
+			if err := sm.SetPassword(sshSecretKey(p.ID, "password"), p.Password); err != nil {
+				return p, err
+			}
+			p.HasPassword = true
+		}
+		_ = sm.DeleteLargeSecret(sshSecretKey(p.ID, "key"))
+		_ = sm.DeletePassword(sshSecretKey(p.ID, "passphrase"))
+		p.HasPrivateKey, p.HasPassphrase = false, false
+		p.KeyFileName, p.KeyFormat, p.KeyType, p.PublicKeySHA256 = "", "", "", ""
+	case models.SSHAuthKey:
+		if p.PrivateKey != "" {
+			if err := sm.SetLargeSecret(sshSecretKey(p.ID, "key"), p.PrivateKey); err != nil {
+				return p, err
+			}
+			p.HasPrivateKey = true
+		}
+		if p.KeyPassphrase != "" {
+			if err := sm.SetPassword(sshSecretKey(p.ID, "passphrase"), p.KeyPassphrase); err != nil {
+				return p, err
+			}
+			p.HasPassphrase = true
+		} else if p.ClearPassphrase {
+			_ = sm.DeletePassword(sshSecretKey(p.ID, "passphrase"))
+			p.HasPassphrase = false
+		}
+		_ = sm.DeletePassword(sshSecretKey(p.ID, "password"))
+		p.HasPassword = false
+	}
+
+	scrubSSHSecrets(&p)
+	if index >= 0 {
+		cm.config.SSHProfiles[index] = p
+	} else {
+		cm.config.SSHProfiles = append(cm.config.SSHProfiles, p)
+	}
+	return p, cm.save()
+}
+
+// DeleteSSHProfile removes a profile and purges its keychain secrets.
+func (cm *ConfigManager) DeleteSSHProfile(id string) error {
+	cm.mu.Lock()
+	defer cm.mu.Unlock()
+	filtered := make([]models.SSHProfile, 0, len(cm.config.SSHProfiles))
+	for _, p := range cm.config.SSHProfiles {
+		if p.ID != id {
+			filtered = append(filtered, p)
+		}
+	}
+	cm.config.SSHProfiles = filtered
+	_ = cm.secretMgr.DeletePassword(sshSecretKey(id, "password"))
+	_ = cm.secretMgr.DeleteLargeSecret(sshSecretKey(id, "key"))
+	_ = cm.secretMgr.DeletePassword(sshSecretKey(id, "passphrase"))
+	return cm.save()
+}
+
+func (cm *ConfigManager) updateSSHProfile(id string, mutate func(*models.SSHProfile) error) (models.SSHProfile, error) {
+	cm.mu.Lock()
+	defer cm.mu.Unlock()
+	for i := range cm.config.SSHProfiles {
+		if cm.config.SSHProfiles[i].ID == id {
+			previous := cm.config.SSHProfiles[i]
+			if err := mutate(&cm.config.SSHProfiles[i]); err != nil {
+				cm.config.SSHProfiles[i] = previous
+				return previous, err
+			}
+			cm.config.SSHProfiles[i].UpdatedAt = time.Now()
+			if err := cm.save(); err != nil {
+				cm.config.SSHProfiles[i] = previous
+				return previous, err
+			}
+			return cm.config.SSHProfiles[i], nil
+		}
+	}
+	return models.SSHProfile{}, fmt.Errorf("SSH profile %q not found", id)
+}
+
+// TrustSSHHostKey pins the host key fingerprint confirmed by the operator.
+func (cm *ConfigManager) TrustSSHHostKey(id, fingerprint, algorithm string) (models.SSHProfile, error) {
+	fingerprint = strings.TrimSpace(fingerprint)
+	if !strings.HasPrefix(fingerprint, "SHA256:") || len(fingerprint) < 20 {
+		return models.SSHProfile{}, errors.New("fingerprint must be an OpenSSH SHA256 fingerprint")
+	}
+	return cm.updateSSHProfile(id, func(p *models.SSHProfile) error {
+		now := time.Now()
+		if p.HostKeyFingerprint != fingerprint {
+			// A different key is a new trust decision: MCP access must be re-enabled explicitly.
+			p.MCPEnabled = p.MCPEnabled && p.HostKeyFingerprint == ""
+		}
+		p.HostKeyFingerprint, p.HostKeyAlgorithm, p.HostKeyTrustedAt = fingerprint, algorithm, &now
+		return nil
+	})
+}
+
+// SetSSHMCPEnabled exposes or hides a host from MCP agents.
+func (cm *ConfigManager) SetSSHMCPEnabled(id string, enabled bool) (models.SSHProfile, error) {
+	return cm.updateSSHProfile(id, func(p *models.SSHProfile) error {
+		if enabled && p.HostKeyFingerprint == "" {
+			return errors.New("trust the host key (Test connection) before exposing this host to MCP")
+		}
+		if enabled && !p.HasPassword && !p.HasPrivateKey {
+			return errors.New("store credentials before exposing this host to MCP")
+		}
+		p.MCPEnabled = enabled
+		return nil
+	})
+}
+
+const httpTokenKey = "mcp:http-token"
+
+// GetHTTPToken returns the bearer token protecting the local HTTP transport,
+// creating one on first use.
+func (cm *ConfigManager) GetHTTPToken() (string, error) {
+	token, err := cm.secretMgr.GetPassword(httpTokenKey)
+	if err == nil && len(token) >= 32 {
+		return token, nil
+	}
+	return cm.RotateHTTPToken()
+}
+
+// RotateHTTPToken replaces the HTTP bearer token; existing HTTP clients must be reconfigured.
+func (cm *ConfigManager) RotateHTTPToken() (string, error) {
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return "", err
+	}
+	token := hex.EncodeToString(raw)
+	if err := cm.secretMgr.SetPassword(httpTokenKey, token); err != nil {
+		return "", err
+	}
+	return token, nil
+}
+
+// Dir returns the dbridge configuration directory.
+func (cm *ConfigManager) Dir() string {
+	return filepath.Dir(cm.filePath)
 }

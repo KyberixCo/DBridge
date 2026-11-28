@@ -23,6 +23,7 @@ export interface Translations {
     navQueries: string;
     navSecurity: string;
     navAudit: string;
+    navSsh: string;
     dbTarget: string;
     noDbTarget: string;
     mcpOnline: string;
@@ -200,6 +201,15 @@ export interface Translations {
     drawerReason: string;
     drawerSqlPayload: string;
     drawerMcpParams: string;
+    colTarget: string;
+    verifyBtn: string;
+    verifyOk: (entries: number, sessions: number) => string;
+    verifyFail: (problems: number) => string;
+    drawerExit: string;
+    drawerHash: string;
+    drawerOutput: string;
+    drawerTarget: string;
+    persistedAt: string;
   };
   mcpModal: {
     title: string;
@@ -238,6 +248,91 @@ export interface Translations {
     claudeGuideTitle: string;
     claudeGuideDesc: string;
   };
+  ssh: {
+    subsystem: string;
+    title: string;
+    description: string;
+    newBtn: string;
+    emptyTitle: string;
+    emptyDesc: string;
+    mcpAccess: string;
+    mcpOn: string;
+    mcpOff: string;
+    hostKey: string;
+    hostKeyTrusted: string;
+    hostKeyMissing: string;
+    auth: string;
+    authPassword: string;
+    authKey: string;
+    mode: string;
+    modeReadOnly: string;
+    modeAllowlist: string;
+    modeFull: string;
+    testBtn: string;
+    testing: string;
+    trustBtn: string;
+    trustConfirm: (fp: string) => string;
+    mismatchWarning: string;
+    knownHostsMatch: string;
+    knownHostsNoMatch: string;
+    confirmDelete: string;
+    confirmFull: string;
+    modalNew: string;
+    modalEdit: string;
+    name: string;
+    host: string;
+    port: string;
+    username: string;
+    descriptionLabel: string;
+    descriptionHint: string;
+    password: string;
+    passwordStored: string;
+    privateKey: string;
+    loadKeyFile: string;
+    pasteKey: string;
+    keyStored: (name: string) => string;
+    passphrase: string;
+    passphraseStored: string;
+    clearPassphrase: string;
+    keyHint: string;
+    policyTitle: string;
+    modeReadOnlyDesc: string;
+    modeAllowlistDesc: string;
+    modeFullDesc: string;
+    allowedCommands: string;
+    allowedCommandsHint: string;
+    deniedPatterns: string;
+    deniedPatternsHint: string;
+    allowFileRead: string;
+    timeout: string;
+    maxOutput: string;
+    rate: string;
+    requiredError: string;
+    saving: string;
+    securityNote: string;
+  };
+  clients: {
+    title: string;
+    desc: string;
+    detected: string;
+    notDetected: string;
+    configured: string;
+    configureBtn: string;
+    reconfigureBtn: string;
+    workspaceBtn: string;
+    transport: string;
+    transportStdio: string;
+    transportHttp: string;
+    noSsh: string;
+    tokenTitle: string;
+    tokenDesc: string;
+    showToken: string;
+    hideToken: string;
+    rotateToken: string;
+    confirmRotate: string;
+    launchCommand: string;
+    restartClientHint: string;
+  };
   languageModal: {
     title: string;
     description: string;
@@ -275,6 +370,7 @@ export const translations: Record<Language, Translations> = {
       navQueries: 'QUERIES & PL/SQL',
       navSecurity: 'MCP PERMISSIONS',
       navAudit: 'AUDIT',
+      navSsh: 'SSH',
       dbTarget: 'DB',
       noDbTarget: 'NO DB ACTIVE',
       mcpOnline: 'MCP: ONLINE',
@@ -452,6 +548,15 @@ export const translations: Record<Language, Translations> = {
       drawerReason: 'SECURITY REASON / BLOCK INFO:',
       drawerSqlPayload: 'SQL / PAYLOAD:',
       drawerMcpParams: 'FULL MCP PARAMETERS:',
+      colTarget: 'TARGET',
+      verifyBtn: 'VERIFY INTEGRITY',
+      verifyOk: (e, s) => `✓ Hash chains intact: ${e} entries in ${s} sessions`,
+      verifyFail: (n) => `✕ ${n} integrity problem(s) found`,
+      drawerExit: 'EXIT CODE:',
+      drawerHash: 'CHAIN HASH:',
+      drawerOutput: 'OUTPUT:',
+      drawerTarget: 'TARGET:',
+      persistedAt: 'Append-only log:',
     },
     mcpModal: {
       title: '// MCP_SERVER_CONFIGURATION',
@@ -473,22 +578,107 @@ export const translations: Record<Language, Translations> = {
       inspectionMode: 'Inspection: pin the active connection at startup; disable PL/SQL and switching.',
       installVSCodeSseBtn: 'CONFIGURE VS CODE (SSE / URL)',
       vscodeModeCommand: 'CLI COMMAND MODE (STDIO - RECOMMENDED FOR COPILOT / IN PATH)',
-      vscodeModeSse: 'NETWORK SSE MODE (REQUIRES RUNNING DBRIDGE APP)',
+      vscodeModeSse: 'HTTP MODE · 127.0.0.1 + BEARER TOKEN (REQUIRES RUNNING DBRIDGE APP)',
       installCursorBtn: 'CONFIGURE CURSOR (~/.cursor/mcp.json)',
       manualEndpointsTitle: 'ACTIVE NETWORK ENDPOINTS',
       sseEndpointLabel: 'SSE PROTOCOL URL:',
       httpEndpointLabel: 'DIRECT HTTP/JSON-RPC URL:',
       cliStdioTitle: 'CLI STDIO RUNNER COMMAND',
       vscodeGuideTitle: 'VS CODE & GITHUB COPILOT MCP SETUP',
-      vscodeGuideStep1: '1. In VS Code, MCP servers can run as a CLI Command (stdio) or via HTTP SSE endpoint in your User mcp.json (%APPDATA%\\Code\\User\\mcp.json).',
-      vscodeGuideStep2: '2. Click the 1-Click Configure button or add either JSON snippet below to your settings:',
+      vscodeGuideStep1: '1. VS Code (Copilot agent mode) launches dbridge over STDIO from the user or workspace mcp.json. Use the discovery list above, or paste one of the snippets below.',
+      vscodeGuideStep2: '2. Open Copilot Chat in Agent mode → Tools: the dbridge Oracle and SSH tools appear. HTTP needs the bearer token header.',
       intellijGuideTitle: 'INTELLIJ IDEA / JETBRAINS SETUP (WINDOWS & MACOS)',
       intellijGuideDesc: 'Configure dbridge in IntelliJ IDEA via the Model Context Protocol settings:',
-      intellijStep1: '1. Open IntelliJ Settings (Ctrl+Alt+S on Windows / Cmd+, on macOS) -> Tools -> Model Context Protocol (MCP).',
-      intellijStep2: '2. Click Add (+) -> Select "Server-Sent Events (SSE)".',
-      intellijStep3: '3. Set Name to "dbridge-oracle" and URL to your active SSE endpoint:',
+      intellijStep1: '1. Copilot for JetBrains and Junie are configured automatically from the discovery list above.',
+      intellijStep2: '2. For JetBrains AI Assistant: Settings → Tools → AI Assistant → Model Context Protocol (MCP) → Add → Command (STDIO).',
+      intellijStep3: '3. Name it "dbridge" and paste this JSON (or the command and arguments):',
       claudeGuideTitle: 'CLAUDE DESKTOP SETUP',
       claudeGuideDesc: 'Claude Desktop loads servers from ~/Library/Application Support/Claude/claude_desktop_config.json on macOS, or %APPDATA%\\Claude\\claude_desktop_config.json on Windows.',
+    },
+    ssh: {
+      subsystem: 'SUBSYSTEM // SSH_BRIDGE',
+      title: 'SSH HOSTS',
+      description: 'Remote machines MCP agents may operate on. DBridge keeps credentials in the OS keychain, pins host keys and enforces a per-host command policy.',
+      newBtn: 'NEW SSH HOST',
+      emptyTitle: 'NO SSH HOSTS',
+      emptyDesc: 'Add a machine with a password or private key (OpenSSH, PEM or PuTTY .ppk). Agents never see the credentials.',
+      mcpAccess: 'MCP ACCESS',
+      mcpOn: 'EXPOSED TO MCP',
+      mcpOff: 'HIDDEN FROM MCP',
+      hostKey: 'HOST KEY',
+      hostKeyTrusted: 'PINNED',
+      hostKeyMissing: 'NOT TRUSTED — TEST TO VERIFY',
+      auth: 'AUTH',
+      authPassword: 'PASSWORD',
+      authKey: 'PRIVATE KEY',
+      mode: 'POLICY',
+      modeReadOnly: 'READ-ONLY',
+      modeAllowlist: 'ALLOWLIST',
+      modeFull: 'FULL',
+      testBtn: 'TEST',
+      testing: 'TESTING...',
+      trustBtn: 'TRUST THIS FINGERPRINT',
+      trustConfirm: (fp) => `Only trust this key if it matches the server's real fingerprint (e.g. ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub on the server):\n\n${fp}\n\nTrust it?`,
+      mismatchWarning: 'HOST KEY CHANGED. The server presented a different key than the pinned one. Do not trust it unless the server was legitimately reinstalled.',
+      knownHostsMatch: 'Matches ~/.ssh/known_hosts',
+      knownHostsNoMatch: 'Not in ~/.ssh/known_hosts',
+      confirmDelete: 'Delete this SSH host and purge its credentials from the OS keychain?',
+      confirmFull: 'FULL mode lets agents run any command (pipes, sudo, writes) except denied patterns. Use a least-privilege account. Continue?',
+      modalNew: '// NEW_SSH_HOST',
+      modalEdit: '// EDIT_SSH_HOST',
+      name: 'NAME',
+      host: 'HOST',
+      port: 'PORT',
+      username: 'USERNAME',
+      descriptionLabel: 'PURPOSE (shown to agents)',
+      descriptionHint: 'e.g. Staging web server – nginx + app logs',
+      password: 'PASSWORD',
+      passwordStored: '•••••••• stored in keychain (leave blank to keep)',
+      privateKey: 'PRIVATE KEY',
+      loadKeyFile: 'LOAD KEY FILE',
+      pasteKey: 'or paste the key (OpenSSH / PEM / PuTTY .ppk)',
+      keyStored: (name) => `Key stored in keychain: ${name}`,
+      passphrase: 'KEY PASSPHRASE',
+      passphraseStored: '•••••••• stored (leave blank to keep)',
+      clearPassphrase: 'remove stored passphrase',
+      keyHint: 'The key file is read by DBridge and stored in the OS keychain; you can delete the original afterwards.',
+      policyTitle: 'AGENT COMMAND POLICY',
+      modeReadOnlyDesc: 'Curated inspection commands (ls, cat, df, ps, systemctl status, journalctl…). No pipes, redirection or expansion. Secret files refused.',
+      modeAllowlistDesc: 'Only the command prefixes you list below. No shell syntax.',
+      modeFullDesc: 'Any command, including pipes and writes. Denied patterns still apply.',
+      allowedCommands: 'ALLOWED COMMAND PREFIXES (one per line)',
+      allowedCommandsHint: 'systemctl restart myapp\ndocker compose -f /srv/app.yml ps',
+      deniedPatterns: 'DENIED PATTERNS (regex, one per line, all modes)',
+      deniedPatternsHint: 'Case-insensitive regular expressions',
+      allowFileRead: 'Allow ssh_read_file',
+      timeout: 'TIMEOUT (s)',
+      maxOutput: 'MAX OUTPUT (KB)',
+      rate: 'CMDS / MIN',
+      requiredError: 'Name, host and username are required.',
+      saving: 'SAVING...',
+      securityNote: 'Use a dedicated least-privilege account. Policies limit what DBridge forwards; the remote OS permissions are the final boundary.',
+    },
+    clients: {
+      title: 'IDE & AGENT DISCOVERY',
+      desc: 'Register DBridge in the MCP clients installed on this machine. They will discover every tool (Oracle + SSH) on their next start.',
+      detected: 'DETECTED',
+      notDetected: 'NOT FOUND',
+      configured: 'CONFIGURED',
+      configureBtn: 'CONFIGURE',
+      reconfigureBtn: 'UPDATE',
+      workspaceBtn: 'CHOOSE FOLDER & CONFIGURE',
+      transport: 'TRANSPORT',
+      transportStdio: 'STDIO (recommended, no network)',
+      transportHttp: 'HTTP + token (127.0.0.1)',
+      noSsh: 'Hide SSH tools (--no-ssh)',
+      tokenTitle: 'HTTP BEARER TOKEN',
+      tokenDesc: 'The HTTP transport listens on 127.0.0.1 only and requires this token. Rotate it if it leaks.',
+      showToken: 'SHOW',
+      hideToken: 'HIDE',
+      rotateToken: 'ROTATE',
+      confirmRotate: 'Rotating breaks every HTTP client until it is reconfigured. Continue?',
+      launchCommand: 'STDIO LAUNCH COMMAND',
+      restartClientHint: 'Restart or reload the client (VS Code: “MCP: List Servers” → Restart) to pick up changes.',
     },
     languageModal: {
       title: '// INTERFACE_LANGUAGE_SETTINGS',
@@ -525,6 +715,7 @@ export const translations: Record<Language, Translations> = {
       navQueries: 'CONSULTAS & PL/SQL',
       navSecurity: 'PERMISOS MCP',
       navAudit: 'AUDITORÍA',
+      navSsh: 'SSH',
       dbTarget: 'BD',
       noDbTarget: 'SIN BD ACTIVA',
       mcpOnline: 'MCP: EN LÍNEA',
@@ -702,6 +893,15 @@ export const translations: Record<Language, Translations> = {
       drawerReason: 'MOTIVO DE SEGURIDAD / BLOQUEO:',
       drawerSqlPayload: 'SENTENCIA SQL / PAYLOAD:',
       drawerMcpParams: 'PARÁMETROS COMPLETOS MCP:',
+      colTarget: 'DESTINO',
+      verifyBtn: 'VERIFICAR INTEGRIDAD',
+      verifyOk: (e, s) => `✓ Cadenas de hash íntegras: ${e} entradas en ${s} sesiones`,
+      verifyFail: (n) => `✕ ${n} problema(s) de integridad`,
+      drawerExit: 'CÓDIGO DE SALIDA:',
+      drawerHash: 'HASH DE CADENA:',
+      drawerOutput: 'SALIDA:',
+      drawerTarget: 'DESTINO:',
+      persistedAt: 'Registro append-only:',
     },
     mcpModal: {
       title: '// CONFIGURACIÓN_SERVIDOR_MCP',
@@ -723,22 +923,107 @@ export const translations: Record<Language, Translations> = {
       inspectionMode: 'Inspección: fijar la conexión activa al iniciar; deshabilitar PL/SQL y cambios de conexión.',
       installVSCodeSseBtn: 'CONFIGURAR VS CODE (MODO RED / SSE)',
       vscodeModeCommand: 'MODO COMANDO CLI (STDIO - RECOMENDADO PARA COPILOT / EN PATH)',
-      vscodeModeSse: 'MODO RED SSE (REQUIERE LA APP DBRIDGE ABIERTA)',
+      vscodeModeSse: 'MODO HTTP · 127.0.0.1 + TOKEN BEARER (REQUIERE LA APP DBRIDGE ABIERTA)',
       installCursorBtn: 'CONFIGURAR CURSOR (~/.cursor/mcp.json)',
       manualEndpointsTitle: 'ENDPOINTS DE RED ACTIVOS',
       sseEndpointLabel: 'URL DE PROTOCOLO SSE:',
       httpEndpointLabel: 'DIRECTA HTTP/JSON-RPC:',
       cliStdioTitle: 'COMANDO CLI MODO STDIO',
       vscodeGuideTitle: 'CONFIGURACIÓN PARA VS CODE Y GITHUB COPILOT',
-      vscodeGuideStep1: '1. En VS Code, podés conectar el MCP mediante Comando CLI (stdio) o vía URL SSE en tu mcp.json global (%APPDATA%\\Code\\User\\mcp.json).',
-      vscodeGuideStep2: '2. Pulsa cualquiera de los botones de configuración automática o agrega el bloque JSON que prefieras:',
+      vscodeGuideStep1: '1. VS Code (modo agente de Copilot) lanza dbridge por STDIO desde el mcp.json de usuario o del workspace. Usa la lista de descubrimiento de arriba o pega uno de los bloques siguientes.',
+      vscodeGuideStep2: '2. Abre Copilot Chat en modo Agent → Tools: aparecen las herramientas Oracle y SSH de dbridge. HTTP requiere la cabecera con el token bearer.',
       intellijGuideTitle: 'CONFIGURACIÓN PARA INTELLIJ IDEA (WINDOWS & MACOS)',
       intellijGuideDesc: 'Configura dbridge en IntelliJ IDEA mediante el menú Model Context Protocol:',
-      intellijStep1: '1. Abre Preferencias (Ctrl+Alt+S en Windows / Cmd+, en macOS) -> Tools -> Model Context Protocol (MCP).',
-      intellijStep2: '2. Haz clic en Agregar (+) -> Selecciona tipo "Server-Sent Events (SSE)".',
-      intellijStep3: '3. En Name pon "dbridge-oracle" y en URL tu endpoint SSE activo:',
+      intellijStep1: '1. Copilot para JetBrains y Junie se configuran automáticamente desde la lista de descubrimiento de arriba.',
+      intellijStep2: '2. Para JetBrains AI Assistant: Settings → Tools → AI Assistant → Model Context Protocol (MCP) → Add → Command (STDIO).',
+      intellijStep3: '3. Nómbralo "dbridge" y pega este JSON (o el comando y sus argumentos):',
       claudeGuideTitle: 'CONFIGURACIÓN PARA CLAUDE DESKTOP',
       claudeGuideDesc: 'Claude Desktop lee servidores desde ~/Library/Application Support/Claude/claude_desktop_config.json en macOS, o %APPDATA%\\Claude\\claude_desktop_config.json en Windows.',
+    },
+    ssh: {
+      subsystem: 'SUBSISTEMA // PUENTE_SSH',
+      title: 'HOSTS SSH',
+      description: 'Máquinas remotas en las que los agentes MCP pueden operar. DBridge guarda las credenciales en el llavero del SO, fija las claves de host y aplica una política de comandos por host.',
+      newBtn: 'NUEVO HOST SSH',
+      emptyTitle: 'SIN HOSTS SSH',
+      emptyDesc: 'Agrega una máquina con contraseña o clave privada (OpenSSH, PEM o PuTTY .ppk). Los agentes nunca ven las credenciales.',
+      mcpAccess: 'ACCESO MCP',
+      mcpOn: 'EXPUESTO A MCP',
+      mcpOff: 'OCULTO A MCP',
+      hostKey: 'CLAVE DE HOST',
+      hostKeyTrusted: 'FIJADA',
+      hostKeyMissing: 'NO CONFIABLE — PRUEBA PARA VERIFICAR',
+      auth: 'AUTENTICACIÓN',
+      authPassword: 'CONTRASEÑA',
+      authKey: 'CLAVE PRIVADA',
+      mode: 'POLÍTICA',
+      modeReadOnly: 'SOLO LECTURA',
+      modeAllowlist: 'LISTA BLANCA',
+      modeFull: 'COMPLETO',
+      testBtn: 'PROBAR',
+      testing: 'PROBANDO...',
+      trustBtn: 'CONFIAR EN ESTA HUELLA',
+      trustConfirm: (fp) => `Confía en esta clave solo si coincide con la huella real del servidor (p. ej. ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub en el servidor):\n\n${fp}\n\n¿Confiar?`,
+      mismatchWarning: 'LA CLAVE DEL HOST CAMBIÓ. El servidor presentó una clave distinta a la fijada. No confíes salvo que el servidor se haya reinstalado legítimamente.',
+      knownHostsMatch: 'Coincide con ~/.ssh/known_hosts',
+      knownHostsNoMatch: 'No está en ~/.ssh/known_hosts',
+      confirmDelete: '¿Eliminar este host SSH y purgar sus credenciales del llavero del SO?',
+      confirmFull: 'El modo COMPLETO permite a los agentes ejecutar cualquier comando (pipes, sudo, escrituras) salvo los patrones denegados. Usa una cuenta de mínimo privilegio. ¿Continuar?',
+      modalNew: '// NUEVO_HOST_SSH',
+      modalEdit: '// EDITAR_HOST_SSH',
+      name: 'NOMBRE',
+      host: 'HOST',
+      port: 'PUERTO',
+      username: 'USUARIO',
+      descriptionLabel: 'PROPÓSITO (visible para agentes)',
+      descriptionHint: 'p. ej. Servidor web de staging – nginx + logs de la app',
+      password: 'CONTRASEÑA',
+      passwordStored: '•••••••• guardada en el llavero (deja vacío para conservar)',
+      privateKey: 'CLAVE PRIVADA',
+      loadKeyFile: 'CARGAR ARCHIVO DE CLAVE',
+      pasteKey: 'o pega la clave (OpenSSH / PEM / PuTTY .ppk)',
+      keyStored: (name) => `Clave guardada en el llavero: ${name}`,
+      passphrase: 'FRASE DE PASO DE LA CLAVE',
+      passphraseStored: '•••••••• guardada (deja vacío para conservar)',
+      clearPassphrase: 'eliminar frase de paso guardada',
+      keyHint: 'DBridge lee el archivo y lo guarda en el llavero del SO; puedes borrar el original después.',
+      policyTitle: 'POLÍTICA DE COMANDOS DEL AGENTE',
+      modeReadOnlyDesc: 'Comandos de inspección curados (ls, cat, df, ps, systemctl status, journalctl…). Sin pipes, redirecciones ni expansiones. Archivos secretos rechazados.',
+      modeAllowlistDesc: 'Solo los prefijos de comando que listes abajo. Sin sintaxis de shell.',
+      modeFullDesc: 'Cualquier comando, incluidos pipes y escrituras. Los patrones denegados siguen aplicando.',
+      allowedCommands: 'PREFIJOS DE COMANDO PERMITIDOS (uno por línea)',
+      allowedCommandsHint: 'systemctl restart myapp\ndocker compose -f /srv/app.yml ps',
+      deniedPatterns: 'PATRONES DENEGADOS (regex, uno por línea, todos los modos)',
+      deniedPatternsHint: 'Expresiones regulares sin distinguir mayúsculas',
+      allowFileRead: 'Permitir ssh_read_file',
+      timeout: 'TIEMPO LÍMITE (s)',
+      maxOutput: 'SALIDA MÁX. (KB)',
+      rate: 'CMDS / MIN',
+      requiredError: 'Nombre, host y usuario son obligatorios.',
+      saving: 'GUARDANDO...',
+      securityNote: 'Usa una cuenta dedicada de mínimo privilegio. Las políticas limitan lo que DBridge reenvía; los permisos del SO remoto son la frontera final.',
+    },
+    clients: {
+      title: 'DESCUBRIMIENTO EN IDEs Y AGENTES',
+      desc: 'Registra DBridge en los clientes MCP instalados en esta máquina. Descubrirán todas las herramientas (Oracle + SSH) en su próximo inicio.',
+      detected: 'DETECTADO',
+      notDetected: 'NO ENCONTRADO',
+      configured: 'CONFIGURADO',
+      configureBtn: 'CONFIGURAR',
+      reconfigureBtn: 'ACTUALIZAR',
+      workspaceBtn: 'ELEGIR CARPETA Y CONFIGURAR',
+      transport: 'TRANSPORTE',
+      transportStdio: 'STDIO (recomendado, sin red)',
+      transportHttp: 'HTTP + token (127.0.0.1)',
+      noSsh: 'Ocultar herramientas SSH (--no-ssh)',
+      tokenTitle: 'TOKEN BEARER HTTP',
+      tokenDesc: 'El transporte HTTP escucha solo en 127.0.0.1 y exige este token. Rótalo si se filtra.',
+      showToken: 'VER',
+      hideToken: 'OCULTAR',
+      rotateToken: 'ROTAR',
+      confirmRotate: 'Rotar rompe todos los clientes HTTP hasta reconfigurarlos. ¿Continuar?',
+      launchCommand: 'COMANDO DE ARRANQUE STDIO',
+      restartClientHint: 'Reinicia o recarga el cliente (VS Code: “MCP: List Servers” → Restart) para aplicar los cambios.',
     },
     languageModal: {
       title: '// CONFIGURACIÓN_DE_IDIOMA',

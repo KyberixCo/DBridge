@@ -12,6 +12,7 @@ type stdioOptions struct {
 	inspect      bool
 	connectionID string
 	timeout      time.Duration
+	noSSH        bool
 }
 
 func parseStdioOptions(args []string) (stdioOptions, error) {
@@ -20,6 +21,7 @@ func parseStdioOptions(args []string) (stdioOptions, error) {
 	flags.SetOutput(io.Discard)
 	flags.BoolVar(&opts.inspect, "inspect", false, "pin a connection and restrict MCP to inspection")
 	flags.StringVar(&opts.connectionID, "connection", "", "connection profile ID (requires --inspect)")
+	flags.BoolVar(&opts.noSSH, "no-ssh", false, "hide SSH bridge tools from this MCP client")
 	flags.DurationVar(&opts.timeout, "timeout", 30*time.Second, "maximum MCP operation duration")
 	filtered := make([]string, 0, len(args))
 	modeIndex := stdioModeIndex(args)

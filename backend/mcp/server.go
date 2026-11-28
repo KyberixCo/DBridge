@@ -2,11 +2,15 @@ package mcp
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -50,6 +54,7 @@ type ToolCallParams struct {
 // ToolDefinition defines an MCP tool schema.
 type ToolDefinition struct {
 	Name        string           `json:"name"`
+	Title       string           `json:"title,omitempty"`
 	Description string           `json:"description"`
 	InputSchema interface{}      `json:"inputSchema"`
 	Annotations *ToolAnnotations `json:"annotations,omitempty"`
@@ -74,7 +79,8 @@ type MCPServer struct {
 	listener    net.Listener
 	running     bool
 	port        int
-	sseSessions map[string]chan string
+	sseSessions map[string]*sseSession
+	httpToken   string
 
 	totalRequests   int64
 	blockedRequests int64
@@ -82,7 +88,23 @@ type MCPServer struct {
 	// These options are fixed before starting a transport.
 	requestTimeout    time.Duration
 	inspectionProfile *models.ConnectionProfile
+	sshExec           sshExecutor
+	sshDisabled       bool
 }
+
+type sseSession struct {
+	messages chan string
+	done     chan struct{}
+}
+
+const (
+	maxSSESessions  = 16
+	maxRequestBytes = 4 << 20
+	bindHost        = "127.0.0.1"
+)
+
+// Protocol versions this server can speak, newest first.
+var supportedProtocolVersions = []string{"2025-06-18", "2025-03-26", "2024-11-05"}
 
 type oracleClient interface {
 	GetSchemaObjects(context.Context, models.ConnectionProfile) (*models.SchemaInfo, error)
@@ -98,12 +120,22 @@ func NewMCPServer(cfg *storage.ConfigManager, ora oracleClient, aud *audit.Audit
 		configMgr:      cfg,
 		oracleMgr:      ora,
 		auditMgr:       aud,
-		sseSessions:    make(map[string]chan string),
+		sseSessions:    make(map[string]*sseSession),
 		requestTimeout: 30 * time.Second,
 	}
 }
 
-// StartHTTP starts the SSE and HTTP JSON-RPC listener.
+// SetHTTPToken sets the bearer token required by every HTTP transport endpoint.
+// An empty token disables HTTP authentication (tests only).
+func (s *MCPServer) SetHTTPToken(token string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.httpToken = token
+}
+
+// StartHTTP starts the SSE and Streamable-HTTP JSON-RPC listener on the loopback
+// interface only. Requests must carry the bearer token and a local Host/Origin, which
+// blocks LAN access, drive-by requests from web pages and DNS-rebinding attacks.
 func (s *MCPServer) StartHTTP(port int) error {
 	s.mu.Lock()
 	if s.running {
@@ -117,42 +149,97 @@ func (s *MCPServer) StartHTTP(port int) error {
 	s.port = port
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/sse", s.handleSSE)
-	mux.HandleFunc("/message", s.handleMessage)
-	mux.HandleFunc("/mcp", s.handleDirectMCP)
+	mux.HandleFunc("/sse", s.requireAuth(s.handleSSE))
+	mux.HandleFunc("/message", s.requireAuth(s.handleMessage))
+	mux.HandleFunc("/mcp", s.requireAuth(s.handleDirectMCP))
 	mux.HandleFunc("/health", s.handleHealth)
 
-	// Add CORS middleware
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
-		if r.Method == "OPTIONS" {
-			w.WriteHeader(http.StatusOK)
-			return
-		}
-		mux.ServeHTTP(w, r)
-	})
-
-	listener, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
+	listener, err := net.Listen("tcp", net.JoinHostPort(bindHost, fmt.Sprint(port)))
 	if err != nil {
 		s.mu.Unlock()
 		return fmt.Errorf("failed to bind MCP server port %d: %w", port, err)
 	}
 
 	s.listener = listener
-	s.httpServer = &http.Server{Handler: handler}
+	s.httpServer = &http.Server{
+		Handler:           s.guardLocal(mux),
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    64 << 10,
+	}
 	s.running = true
+	srv := s.httpServer
 	s.mu.Unlock()
 
 	go func() {
-		_ = s.httpServer.Serve(listener)
+		_ = srv.Serve(listener)
 		s.mu.Lock()
-		s.running = false
+		if s.httpServer == srv {
+			s.running = false
+		}
 		s.mu.Unlock()
 	}()
 
 	return nil
+}
+
+func isLoopbackHost(host string) bool {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	host = strings.Trim(strings.ToLower(host), "[]")
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+// guardLocal rejects requests whose Host or Origin is not local (DNS rebinding and
+// cross-site requests) and only reflects CORS for local origins.
+func (s *MCPServer) guardLocal(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !isLoopbackHost(r.Host) {
+			http.Error(w, "Forbidden host", http.StatusForbidden)
+			return
+		}
+		if origin := r.Header.Get("Origin"); origin != "" {
+			u, err := url.Parse(origin)
+			if err != nil || !isLoopbackHost(u.Host) {
+				http.Error(w, "Forbidden origin", http.StatusForbidden)
+				return
+			}
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Set("Vary", "Origin")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, Mcp-Session-Id, Mcp-Protocol-Version")
+		}
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cache-Control", "no-store")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *MCPServer) requireAuth(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		s.mu.RLock()
+		token := s.httpToken
+		s.mu.RUnlock()
+		if token != "" {
+			got := strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+			if subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {
+				w.Header().Set("WWW-Authenticate", `Bearer realm="dbridge"`)
+				http.Error(w, "Unauthorized: configure the client with the DBridge bearer token or use STDIO", http.StatusUnauthorized)
+				return
+			}
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, maxRequestBytes)
+		next(w, r)
+	}
 }
 
 // StopHTTP shuts down the HTTP server.
@@ -177,12 +264,19 @@ func (s *MCPServer) GetStatus() models.MCPServerStatus {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	activeConn := s.configMgr.GetActiveConnection()
 	activeName := "None"
 	activeID := ""
-	if activeConn != nil {
-		activeName = activeConn.Name
-		activeID = activeConn.ID
+	sshEnabled := 0
+	if s.configMgr != nil {
+		if activeConn := s.configMgr.GetActiveConnection(); activeConn != nil {
+			activeName = activeConn.Name
+			activeID = activeConn.ID
+		}
+		for _, p := range s.configMgr.GetSSHProfiles() {
+			if p.MCPEnabled {
+				sshEnabled++
+			}
+		}
 	}
 
 	total := atomic.LoadInt64(&s.totalRequests)
@@ -191,49 +285,65 @@ func (s *MCPServer) GetStatus() models.MCPServerStatus {
 	return models.MCPServerStatus{
 		Running:              s.running,
 		Port:                 s.port,
-		SSEUrl:               fmt.Sprintf("http://localhost:%d/sse", s.port),
-		HttpUrl:              fmt.Sprintf("http://localhost:%d/mcp", s.port),
+		SSEUrl:               fmt.Sprintf("http://127.0.0.1:%d/sse", s.port),
+		HttpUrl:              fmt.Sprintf("http://127.0.0.1:%d/mcp", s.port),
 		ActiveConnectionID:   activeID,
 		ActiveConnectionName: activeName,
 		TotalRequests:        total,
 		BlockedRequests:      blocked,
+		BindAddress:          bindHost,
+		AuthRequired:         s.httpToken != "",
+		SSHHostsEnabled:      sshEnabled,
 	}
 }
 
-// handleHealth returns server health info.
+// handleHealth is unauthenticated, so it reveals nothing about connections or hosts.
 func (s *MCPServer) handleHealth(w http.ResponseWriter, r *http.Request) {
-	status := s.GetStatus()
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(status)
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "ok", "server": "dbridge"})
 }
 
-// handleSSE serves Server-Sent Events stream for MCP clients.
+func randomSessionID() string {
+	raw := make([]byte, 16)
+	_, _ = rand.Read(raw)
+	return hex.EncodeToString(raw)
+}
+
+// handleSSE serves the legacy (2024-11-05) Server-Sent Events transport.
 func (s *MCPServer) handleSSE(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		http.Error(w, "Streaming unsupported!", http.StatusInternalServerError)
 		return
 	}
 
-	sessionID := fmt.Sprintf("session-%d", time.Now().UnixNano())
-	msgChan := make(chan string, 100)
+	sessionID := randomSessionID()
+	session := &sseSession{messages: make(chan string, 100), done: make(chan struct{})}
 
 	s.mu.Lock()
-	s.sseSessions[sessionID] = msgChan
+	if len(s.sseSessions) >= maxSSESessions {
+		s.mu.Unlock()
+		http.Error(w, "Too many SSE sessions", http.StatusServiceUnavailable)
+		return
+	}
+	s.sseSessions[sessionID] = session
 	s.mu.Unlock()
 
 	defer func() {
 		s.mu.Lock()
 		delete(s.sseSessions, sessionID)
-		close(msgChan)
 		s.mu.Unlock()
+		close(session.done) // never close messages: a concurrent POST may still send
 	}()
 
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
 
-	// Emit endpoint event
 	fmt.Fprintf(w, "event: endpoint\ndata: /message?sessionId=%s\n\n", sessionID)
 	flusher.Flush()
 
@@ -245,29 +355,25 @@ func (s *MCPServer) handleSSE(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		case <-ticker.C:
-			// Ping keep-alive
 			fmt.Fprintf(w, ": keep-alive\n\n")
 			flusher.Flush()
-		case msg, ok := <-msgChan:
-			if !ok {
-				return
-			}
+		case msg := <-session.messages:
 			fmt.Fprintf(w, "event: message\ndata: %s\n\n", msg)
 			flusher.Flush()
 		}
 	}
 }
 
-// handleMessage receives client JSON-RPC commands and dispatches response via SSE.
+// handleMessage receives client JSON-RPC commands and dispatches responses via SSE.
 func (s *MCPServer) handleMessage(w http.ResponseWriter, r *http.Request) {
-	if r.Method != "POST" {
+	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
 	sessionID := r.URL.Query().Get("sessionId")
 	s.mu.RLock()
-	msgChan, exists := s.sseSessions[sessionID]
+	session, exists := s.sseSessions[sessionID]
 	s.mu.RUnlock()
 
 	if !exists {
@@ -284,28 +390,41 @@ func (s *MCPServer) handleMessage(w http.ResponseWriter, r *http.Request) {
 	respBytes := s.ProcessJSONRPC(r.Context(), body, "sse:"+r.RemoteAddr)
 	if len(respBytes) > 0 {
 		select {
-		case msgChan <- string(respBytes):
-		default:
+		case session.messages <- string(respBytes):
+		case <-session.done:
+		case <-time.After(5 * time.Second):
 		}
 	}
 
 	w.WriteHeader(http.StatusAccepted)
 }
 
-// handleDirectMCP handles stateless direct JSON-RPC requests via POST.
+// handleDirectMCP implements the request/response subset of Streamable HTTP: each
+// POST carries one JSON-RPC message and receives a JSON response (202 for notifications).
 func (s *MCPServer) handleDirectMCP(w http.ResponseWriter, r *http.Request) {
-	if r.Method != "POST" {
+	switch r.Method {
+	case http.MethodPost:
+	case http.MethodGet, http.MethodDelete:
+		// No server-initiated stream and no session state to delete.
+		w.Header().Set("Allow", "POST")
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	default:
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "Bad request", http.StatusBadRequest)
+		http.Error(w, "Request too large or unreadable", http.StatusRequestEntityTooLarge)
 		return
 	}
 
 	respBytes := s.ProcessJSONRPC(r.Context(), body, "http:"+r.RemoteAddr)
+	if len(respBytes) == 0 {
+		w.WriteHeader(http.StatusAccepted)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write(respBytes)
 }
@@ -341,9 +460,11 @@ func (s *MCPServer) ProcessJSONRPC(ctx context.Context, data []byte, clientInfo 
 				return s.makeResponse(req.ID, nil, &RPCError{Code: -32602, Message: "Invalid initialize params"})
 			}
 		}
-		protocolVersion := "2025-03-26"
-		if params.ProtocolVersion == "2024-11-05" {
-			protocolVersion = params.ProtocolVersion
+		protocolVersion := supportedProtocolVersions[0]
+		for _, v := range supportedProtocolVersions {
+			if params.ProtocolVersion == v {
+				protocolVersion = v
+			}
 		}
 		res := map[string]interface{}{
 			"protocolVersion": protocolVersion,
@@ -360,7 +481,8 @@ func (s *MCPServer) ProcessJSONRPC(ctx context.Context, data []byte, clientInfo 
 			},
 			"serverInfo": map[string]interface{}{
 				"name":    "dbridge-server",
-				"version": "1.0.0",
+				"title":   "Kyberix DBridge (Oracle + SSH)",
+				"version": "1.1.0",
 			},
 			"instructions": s.serverInstructions(),
 		}
@@ -402,9 +524,10 @@ func (s *MCPServer) ProcessJSONRPC(ctx context.Context, data []byte, clientInfo 
 	case "resources/list":
 		resources, err := s.getResourcesList(ctx)
 		if err != nil {
-			return s.makeResponse(req.ID, nil, &RPCError{Code: -32000, Message: err.Error()})
+			// The capability resources are always available, even when Oracle is down.
+			resources = []map[string]interface{}{}
 		}
-		return s.makeResponse(req.ID, map[string]interface{}{"resources": resources}, nil)
+		return s.makeResponse(req.ID, map[string]interface{}{"resources": append(s.staticResources(), resources...)}, nil)
 
 	case "resources/read":
 		var params struct {
@@ -412,6 +535,9 @@ func (s *MCPServer) ProcessJSONRPC(ctx context.Context, data []byte, clientInfo 
 		}
 		if err := json.Unmarshal(req.Params, &params); err != nil || params.URI == "" {
 			return s.makeResponse(req.ID, nil, &RPCError{Code: -32602, Message: "Invalid resource URI"})
+		}
+		if contents, ok := s.readStaticResource(params.URI); ok {
+			return s.makeResponse(req.ID, map[string]interface{}{"contents": contents}, nil)
 		}
 		activeProfile := s.activeConnection()
 		if activeProfile == nil {
@@ -554,6 +680,7 @@ func (s *MCPServer) getToolsList() []ToolDefinition {
 			},
 		},
 	}
+	tools = append(tools, s.sshTools()...)
 	filtered := make([]ToolDefinition, 0, len(tools))
 	for _, tool := range tools {
 		if s.inspectionProfile != nil && (tool.Name == "oracle_execute_plsql" || tool.Name == "oracle_switch_connection" || tool.Name == "oracle_list_connections") {
@@ -571,8 +698,15 @@ func (s *MCPServer) getToolsList() []ToolDefinition {
 }
 
 func (s *MCPServer) callTool(ctx context.Context, name string, args map[string]interface{}, clientInfo string) (string, bool) {
+	if s.configMgr != nil {
+		// Pick up changes made in the desktop UI (e.g. revoked SSH access) by another process.
+		_ = s.configMgr.RefreshIfChanged()
+	}
 	if err := s.validateToolArguments(name, args); err != nil {
 		return err.Error(), true
+	}
+	if strings.HasPrefix(name, "ssh_") {
+		return s.callSSHTool(ctx, name, args, clientInfo)
 	}
 	activeProfile := s.activeConnection()
 	policy := s.securityPolicy()

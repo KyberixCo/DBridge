@@ -47,9 +47,10 @@ export const Header: React.FC<HeaderProps> = ({
 
   const navItems = [
     { id: 'connections', label: t.header.navConnections, num: '01' },
-    { id: 'queries', label: t.header.navQueries, num: '02' },
-    { id: 'security', label: t.header.navSecurity, num: '03' },
-    { id: 'audit', label: `${t.header.navAudit}${auditCount > 0 ? ` [${auditCount}]` : ''}`, num: '04' },
+    { id: 'ssh', label: t.header.navSsh, num: '02' },
+    { id: 'queries', label: t.header.navQueries, num: '03' },
+    { id: 'security', label: t.header.navSecurity, num: '04' },
+    { id: 'audit', label: `${t.header.navAudit}${auditCount > 0 ? ` [${auditCount}]` : ''}`, num: '05' },
   ];
 
   return (
@@ -134,7 +135,7 @@ export const Header: React.FC<HeaderProps> = ({
               icon={<Radio className="w-3 h-3 text-[#050505]" />}
               title={t.header.mcpConfigBtn}
             >
-              SSE :{serverStatus?.port || 8085}
+              MCP :{serverStatus?.port || 8085}
             </TacticalButton>
           </div>
 

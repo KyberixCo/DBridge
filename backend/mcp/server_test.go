@@ -185,7 +185,8 @@ func TestInitializeNegotiatesProtocolVersion(t *testing.T) {
 	}{
 		{"2024-11-05", "2024-11-05"},
 		{"2025-03-26", "2025-03-26"},
-		{"2099-01-01", "2025-03-26"},
+		{"2025-06-18", "2025-06-18"},
+		{"2099-01-01", "2025-06-18"},
 	} {
 		request := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"` + test.requested + `"}}`
 		response := server.ProcessJSONRPC(context.Background(), []byte(request), "test")
