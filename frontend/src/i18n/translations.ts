@@ -24,6 +24,8 @@ export interface Translations {
     navSecurity: string;
     navAudit: string;
     navSsh: string;
+    navMemory: string;
+    navHardening: string;
     dbTarget: string;
     noDbTarget: string;
     mcpOnline: string;
@@ -170,6 +172,170 @@ export interface Translations {
     testQueryBtn: string;
     queryPermitted: string;
     queryBlocked: string;
+  };
+  memory: {
+    subsystem: string;
+    title: string;
+    description: string;
+    projects: string;
+    addProject: string;
+    forget: string;
+    forgetConfirm: string;
+    noProjects: string;
+    selectProject: string;
+    missing: string;
+    statObservations: string;
+    statDeleted: string;
+    statSessions: string;
+    statOpenSessions: string;
+    statPending: string;
+    statPrompts: string;
+    viewObservations: string;
+    viewSessions: string;
+    viewRelations: string;
+    searchPlaceholder: string;
+    allTypes: string;
+    allScopes: string;
+    includeDeleted: string;
+    newMemory: string;
+    refresh: string;
+    noObservations: string;
+    colType: string;
+    colTitle: string;
+    colTopicKey: string;
+    colRevisions: string;
+    colUpdated: string;
+    colScope: string;
+    pinned: string;
+    deleted: string;
+    detailTitle: string;
+    detailContent: string;
+    detailVersions: string;
+    detailRelations: string;
+    noVersions: string;
+    noRelations: string;
+    version: string;
+    duplicates: string;
+    created: string;
+    lastSeen: string;
+    session: string;
+    edit: string;
+    pin: string;
+    unpin: string;
+    softDelete: string;
+    restore: string;
+    hardDelete: string;
+    hardDeleteConfirm: string;
+    softDeleteConfirm: string;
+    formNewTitle: string;
+    formEditTitle: string;
+    fieldType: string;
+    fieldTitle: string;
+    fieldTopicKey: string;
+    fieldScope: string;
+    scopeProject: string;
+    scopePersonal: string;
+    fieldContent: string;
+    saveBtn: string;
+    savingBtn: string;
+    cancelBtn: string;
+    closeBtn: string;
+    saveResultCreated: string;
+    saveResultUpdated: string;
+    saveResultDeduplicated: string;
+    candidatesTitle: string;
+    candidatesIncomplete: string;
+    sessionsEmpty: string;
+    colSessionId: string;
+    colStarted: string;
+    colEnded: string;
+    colObs: string;
+    colSummary: string;
+    open: string;
+    relationsPending: string;
+    relationsAll: string;
+    relationsEmpty: string;
+    judge: string;
+    judgeRelation: string;
+    judgeReasoning: string;
+    judgeApply: string;
+    colSource: string;
+    colTarget: string;
+    colRelation: string;
+    colStatus: string;
+  };
+  hardening: {
+    subsystem: string;
+    title: string;
+    description: string;
+    workspaces: string;
+    newWorkspace: string;
+    editWorkspace: string;
+    noWorkspaces: string;
+    wsName: string;
+    wsDescription: string;
+    wsRoots: string;
+    wsAddRoot: string;
+    wsRootPlaceholder: string;
+    wsBrowse: string;
+    wsRemoveRoot: string;
+    wsDeleteConfirm: string;
+    rules: string;
+    newRule: string;
+    editRule: string;
+    noRules: string;
+    filterScope: string;
+    filterWorkspace: string;
+    filterQuery: string;
+    filterDisabled: string;
+    colSeverity: string;
+    colTitle: string;
+    colScope: string;
+    colCategory: string;
+    colKey: string;
+    colPriority: string;
+    colEnabled: string;
+    ruleScope: string;
+    ruleWorkspace: string;
+    ruleSelectWorkspace: string;
+    rulePath: string;
+    ruleTitle: string;
+    ruleKey: string;
+    ruleCategory: string;
+    ruleSeverity: string;
+    rulePriority: string;
+    ruleTags: string;
+    ruleEnabled: string;
+    ruleContent: string;
+    scopeGlobal: string;
+    scopeWorkspace: string;
+    scopePath: string;
+    preview: string;
+    previewDesc: string;
+    previewPick: string;
+    previewRun: string;
+    previewPathPlaceholder: string;
+    previewWorkspaces: string;
+    previewRules: string;
+    previewNone: string;
+    previewOverrides: string;
+    exportBtn: string;
+    importBtn: string;
+    importMerge: string;
+    importReplace: string;
+    importTitle: string;
+    importDesc: string;
+    importReplaceWarn: string;
+    exported: string;
+    imported: string;
+    importedWorkspaces: string;
+    importedRules: string;
+    saveBtn: string;
+    savingBtn: string;
+    cancelBtn: string;
+    deleteBtn: string;
+    editBtn: string;
+    deleteRuleConfirm: string;
   };
   audit: {
     subsystem: string;
@@ -371,6 +537,8 @@ export const translations: Record<Language, Translations> = {
       navSecurity: 'MCP PERMISSIONS',
       navAudit: 'AUDIT',
       navSsh: 'SSH',
+      navMemory: 'MEMORY',
+      navHardening: 'HARDENING',
       dbTarget: 'DB',
       noDbTarget: 'NO DB ACTIVE',
       mcpOnline: 'MCP: ONLINE',
@@ -517,6 +685,170 @@ export const translations: Record<Language, Translations> = {
       testQueryBtn: 'EVALUATE QUERY',
       queryPermitted: 'ALLOWED BY POLICY',
       queryBlocked: 'BLOCKED BY POLICY',
+    },
+    memory: {
+      subsystem: "PROJECT MEMORY SUBSYSTEM",
+      title: "PROJECT MEMORY",
+      description: "Per-project knowledge base shared across agent sessions (.dbridge/memory.db).",
+      projects: "PROJECTS",
+      addProject: "ADD PROJECT FOLDER",
+      forget: "FORGET",
+      forgetConfirm: "Remove this project from the list? The memory database is NOT deleted.",
+      noProjects: "No projects registered yet. Add a project folder to start.",
+      selectProject: "Select a project to inspect its memory.",
+      missing: "MISSING",
+      statObservations: "OBSERVATIONS",
+      statDeleted: "DELETED",
+      statSessions: "SESSIONS",
+      statOpenSessions: "OPEN SESSIONS",
+      statPending: "PENDING RELATIONS",
+      statPrompts: "PROMPTS",
+      viewObservations: "OBSERVATIONS",
+      viewSessions: "SESSIONS",
+      viewRelations: "RELATIONS",
+      searchPlaceholder: "Search memory...",
+      allTypes: "ALL TYPES",
+      allScopes: "ALL SCOPES",
+      includeDeleted: "Include deleted",
+      newMemory: "NEW MEMORY",
+      refresh: "REFRESH",
+      noObservations: "No observations found.",
+      colType: "TYPE",
+      colTitle: "TITLE",
+      colTopicKey: "TOPIC KEY",
+      colRevisions: "REV",
+      colUpdated: "UPDATED",
+      colScope: "SCOPE",
+      pinned: "PINNED",
+      deleted: "DELETED",
+      detailTitle: "OBSERVATION",
+      detailContent: "CONTENT",
+      detailVersions: "VERSION HISTORY",
+      detailRelations: "RELATIONS",
+      noVersions: "No previous versions.",
+      noRelations: "No relations.",
+      version: "Version",
+      duplicates: "Duplicates",
+      created: "Created",
+      lastSeen: "Last seen",
+      session: "Session",
+      edit: "EDIT",
+      pin: "PIN",
+      unpin: "UNPIN",
+      softDelete: "DELETE",
+      restore: "RESTORE",
+      hardDelete: "DELETE PERMANENTLY",
+      hardDeleteConfirm: "Permanently delete this observation? This cannot be undone.",
+      softDeleteConfirm: "Move this observation to deleted?",
+      formNewTitle: "NEW MEMORY",
+      formEditTitle: "EDIT MEMORY",
+      fieldType: "Type",
+      fieldTitle: "Title",
+      fieldTopicKey: "Topic key (optional, upserts)",
+      fieldScope: "Scope",
+      scopeProject: "project",
+      scopePersonal: "personal",
+      fieldContent: "Content",
+      saveBtn: "SAVE",
+      savingBtn: "SAVING...",
+      cancelBtn: "CANCEL",
+      closeBtn: "CLOSE",
+      saveResultCreated: "Memory created.",
+      saveResultUpdated: "Memory updated (topic key upsert).",
+      saveResultDeduplicated: "Duplicate detected; existing memory refreshed.",
+      candidatesTitle: "POSSIBLE CONFLICTS",
+      candidatesIncomplete: "Conflict detection was incomplete.",
+      sessionsEmpty: "No sessions recorded.",
+      colSessionId: "SESSION",
+      colStarted: "STARTED",
+      colEnded: "ENDED",
+      colObs: "OBS",
+      colSummary: "SUMMARY",
+      open: "OPEN",
+      relationsPending: "PENDING",
+      relationsAll: "ALL",
+      relationsEmpty: "No relations.",
+      judge: "JUDGE",
+      judgeRelation: "Relation",
+      judgeReasoning: "Reasoning",
+      judgeApply: "APPLY JUDGMENT",
+      colSource: "SOURCE",
+      colTarget: "TARGET",
+      colRelation: "RELATION",
+      colStatus: "STATUS",
+    },
+    hardening: {
+      subsystem: "HARDENING RULES REPOSITORY",
+      title: "HARDENING",
+      description: "Baseline rules agents must follow: global, per workspace, or per folder. Managed here, read-only for agents.",
+      workspaces: "WORKSPACES",
+      newWorkspace: "NEW WORKSPACE",
+      editWorkspace: "EDIT WORKSPACE",
+      noWorkspaces: "No workspaces defined.",
+      wsName: "Name",
+      wsDescription: "Description",
+      wsRoots: "Root folders",
+      wsAddRoot: "Add root",
+      wsRootPlaceholder: "/absolute/path",
+      wsBrowse: "BROWSE",
+      wsRemoveRoot: "Remove",
+      wsDeleteConfirm: "Delete this workspace? All of its rules will be deleted too.",
+      rules: "RULES",
+      newRule: "NEW RULE",
+      editRule: "EDIT RULE",
+      noRules: "No rules found.",
+      filterScope: "ALL SCOPES",
+      filterWorkspace: "ALL WORKSPACES",
+      filterQuery: "Search rules...",
+      filterDisabled: "Include disabled",
+      colSeverity: "SEVERITY",
+      colTitle: "TITLE",
+      colScope: "SCOPE / SOURCE",
+      colCategory: "CATEGORY",
+      colKey: "KEY",
+      colPriority: "PRIORITY",
+      colEnabled: "ENABLED",
+      ruleScope: "Scope",
+      ruleWorkspace: "Workspace",
+      ruleSelectWorkspace: "Select workspace...",
+      rulePath: "Folder path",
+      ruleTitle: "Title",
+      ruleKey: "Key (same key overrides less specific rules)",
+      ruleCategory: "Category",
+      ruleSeverity: "Severity",
+      rulePriority: "Priority",
+      ruleTags: "Tags (comma-separated)",
+      ruleEnabled: "Enabled",
+      ruleContent: "Content",
+      scopeGlobal: "global",
+      scopeWorkspace: "workspace",
+      scopePath: "path",
+      preview: "EFFECTIVE PREVIEW",
+      previewDesc: "Pick a folder to see the ordered rules an agent would receive.",
+      previewPick: "PICK FOLDER",
+      previewRun: "PREVIEW",
+      previewPathPlaceholder: "/absolute/path/to/folder",
+      previewWorkspaces: "MATCHED WORKSPACES",
+      previewRules: "RESULTING RULES",
+      previewNone: "No rules apply to this folder.",
+      previewOverrides: "overrides",
+      exportBtn: "EXPORT",
+      importBtn: "IMPORT",
+      importMerge: "MERGE",
+      importReplace: "REPLACE",
+      importTitle: "IMPORT RULES",
+      importDesc: "Choose how to apply the imported file.",
+      importReplaceWarn: "Replace removes all existing workspaces and rules first.",
+      exported: "Exported to",
+      imported: "Imported",
+      importedWorkspaces: "workspaces",
+      importedRules: "rules",
+      saveBtn: "SAVE",
+      savingBtn: "SAVING...",
+      cancelBtn: "CANCEL",
+      deleteBtn: "DELETE",
+      editBtn: "EDIT",
+      deleteRuleConfirm: "Delete this rule?",
     },
     audit: {
       subsystem: '// TELEMETRY: AUDIT_TRAIL',
@@ -716,6 +1048,8 @@ export const translations: Record<Language, Translations> = {
       navSecurity: 'PERMISOS MCP',
       navAudit: 'AUDITORÍA',
       navSsh: 'SSH',
+      navMemory: 'MEMORIA',
+      navHardening: 'HARDENING',
       dbTarget: 'BD',
       noDbTarget: 'SIN BD ACTIVA',
       mcpOnline: 'MCP: EN LÍNEA',
@@ -862,6 +1196,170 @@ export const translations: Record<Language, Translations> = {
       testQueryBtn: 'EVALUAR CONSULTA',
       queryPermitted: 'PERMITIDA POR LA POLÍTICA',
       queryBlocked: 'BLOQUEADA POR LA POLÍTICA',
+    },
+    memory: {
+      subsystem: "SUBSISTEMA DE MEMORIA DE PROYECTO",
+      title: "MEMORIA DE PROYECTO",
+      description: "Base de conocimiento por proyecto compartida entre sesiones de agentes (.dbridge/memory.db).",
+      projects: "PROYECTOS",
+      addProject: "AGREGAR CARPETA DE PROYECTO",
+      forget: "OLVIDAR",
+      forgetConfirm: "¿Quitar este proyecto de la lista? La base de datos de memoria NO se elimina.",
+      noProjects: "Aún no hay proyectos registrados. Agrega una carpeta de proyecto para comenzar.",
+      selectProject: "Selecciona un proyecto para inspeccionar su memoria.",
+      missing: "NO ENCONTRADO",
+      statObservations: "OBSERVACIONES",
+      statDeleted: "ELIMINADAS",
+      statSessions: "SESIONES",
+      statOpenSessions: "SESIONES ABIERTAS",
+      statPending: "RELACIONES PENDIENTES",
+      statPrompts: "PROMPTS",
+      viewObservations: "OBSERVACIONES",
+      viewSessions: "SESIONES",
+      viewRelations: "RELACIONES",
+      searchPlaceholder: "Buscar en la memoria...",
+      allTypes: "TODOS LOS TIPOS",
+      allScopes: "TODOS LOS ALCANCES",
+      includeDeleted: "Incluir eliminadas",
+      newMemory: "NUEVA MEMORIA",
+      refresh: "ACTUALIZAR",
+      noObservations: "No se encontraron observaciones.",
+      colType: "TIPO",
+      colTitle: "TÍTULO",
+      colTopicKey: "TOPIC KEY",
+      colRevisions: "REV",
+      colUpdated: "ACTUALIZADA",
+      colScope: "ALCANCE",
+      pinned: "FIJADA",
+      deleted: "ELIMINADA",
+      detailTitle: "OBSERVACIÓN",
+      detailContent: "CONTENIDO",
+      detailVersions: "HISTORIAL DE VERSIONES",
+      detailRelations: "RELACIONES",
+      noVersions: "Sin versiones anteriores.",
+      noRelations: "Sin relaciones.",
+      version: "Versión",
+      duplicates: "Duplicados",
+      created: "Creada",
+      lastSeen: "Última vez vista",
+      session: "Sesión",
+      edit: "EDITAR",
+      pin: "FIJAR",
+      unpin: "DESFIJAR",
+      softDelete: "ELIMINAR",
+      restore: "RESTAURAR",
+      hardDelete: "ELIMINAR DEFINITIVAMENTE",
+      hardDeleteConfirm: "¿Eliminar definitivamente esta observación? Esta acción no se puede deshacer.",
+      softDeleteConfirm: "¿Mover esta observación a eliminadas?",
+      formNewTitle: "NUEVA MEMORIA",
+      formEditTitle: "EDITAR MEMORIA",
+      fieldType: "Tipo",
+      fieldTitle: "Título",
+      fieldTopicKey: "Topic key (opcional, actualiza si existe)",
+      fieldScope: "Alcance",
+      scopeProject: "proyecto",
+      scopePersonal: "personal",
+      fieldContent: "Contenido",
+      saveBtn: "GUARDAR",
+      savingBtn: "GUARDANDO...",
+      cancelBtn: "CANCELAR",
+      closeBtn: "CERRAR",
+      saveResultCreated: "Memoria creada.",
+      saveResultUpdated: "Memoria actualizada (upsert por topic key).",
+      saveResultDeduplicated: "Duplicado detectado; se actualizó la memoria existente.",
+      candidatesTitle: "POSIBLES CONFLICTOS",
+      candidatesIncomplete: "La detección de conflictos fue incompleta.",
+      sessionsEmpty: "No hay sesiones registradas.",
+      colSessionId: "SESIÓN",
+      colStarted: "INICIO",
+      colEnded: "FIN",
+      colObs: "OBS",
+      colSummary: "RESUMEN",
+      open: "ABIERTA",
+      relationsPending: "PENDIENTES",
+      relationsAll: "TODAS",
+      relationsEmpty: "Sin relaciones.",
+      judge: "JUZGAR",
+      judgeRelation: "Relación",
+      judgeReasoning: "Razonamiento",
+      judgeApply: "APLICAR JUICIO",
+      colSource: "ORIGEN",
+      colTarget: "DESTINO",
+      colRelation: "RELACIÓN",
+      colStatus: "ESTADO",
+    },
+    hardening: {
+      subsystem: "REPOSITORIO DE REGLAS DE HARDENING",
+      title: "HARDENING",
+      description: "Reglas base que los agentes deben seguir: globales, por workspace o por carpeta. Se gestionan aquí; los agentes solo pueden leerlas.",
+      workspaces: "WORKSPACES",
+      newWorkspace: "NUEVO WORKSPACE",
+      editWorkspace: "EDITAR WORKSPACE",
+      noWorkspaces: "No hay workspaces definidos.",
+      wsName: "Nombre",
+      wsDescription: "Descripción",
+      wsRoots: "Carpetas raíz",
+      wsAddRoot: "Agregar raíz",
+      wsRootPlaceholder: "/ruta/absoluta",
+      wsBrowse: "EXPLORAR",
+      wsRemoveRoot: "Quitar",
+      wsDeleteConfirm: "¿Eliminar este workspace? Todas sus reglas también se eliminarán.",
+      rules: "REGLAS",
+      newRule: "NUEVA REGLA",
+      editRule: "EDITAR REGLA",
+      noRules: "No se encontraron reglas.",
+      filterScope: "TODOS LOS ALCANCES",
+      filterWorkspace: "TODOS LOS WORKSPACES",
+      filterQuery: "Buscar reglas...",
+      filterDisabled: "Incluir deshabilitadas",
+      colSeverity: "SEVERIDAD",
+      colTitle: "TÍTULO",
+      colScope: "ALCANCE / ORIGEN",
+      colCategory: "CATEGORÍA",
+      colKey: "CLAVE",
+      colPriority: "PRIORIDAD",
+      colEnabled: "HABILITADA",
+      ruleScope: "Alcance",
+      ruleWorkspace: "Workspace",
+      ruleSelectWorkspace: "Selecciona un workspace...",
+      rulePath: "Ruta de carpeta",
+      ruleTitle: "Título",
+      ruleKey: "Clave (la misma clave reemplaza reglas menos específicas)",
+      ruleCategory: "Categoría",
+      ruleSeverity: "Severidad",
+      rulePriority: "Prioridad",
+      ruleTags: "Etiquetas (separadas por coma)",
+      ruleEnabled: "Habilitada",
+      ruleContent: "Contenido",
+      scopeGlobal: "global",
+      scopeWorkspace: "workspace",
+      scopePath: "ruta",
+      preview: "VISTA PREVIA EFECTIVA",
+      previewDesc: "Elige una carpeta para ver las reglas ordenadas que recibiría un agente.",
+      previewPick: "ELEGIR CARPETA",
+      previewRun: "VISTA PREVIA",
+      previewPathPlaceholder: "/ruta/absoluta/a/la/carpeta",
+      previewWorkspaces: "WORKSPACES COINCIDENTES",
+      previewRules: "REGLAS RESULTANTES",
+      previewNone: "Ninguna regla aplica a esta carpeta.",
+      previewOverrides: "reemplaza",
+      exportBtn: "EXPORTAR",
+      importBtn: "IMPORTAR",
+      importMerge: "FUSIONAR",
+      importReplace: "REEMPLAZAR",
+      importTitle: "IMPORTAR REGLAS",
+      importDesc: "Elige cómo aplicar el archivo importado.",
+      importReplaceWarn: "Reemplazar elimina primero todos los workspaces y reglas existentes.",
+      exported: "Exportado a",
+      imported: "Importado",
+      importedWorkspaces: "workspaces",
+      importedRules: "reglas",
+      saveBtn: "GUARDAR",
+      savingBtn: "GUARDANDO...",
+      cancelBtn: "CANCELAR",
+      deleteBtn: "ELIMINAR",
+      editBtn: "EDITAR",
+      deleteRuleConfirm: "¿Eliminar esta regla?",
     },
     audit: {
       subsystem: '// TELEMETRÍA: AUDIT_TRAIL',

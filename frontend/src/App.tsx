@@ -22,6 +22,8 @@ import { ConnectionsTab } from './components/ConnectionsTab';
 import { QueryStudioTab } from './components/QueryStudioTab';
 import { SecurityTab } from './components/SecurityTab';
 import { AuditTab } from './components/AuditTab';
+import { MemoryTab } from './components/MemoryTab';
+import { HardeningTab } from './components/HardeningTab';
 import { ConnectionModal } from './components/ConnectionModal';
 import { McpConfigModal } from './components/McpConfigModal';
 import { SshTab } from './components/SshTab';
@@ -217,6 +219,10 @@ export const App: React.FC = () => {
             onClearLogs={handleClearLogs}
           />
         )}
+
+        {activeTab === 'memory' && <MemoryTab />}
+
+        {activeTab === 'hardening' && <HardeningTab />}
       </main>
 
       {/* Connection Create/Edit Modal */}

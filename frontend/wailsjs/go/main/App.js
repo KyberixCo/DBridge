@@ -86,6 +86,110 @@ export function GetTableSchema(arg1, arg2) {
   return window['go']['main']['App']['GetTableSchema'](arg1, arg2);
 }
 
+export function HardeningDeleteRule(arg1) {
+  return window['go']['main']['App']['HardeningDeleteRule'](arg1);
+}
+
+export function HardeningDeleteWorkspace(arg1) {
+  return window['go']['main']['App']['HardeningDeleteWorkspace'](arg1);
+}
+
+export function HardeningExport() {
+  return window['go']['main']['App']['HardeningExport']();
+}
+
+export function HardeningImport(arg1) {
+  return window['go']['main']['App']['HardeningImport'](arg1);
+}
+
+export function HardeningListRules(arg1) {
+  return window['go']['main']['App']['HardeningListRules'](arg1);
+}
+
+export function HardeningListWorkspaces() {
+  return window['go']['main']['App']['HardeningListWorkspaces']();
+}
+
+export function HardeningPreview(arg1) {
+  return window['go']['main']['App']['HardeningPreview'](arg1);
+}
+
+export function HardeningSaveRule(arg1) {
+  return window['go']['main']['App']['HardeningSaveRule'](arg1);
+}
+
+export function HardeningSaveWorkspace(arg1) {
+  return window['go']['main']['App']['HardeningSaveWorkspace'](arg1);
+}
+
+export function HardeningSelectFolder() {
+  return window['go']['main']['App']['HardeningSelectFolder']();
+}
+
+export function HardeningSetRuleEnabled(arg1, arg2) {
+  return window['go']['main']['App']['HardeningSetRuleEnabled'](arg1, arg2);
+}
+
+export function MemoryDelete(arg1, arg2, arg3) {
+  return window['go']['main']['App']['MemoryDelete'](arg1, arg2, arg3);
+}
+
+export function MemoryForgetProject(arg1) {
+  return window['go']['main']['App']['MemoryForgetProject'](arg1);
+}
+
+export function MemoryGet(arg1, arg2) {
+  return window['go']['main']['App']['MemoryGet'](arg1, arg2);
+}
+
+export function MemoryJudge(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['MemoryJudge'](arg1, arg2, arg3, arg4);
+}
+
+export function MemoryList(arg1, arg2) {
+  return window['go']['main']['App']['MemoryList'](arg1, arg2);
+}
+
+export function MemoryListProjects() {
+  return window['go']['main']['App']['MemoryListProjects']();
+}
+
+export function MemoryOpenProject(arg1) {
+  return window['go']['main']['App']['MemoryOpenProject'](arg1);
+}
+
+export function MemoryRelations(arg1, arg2, arg3) {
+  return window['go']['main']['App']['MemoryRelations'](arg1, arg2, arg3);
+}
+
+export function MemoryRestore(arg1, arg2) {
+  return window['go']['main']['App']['MemoryRestore'](arg1, arg2);
+}
+
+export function MemorySave(arg1, arg2) {
+  return window['go']['main']['App']['MemorySave'](arg1, arg2);
+}
+
+export function MemorySelectProjectFolder() {
+  return window['go']['main']['App']['MemorySelectProjectFolder']();
+}
+
+export function MemorySessions(arg1, arg2) {
+  return window['go']['main']['App']['MemorySessions'](arg1, arg2);
+}
+
+export function MemorySetPinned(arg1, arg2, arg3) {
+  return window['go']['main']['App']['MemorySetPinned'](arg1, arg2, arg3);
+}
+
+export function MemoryStats(arg1) {
+  return window['go']['main']['App']['MemoryStats'](arg1);
+}
+
+export function MemoryUpdate(arg1, arg2, arg3) {
+  return window['go']['main']['App']['MemoryUpdate'](arg1, arg2, arg3);
+}
+
 export function OpenSQLFile() {
   return window['go']['main']['App']['OpenSQLFile']();
 }

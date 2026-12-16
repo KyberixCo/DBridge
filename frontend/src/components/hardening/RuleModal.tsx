@@ -1,0 +1,143 @@
+import React, { useState } from 'react';
+import { FolderOpen } from 'lucide-react';
+import { hardening } from '../../../wailsjs/go/models';
+import { HardeningSaveRule, HardeningSelectFolder } from '../../../wailsjs/go/main/App';
+import { TacticalButton } from '../atoms/TacticalButton';
+import { useI18n } from '../../i18n/LanguageContext';
+import { Field, InlineError, Modal, errorMessage, inputClass } from '../memory/ui';
+
+interface Props {
+  initial: hardening.Rule | null;
+  workspaces: hardening.Workspace[];
+  onClose: () => void;
+  onSaved: () => void;
+}
+
+export const RuleModal: React.FC<Props> = ({ initial, workspaces, onClose, onSaved }) => {
+  const { t } = useI18n();
+  const [scope, setScope] = useState(initial?.scope || 'global');
+  const [workspaceId, setWorkspaceId] = useState(initial?.workspaceId || '');
+  const [path, setPath] = useState(initial?.path || '');
+  const [title, setTitle] = useState(initial?.title || '');
+  const [key, setKey] = useState(initial?.key || '');
+  const [category, setCategory] = useState(initial?.category || '');
+  const [severity, setSeverity] = useState(initial?.severity || 'should');
+  const [priority, setPriority] = useState(initial?.priority ?? 0);
+  const [tags, setTags] = useState((initial?.tags || []).join(', '));
+  const [enabled, setEnabled] = useState(initial ? initial.enabled : true);
+  const [content, setContent] = useState(initial?.content || '');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const browse = async () => {
+    try {
+      const f = await HardeningSelectFolder();
+      if (f) setPath(f);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await HardeningSaveRule(
+        hardening.Rule.createFrom({
+          id: initial?.id || '',
+          key: key.trim(),
+          scope,
+          workspaceId: scope === 'workspace' ? workspaceId : '',
+          path: scope === 'path' ? path.trim() : '',
+          title,
+          content,
+          category: category.trim(),
+          severity,
+          priority: Number(priority) || 0,
+          enabled,
+          tags: tags.split(',').map((x) => x.trim()).filter(Boolean),
+        })
+      );
+      onSaved();
+      onClose();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal title={initial ? t.hardening.editRule : t.hardening.newRule} onClose={onClose} wide>
+      <form onSubmit={submit} className="space-y-3">
+        <div className="grid grid-cols-2 gap-3">
+          <Field label={t.hardening.ruleScope}>
+            <select className={inputClass} value={scope} onChange={(e) => setScope(e.target.value)}>
+              <option value="global">{t.hardening.scopeGlobal}</option>
+              <option value="workspace">{t.hardening.scopeWorkspace}</option>
+              <option value="path">{t.hardening.scopePath}</option>
+            </select>
+          </Field>
+          <Field label={t.hardening.ruleSeverity}>
+            <select className={inputClass} value={severity} onChange={(e) => setSeverity(e.target.value)}>
+              <option value="must">must</option>
+              <option value="should">should</option>
+              <option value="info">info</option>
+            </select>
+          </Field>
+        </div>
+        {scope === 'workspace' && (
+          <Field label={t.hardening.ruleWorkspace}>
+            <select className={inputClass} value={workspaceId} onChange={(e) => setWorkspaceId(e.target.value)} required>
+              <option value="">{t.hardening.ruleSelectWorkspace}</option>
+              {workspaces.map((w) => (
+                <option key={w.id} value={w.id}>{w.name}</option>
+              ))}
+            </select>
+          </Field>
+        )}
+        {scope === 'path' && (
+          <Field label={t.hardening.rulePath}>
+            <div className="flex gap-2">
+              <input className={inputClass} value={path} onChange={(e) => setPath(e.target.value)} placeholder={t.hardening.previewPathPlaceholder} required />
+              <TacticalButton type="button" size="sm" variant="ghost" icon={<FolderOpen className="w-3.5 h-3.5" />} onClick={browse}>
+                {t.hardening.wsBrowse}
+              </TacticalButton>
+            </div>
+          </Field>
+        )}
+        <Field label={t.hardening.ruleTitle}>
+          <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} required />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label={t.hardening.ruleKey}>
+            <input className={inputClass} value={key} onChange={(e) => setKey(e.target.value)} />
+          </Field>
+          <Field label={t.hardening.ruleCategory}>
+            <input className={inputClass} value={category} onChange={(e) => setCategory(e.target.value)} />
+          </Field>
+          <Field label={t.hardening.rulePriority}>
+            <input type="number" className={inputClass} value={priority} onChange={(e) => setPriority(Number(e.target.value))} />
+          </Field>
+          <Field label={t.hardening.ruleTags}>
+            <input className={inputClass} value={tags} onChange={(e) => setTags(e.target.value)} />
+          </Field>
+        </div>
+        <label className="flex items-center gap-2 text-[#f2efe6] cursor-pointer">
+          <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
+          {t.hardening.ruleEnabled}
+        </label>
+        <Field label={t.hardening.ruleContent}>
+          <textarea className={`${inputClass} h-40 resize-y`} value={content} onChange={(e) => setContent(e.target.value)} required />
+        </Field>
+        <InlineError message={error} />
+        <div className="flex justify-end gap-2">
+          <TacticalButton type="button" size="sm" variant="ghost" onClick={onClose}>{t.hardening.cancelBtn}</TacticalButton>
+          <TacticalButton type="submit" size="sm" disabled={busy}>
+            {busy ? t.hardening.savingBtn : t.hardening.saveBtn}
+          </TacticalButton>
+        </div>
+      </form>
+    </Modal>
+  );
+};

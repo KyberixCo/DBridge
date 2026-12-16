@@ -51,6 +51,8 @@ export const Header: React.FC<HeaderProps> = ({
     { id: 'queries', label: t.header.navQueries, num: '03' },
     { id: 'security', label: t.header.navSecurity, num: '04' },
     { id: 'audit', label: `${t.header.navAudit}${auditCount > 0 ? ` [${auditCount}]` : ''}`, num: '05' },
+    { id: 'memory', label: t.header.navMemory, num: '06' },
+    { id: 'hardening', label: t.header.navHardening, num: '07' },
   ];
 
   return (
