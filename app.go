@@ -193,7 +193,43 @@ func (a *App) SaveConnection(profile models.ConnectionProfile) (*models.Connecti
 
 func (a *App) DeleteConnection(id string) error {
 	a.oracleMgr.InvalidatePool(id)
-	return a.configMgr.DeleteConnection(id)
+	if err := a.configMgr.DeleteConnection(id); err != nil {
+		return err
+	}
+	a.unlinkFromProjects(hardening.ResourceConnection, id)
+	return nil
+}
+
+// SetConnectionGlobal makes a DB connection visible to agents in every context
+// (true) or only inside the projects that link it (false).
+func (a *App) SetConnectionGlobal(id string, global bool) error {
+	if err := a.configMgr.SetConnectionGlobal(id, global); err != nil {
+		return err
+	}
+	a.auditMgr.Record(models.AuditLogEntry{ClientInfo: "desktop-ui", ToolName: "connection_visibility", Kind: "mcp", Target: id, Allowed: true, Reason: fmt.Sprintf("operator set global=%v", global)})
+	return nil
+}
+
+// SetSSHGlobal makes an SSH host visible to agents in every context (true) or
+// only inside the projects that link it (false).
+func (a *App) SetSSHGlobal(id string, global bool) error {
+	profile, _ := a.configMgr.GetSSHProfile(id)
+	if err := a.configMgr.SetSSHGlobal(id, global); err != nil {
+		return err
+	}
+	a.auditMgr.Record(models.AuditLogEntry{ClientInfo: "desktop-ui", ToolName: "ssh_visibility", Kind: "ssh", Target: profile.Name, Allowed: true, Reason: fmt.Sprintf("operator set global=%v", global)})
+	return nil
+}
+
+// unlinkFromProjects drops a deleted resource from every project; a failure is
+// reported but does not undo the deletion (resolution ignores unknown IDs).
+func (a *App) unlinkFromProjects(kind, id string) {
+	if a.hardeningStore == nil {
+		return
+	}
+	if err := a.hardeningStore.UnlinkResource(kind, id); err != nil {
+		fmt.Fprintf(os.Stderr, "dbridge: unlink %s %s from projects: %v\n", kind, id, err)
+	}
 }
 
 func (a *App) SetActiveConnection(id string) error {
@@ -533,6 +569,7 @@ func (a *App) DeleteSSHProfile(id string) error {
 	if err := a.configMgr.DeleteSSHProfile(id); err != nil {
 		return err
 	}
+	a.unlinkFromProjects(hardening.ResourceSSH, id)
 	a.auditMgr.Record(models.AuditLogEntry{ClientInfo: "desktop-ui", ToolName: "ssh_profile_deleted", Kind: "ssh", Target: profile.Name, Allowed: true, Reason: "operator deleted SSH profile and its keychain secrets"})
 	return nil
 }

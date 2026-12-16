@@ -100,7 +100,48 @@ func Open(dbPath string) (*Store, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("init hardening schema: %w", err)
 	}
+	if err := migrateColumns(db); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("migrate hardening schema: %w", err)
+	}
 	return &Store{db: db}, nil
+}
+
+// addedColumns are workspace columns introduced after the first schema; they are
+// added in place to databases created by older versions.
+var addedColumns = []struct{ name, ddl string }{
+	{"connection_ids", `ALTER TABLE workspaces ADD COLUMN connection_ids TEXT NOT NULL DEFAULT '[]'`},
+	{"ssh_profile_ids", `ALTER TABLE workspaces ADD COLUMN ssh_profile_ids TEXT NOT NULL DEFAULT '[]'`},
+	{"default_connection_id", `ALTER TABLE workspaces ADD COLUMN default_connection_id TEXT NOT NULL DEFAULT ''`},
+}
+
+func migrateColumns(db *sql.DB) error {
+	rows, err := db.Query(`PRAGMA table_info(workspaces)`)
+	if err != nil {
+		return err
+	}
+	have := map[string]bool{}
+	for rows.Next() {
+		var cid, notnull, pk int
+		var name, typ string
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &typ, &notnull, &dflt, &pk); err != nil {
+			rows.Close()
+			return err
+		}
+		have[name] = true
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	for _, c := range addedColumns {
+		if !have[c.name] {
+			if _, err := db.Exec(c.ddl); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // Close closes the underlying database.

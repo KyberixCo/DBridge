@@ -22,7 +22,13 @@ type AppConfig struct {
 	SecurityPolicy     models.SecurityPolicy      `json:"securityPolicy"`
 	MCPPort            int                        `json:"mcpPort"`
 	SSHProfiles        []models.SSHProfile        `json:"sshProfiles"`
+	// ContextModelVersion records the project/global context migration.
+	// Version 0 (older configs) means every resource predates projects.
+	ContextModelVersion int `json:"contextModelVersion"`
 }
+
+// currentContextModel is the context model version written by this build.
+const currentContextModel = 1
 
 // ConfigManager handles loading and persisting configurations safely.
 type ConfigManager struct {
@@ -56,6 +62,8 @@ func NewConfigManager() (*ConfigManager, error) {
 			SecurityPolicy: models.DefaultSecurityPolicy(),
 			MCPPort:        8085,
 			SSHProfiles:    make([]models.SSHProfile, 0),
+
+			ContextModelVersion: currentContextModel,
 		},
 	}
 
@@ -128,6 +136,19 @@ func (cm *ConfigManager) load() error {
 			cfg.Connections[i].Password = "" // scrub from memory/json
 			migrated = true
 		}
+	}
+
+	// Context migration: resources created before projects existed were visible
+	// to every agent, so they become global to keep that behavior.
+	if cfg.ContextModelVersion < currentContextModel {
+		for i := range cfg.Connections {
+			cfg.Connections[i].Global = true
+		}
+		for i := range cfg.SSHProfiles {
+			cfg.SSHProfiles[i].Global = true
+		}
+		cfg.ContextModelVersion = currentContextModel
+		migrated = true
 	}
 
 	cm.config = cfg
@@ -236,6 +257,10 @@ func (cm *ConfigManager) SaveConnection(profile models.ConnectionProfile) error 
 	found := false
 	for i, c := range cm.config.Connections {
 		if c.ID == profile.ID {
+			// Visibility changes only through SetConnectionGlobal, so editing a
+			// profile from a form that does not carry the flag cannot widen or
+			// narrow what agents see.
+			sanitized.Global = c.Global
 			cm.config.Connections[i] = sanitized
 			found = true
 			break
@@ -452,6 +477,7 @@ func (cm *ConfigManager) SaveSSHProfile(p models.SSHProfile) (models.SSHProfile,
 	if index >= 0 {
 		old := cm.config.SSHProfiles[index]
 		p.CreatedAt = old.CreatedAt
+		p.Global = old.Global // changed only through SetSSHGlobal
 		p.HostKeyFingerprint, p.HostKeyAlgorithm, p.HostKeyTrustedAt = old.HostKeyFingerprint, old.HostKeyAlgorithm, old.HostKeyTrustedAt
 		p.HasPassword, p.HasPrivateKey, p.HasPassphrase = old.HasPassword, old.HasPrivateKey, old.HasPassphrase
 		if p.PrivateKey == "" {
@@ -607,4 +633,42 @@ func (cm *ConfigManager) RotateHTTPToken() (string, error) {
 // Dir returns the dbridge configuration directory.
 func (cm *ConfigManager) Dir() string {
 	return filepath.Dir(cm.filePath)
+}
+
+// SetConnectionGlobal makes a DB connection visible in every context (true) or
+// only in the projects that link it (false).
+func (cm *ConfigManager) SetConnectionGlobal(id string, global bool) error {
+	cm.mu.Lock()
+	defer cm.mu.Unlock()
+	for i := range cm.config.Connections {
+		if cm.config.Connections[i].ID == id {
+			prev := cm.config.Connections[i].Global
+			cm.config.Connections[i].Global = global
+			if err := cm.save(); err != nil {
+				cm.config.Connections[i].Global = prev
+				return err
+			}
+			return nil
+		}
+	}
+	return fmt.Errorf("connection %q not found", id)
+}
+
+// SetSSHGlobal makes an SSH host visible in every context (true) or only in the
+// projects that link it (false).
+func (cm *ConfigManager) SetSSHGlobal(id string, global bool) error {
+	cm.mu.Lock()
+	defer cm.mu.Unlock()
+	for i := range cm.config.SSHProfiles {
+		if cm.config.SSHProfiles[i].ID == id {
+			prev := cm.config.SSHProfiles[i].Global
+			cm.config.SSHProfiles[i].Global = global
+			if err := cm.save(); err != nil {
+				cm.config.SSHProfiles[i].Global = prev
+				return err
+			}
+			return nil
+		}
+	}
+	return fmt.Errorf("SSH profile %q not found", id)
 }
