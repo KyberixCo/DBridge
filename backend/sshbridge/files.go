@@ -118,8 +118,12 @@ func canonical(sc *sftp.Client, p string, followLast bool) (string, error) {
 		p = path.Join(wd, p)
 	}
 	p = path.Clean(p)
-	if real, err := sc.RealPath(p); err == nil && strings.HasPrefix(real, "/") {
-		p = path.Clean(real)
+	// RealPath may follow a symlink in the last component; only use it when the
+	// caller wants the target (deleting or renaming must act on the link itself).
+	if followLast {
+		if real, err := sc.RealPath(p); err == nil && strings.HasPrefix(real, "/") {
+			p = path.Clean(real)
+		}
 	}
 	pending := splitPath(p)
 	cur := "/"

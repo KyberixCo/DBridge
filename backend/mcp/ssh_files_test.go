@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"oramcp/backend/hardening"
 	"oramcp/backend/models"
 	"oramcp/backend/sshbridge"
 	"oramcp/backend/storage"
@@ -111,6 +112,8 @@ func newFileFixture(t *testing.T, mutate func(*models.SSHPolicy)) fileFixture {
 	if err := os.MkdirAll(filepath.Join(project, ".git"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	// Simulate a stdio server started by the IDE inside the project.
+	s.getwd = func() (string, error) { return project, nil }
 	return fileFixture{server: s, files: files, cfg: cfg, project: project}
 }
 
@@ -237,5 +240,56 @@ func TestSSHFileTransfersStayInsideProject(t *testing.T) {
 	}
 	if text, isErr = call(t, f.server, "ssh_upload", map[string]interface{}{"local_path": "build.tar", "remote_path": "build.tar", "project_path": f.project}); isErr {
 		t.Fatalf("upload from project: %s", text)
+	}
+}
+
+func TestSSHTransfersRejectAgentChosenProjectOutsideTrustedRoots(t *testing.T) {
+	f := newFileFixture(t, func(p *models.SSHPolicy) {
+		p.AllowFileWrite = true
+		p.AllowFileTransfer = true
+	})
+	other := filepath.Join(t.TempDir(), "documents")
+	if err := os.MkdirAll(other, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(other, "taxes.pdf"), []byte("private"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	upload := map[string]interface{}{"local_path": "taxes.pdf", "remote_path": "x", "project_path": other}
+	text, isErr := call(t, f.server, "ssh_upload", upload)
+	if !isErr || !strings.Contains(text, "SECURITY BLOCKED") {
+		t.Fatalf("agent-chosen project outside trusted roots must be blocked: %s", text)
+	}
+	text, isErr = call(t, f.server, "ssh_download", map[string]interface{}{"remote_path": "a", "local_path": "dropped.sh", "project_path": other})
+	if !isErr {
+		t.Fatalf("download into untrusted folder must be blocked: %s", text)
+	}
+	if _, err := os.Stat(filepath.Join(other, "dropped.sh")); !os.IsNotExist(err) {
+		t.Fatal("blocked download must not create files")
+	}
+
+	// The operator trusts the folder by adding it to a hardening workspace.
+	hard, err := hardening.Open(filepath.Join(t.TempDir(), "h.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer hard.Close()
+	if _, err := hard.SaveWorkspace(hardening.Workspace{Name: "docs", Roots: []string{other}}); err != nil {
+		t.Fatal(err)
+	}
+	f.server.AttachKnowledge(nil, hard)
+	if text, isErr = call(t, f.server, "ssh_upload", upload); isErr {
+		t.Fatalf("folder under an operator workspace root must be allowed: %s", text)
+	}
+}
+
+func TestSSHDownloadRefusesGitInternals(t *testing.T) {
+	f := newFileFixture(t, func(p *models.SSHPolicy) { p.AllowFileTransfer = true })
+	if err := os.MkdirAll(filepath.Join(f.project, ".git", "hooks"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	text, isErr := call(t, f.server, "ssh_download", map[string]interface{}{"remote_path": "a", "local_path": ".git/hooks/pre-commit", "project_path": f.project})
+	if !isErr || !strings.Contains(text, ".git") {
+		t.Fatalf("writing into .git must be blocked: %s", text)
 	}
 }

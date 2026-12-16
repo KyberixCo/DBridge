@@ -91,6 +91,7 @@ func (a *App) SSHFilesReadText(profileID string, remotePath string) (map[string]
 	ctx, cancel := operatorContext()
 	defer cancel()
 	data, truncated, err := a.sshMgr.ReadFile(ctx, p, creds, remotePath, 4<<20, nil)
+	a.auditOperatorFileOp(p, "read", remotePath, int64(len(data)), err)
 	if err != nil {
 		return nil, err
 	}

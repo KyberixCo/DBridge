@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -179,6 +180,9 @@ func (s *MCPServer) resolveLocalTransferPath(args map[string]interface{}, mustEx
 	if err != nil {
 		return "", err
 	}
+	if !s.isTrustedLocalRoot(root) {
+		return "", fmt.Errorf("local folder %s is not trusted for transfers: it must be inside the project this MCP server was started in, or inside a workspace root configured by the operator in DBridge (Hardening > Workspaces)", project.Root)
+	}
 	local := argString(args, "local_path")
 	if !filepath.IsAbs(local) {
 		local = filepath.Join(project.Root, local)
@@ -204,7 +208,45 @@ func (s *MCPServer) resolveLocalTransferPath(args map[string]interface{}, mustEx
 	if sshbridge.IsSensitivePath(filepath.ToSlash(resolved)) {
 		return "", fmt.Errorf("local path %s refers to a credential or secret file", local)
 	}
+	for _, segment := range strings.Split(filepath.ToSlash(rel), "/") {
+		if strings.EqualFold(segment, ".git") {
+			return "", fmt.Errorf("local path %s is inside .git (hooks and config can execute code)", local)
+		}
+	}
 	return resolved, nil
+}
+
+// isTrustedLocalRoot reports whether a resolved project root may be used for
+// file transfers: it must lie inside the project the server process started in
+// (stdio launched by the IDE) or inside an operator-managed workspace root.
+// Agent-supplied project_path alone is never enough.
+func (s *MCPServer) isTrustedLocalRoot(root string) bool {
+	var anchors []string
+	getwd := s.getwd
+	if getwd == nil {
+		getwd = os.Getwd
+	}
+	if cwd, err := getwd(); err == nil {
+		if project, err := memory.ResolveProject(cwd); err == nil {
+			anchors = append(anchors, project.Root)
+		}
+	}
+	if _, hard := s.knowledge(); hard != nil {
+		if workspaces, err := hard.ListWorkspaces(); err == nil {
+			for _, ws := range workspaces {
+				anchors = append(anchors, ws.Roots...)
+			}
+		}
+	}
+	for _, anchor := range anchors {
+		if resolved, err := filepath.EvalSymlinks(anchor); err == nil {
+			anchor = resolved
+		}
+		if rel, err := filepath.Rel(anchor, root); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel) {
+			return true
+		}
+	}
+	return false
 }
 
 func fileAuditQuery(name string, args map[string]interface{}) string {
