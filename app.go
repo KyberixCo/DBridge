@@ -14,8 +14,10 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"oramcp/backend/audit"
+	"oramcp/backend/hardening"
 	"oramcp/backend/integrations"
 	"oramcp/backend/mcp"
+	"oramcp/backend/memory"
 	"oramcp/backend/models"
 	"oramcp/backend/oracle"
 	"oramcp/backend/security"
@@ -31,6 +33,9 @@ type App struct {
 	auditMgr  *audit.AuditManager
 	mcpServer *mcp.MCPServer
 	sshMgr    *sshbridge.Manager
+
+	memoryMgr      *memory.Manager
+	hardeningStore *hardening.Store
 
 	httpToken string
 	cancelBg  context.CancelFunc
@@ -75,15 +80,19 @@ func NewApp() *App {
 		token = randomHex(32)
 	}
 	srv.SetHTTPToken(token)
+	mem, hard := openKnowledgeServices()
+	srv.AttachKnowledge(mem, hard)
 
 	return &App{
-		configMgr:  cfg,
-		oracleMgr:  ora,
-		auditMgr:   aud,
-		mcpServer:  srv,
-		sshMgr:     sshMgr,
-		httpToken:  token,
-		stagedKeys: make(map[string]stagedKey),
+		configMgr:      cfg,
+		oracleMgr:      ora,
+		auditMgr:       aud,
+		mcpServer:      srv,
+		sshMgr:         sshMgr,
+		httpToken:      token,
+		stagedKeys:     make(map[string]stagedKey),
+		memoryMgr:      mem,
+		hardeningStore: hard,
 	}
 }
 
@@ -151,6 +160,12 @@ func (a *App) shutdown(ctx context.Context) {
 	}
 	if a.sshMgr != nil {
 		a.sshMgr.Close()
+	}
+	if a.memoryMgr != nil {
+		a.memoryMgr.CloseAll()
+	}
+	if a.hardeningStore != nil {
+		_ = a.hardeningStore.Close()
 	}
 }
 

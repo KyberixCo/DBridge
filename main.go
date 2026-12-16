@@ -106,6 +106,12 @@ func runStdioMCP(args []string) error {
 		defer sshMgr.Close()
 		server.SetSSHExecutor(sshMgr)
 	}
+	mem, hard := openKnowledgeServices()
+	server.AttachKnowledge(mem, hard)
+	defer mem.CloseAll()
+	if hard != nil {
+		defer hard.Close()
+	}
 	if opts.inspect {
 		if err := server.ConfigureInspection(opts.connectionID); err != nil {
 			return err

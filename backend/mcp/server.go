@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"oramcp/backend/audit"
+	"oramcp/backend/hardening"
+	"oramcp/backend/memory"
 	"oramcp/backend/models"
 	"oramcp/backend/security"
 	"oramcp/backend/storage"
@@ -73,6 +75,12 @@ type MCPServer struct {
 	configMgr *storage.ConfigManager
 	oracleMgr oracleClient
 	auditMgr  *audit.AuditManager
+
+	// Optional knowledge services (see AttachKnowledge).
+	memoryMgr      *memory.Manager
+	hardeningStore *hardening.Store
+	// getwd resolves the default project path; nil means os.Getwd.
+	getwd func() (string, error)
 
 	mu          sync.RWMutex
 	httpServer  *http.Server
@@ -681,6 +689,10 @@ func (s *MCPServer) getToolsList() []ToolDefinition {
 		},
 	}
 	tools = append(tools, s.sshTools()...)
+	if s.inspectionProfile == nil {
+		// Inspection mode keeps its minimal Oracle-only surface.
+		tools = append(tools, knowledgeToolDefinitions()...)
+	}
 	filtered := make([]ToolDefinition, 0, len(tools))
 	for _, tool := range tools {
 		if s.inspectionProfile != nil && (tool.Name == "oracle_execute_plsql" || tool.Name == "oracle_switch_connection" || tool.Name == "oracle_list_connections") {
@@ -704,6 +716,9 @@ func (s *MCPServer) callTool(ctx context.Context, name string, args map[string]i
 	}
 	if err := s.validateToolArguments(name, args); err != nil {
 		return err.Error(), true
+	}
+	if isKnowledgeTool(name) {
+		return s.callKnowledgeTool(name, args, clientInfo)
 	}
 	if strings.HasPrefix(name, "ssh_") {
 		return s.callSSHTool(ctx, name, args, clientInfo)

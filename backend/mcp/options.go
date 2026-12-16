@@ -78,7 +78,11 @@ func (s *MCPServer) serverInstructions() string {
 	} else {
 		text += " The configured security policy governs SQL and PL/SQL; inspect the requested operation before calling tools that may have side effects."
 	}
-	return text + fmt.Sprintf(" Each operation has a %s deadline; query results are capped at %d rows.", s.operationTimeout(), s.rowLimit())
+	text += fmt.Sprintf(" Each operation has a %s deadline; query results are capped at %d rows.", s.operationTimeout(), s.rowLimit())
+	if s.inspectionProfile != nil {
+		return text
+	}
+	return text + "\n\n" + knowledgeInstructions
 }
 
 func (s *MCPServer) validateToolArguments(name string, args map[string]interface{}) error {
