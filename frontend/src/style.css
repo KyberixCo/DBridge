@@ -40,6 +40,11 @@
   /* Design essence, not part of the skin surface: background grid */
   --grid: rgba(255, 255, 255, 0.045);
 
+  /* Geometry. 0 keeps the default look; a skin sets the radii its design system defines. */
+  --radius-button: 0;
+  --radius-input: 0;
+  --radius-card: 0;
+
   /* Font families. A skin overrides these two values; if it ships font files it
      declares the @font-face rules in its own tokens.css before overriding them. */
   --font-code: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -103,10 +108,19 @@ body {
 
 a,
 button,
-input,
-textarea,
 select {
-  border-radius: 0 !important;
+  border-radius: var(--radius-button) !important;
+}
+
+input,
+textarea {
+  border-radius: var(--radius-input) !important;
+}
+
+/* Card-like containers framed with the default border follow the card radius. */
+[class~="border-border"]:not(button):not(input):not(select):not(textarea),
+.brutal-card {
+  border-radius: var(--radius-card);
 }
 
 /* Kyberix Brutalist Buttons */
