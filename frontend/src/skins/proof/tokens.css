@@ -1,0 +1,41 @@
+/*
+ * Proof skin: blue palette and system typefaces.
+ *
+ * Exists to prove the skin boundary: build with VITE_SKIN=proof and the whole
+ * app changes color, iconography and fonts without touching a component.
+ */
+:root {
+  --bg: #070b14;
+  --surface-1: #0d1420;
+  --surface-2: #131c2b;
+  --surface-3: #1a2436;
+  --accent-surface: #0c2a3a;
+  --accent-2-surface: #2a1224;
+
+  --border-subtle: #1f2a3a;
+  --border: #2a3648;
+  --border-strong: #3b4a61;
+
+  --fg: #e6edf5;
+  --fg-muted: #9fb0c3;
+  --fg-subtle: #6b7c8f;
+  --fg-disabled: #4a5968;
+  --fg-on-accent: #04121c;
+  --fg-on-danger: #ffffff;
+
+  --accent: #38bdf8;
+  --accent-hover: #7dd3fc;
+  --accent-2: #f472b6;
+
+  --danger: #e11d48;
+  --danger-soft: #fb7185;
+  --warn: #fbbf24;
+  --info: #60a5fa;
+  --success: #34d399;
+
+  --overlay: rgba(0, 0, 0, 0.8);
+  --grid: rgba(255, 255, 255, 0.05);
+
+  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-code: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}

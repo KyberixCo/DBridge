@@ -340,6 +340,25 @@ npm run check:leaks
 npm run check:tokens
 ```
 
+### Skins
+
+A skin changes color, iconography and fonts while keeping every feature and the layout identical. Each skin lives in `frontend/src/skins/<name>/`:
+
+- `tokens.css` — overrides the design tokens declared in `frontend/src/style.css` (`:root` values) and, if it ships font files, declares their `@font-face` rules.
+- `icons.ts` — exports the same icon names as `frontend/src/skins/default/icons.ts`, mapped to whatever glyphs the skin wants.
+
+Select the skin at build time:
+
+```bash
+cd frontend
+VITE_SKIN=proof npm run build
+
+# or the full desktop app
+VITE_SKIN=proof wails build -clean
+```
+
+`src/skins/default` is used when `VITE_SKIN` is unset. The `proof` skin exists to verify the boundary (blue palette, system typefaces, different glyphs).
+
 ---
 
 ## License

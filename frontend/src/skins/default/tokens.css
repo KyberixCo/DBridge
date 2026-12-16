@@ -1,0 +1,14 @@
+/*
+ * Default skin: no overrides. The base tokens live in src/style.css.
+ *
+ * A skin file overrides only the tokens it changes, for example:
+ *
+ *   :root {
+ *     --accent: #38bdf8;
+ *     --font-ui: "Your Font", system-ui, sans-serif;
+ *   }
+ *
+ * If the skin ships font files, declare their @font-face rules in this file
+ * before overriding --font-ui / --font-code, and keep the files under
+ * src/skins/<name>/ so Vite bundles them.
+ */
