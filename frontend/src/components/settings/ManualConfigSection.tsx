@@ -17,7 +17,7 @@ type Snippet = 'vscode' | 'intellij' | 'claude';
 export const ManualConfigSection: React.FC<Props> = ({ status, inspectionMode, noSsh }) => {
   const { t } = useI18n();
   const [tab, setTab] = useState<Snippet>('vscode');
-  const [launch, setLaunch] = useState<{ command: string; args: string[] }>({ command: 'dbridge', args: ['--mcp'] });
+  const [launch, setLaunch] = useState<{ command: string; args: string[] }>({ command: __APP_BINARY__, args: ['--mcp'] });
 
   useEffect(() => {
     GetMCPLaunchCommand()
@@ -29,13 +29,13 @@ export const ManualConfigSection: React.FC<Props> = ({ status, inspectionMode, n
   const args = [...launch.args, ...(inspectionMode ? ['--inspect'] : []), ...(noSsh && !inspectionMode ? ['--no-ssh'] : [])];
   const json = (v: unknown) => JSON.stringify(v, null, 2);
 
-  const vsCodeCommand = { servers: { dbridge: { type: 'stdio', command: launch.command, args } } };
+  const vsCodeCommand = { servers: { [__APP_MCP__]: { type: 'stdio', command: launch.command, args } } };
   const vsCodeHttp = {
-    inputs: [{ type: 'promptString', id: 'dbridge-token', description: 'DBridge MCP bearer token', password: true }],
-    servers: { dbridge: { type: 'http', url: httpUrl, headers: { Authorization: 'Bearer ${input:dbridge-token}' } } },
+    inputs: [{ type: 'promptString', id: `${__APP_MCP__}-token`, description: `${__APP_NAME__} MCP bearer token`, password: true }],
+    servers: { [__APP_MCP__]: { type: 'http', url: httpUrl, headers: { Authorization: `Bearer \${input:${__APP_MCP__}-token}` } } },
   };
-  const stdioServers = { mcpServers: { dbridge: { command: launch.command, args } } };
-  const codexToml = `[mcp_servers.dbridge]\ncommand = ${JSON.stringify(launch.command)}\nargs = ${JSON.stringify(args)}\nstartup_timeout_sec = 20\ntool_timeout_sec = 120`;
+  const stdioServers = { mcpServers: { [__APP_MCP__]: { command: launch.command, args } } };
+  const codexToml = `[mcp_servers.${__APP_MCP__}]\ncommand = ${JSON.stringify(launch.command)}\nargs = ${JSON.stringify(args)}\nstartup_timeout_sec = 20\ntool_timeout_sec = 120`;
 
   return (
     <Collapsible title={t.shell.settings.manualConfig} description={t.shell.settings.manualConfigHint}>

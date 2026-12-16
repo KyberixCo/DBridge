@@ -345,20 +345,21 @@ npm run check:tokens
 
 Un skin cambia color, iconografía y fuentes manteniendo idénticas todas las funcionalidades y el layout. Cada skin vive en `frontend/src/skins/<nombre>/`:
 
-- `tokens.css` — sobrescribe los tokens de diseño declarados en `frontend/src/style.css` (valores de `:root`) y, si incluye archivos de fuentes, declara ahí sus reglas `@font-face`.
+- `tokens.css` — sobrescribe los tokens de diseño declarados en `frontend/src/style.css` (valores de `:root`), incluida la geometría (`--radius-button`, `--radius-input`, `--radius-card`) y las fuentes (`--font-ui`, `--font-code`). Si incluye archivos de fuentes, declara ahí sus reglas `@font-face`.
 - `icons.ts` — exporta los mismos nombres de icono que `frontend/src/skins/default/icons.ts`, mapeados a los glifos que el skin prefiera.
+- `skin.json` — el branding del build: `appName`, `tagline`, `logoLetter`, `brandUppercase`, `binary`, `mcpServer`, `windowTitle`, `htmlTitle`, `windowBackground`, `theme` (`dark` o `light`).
 
-El skin se elige en tiempo de build:
+Construye la UI o la app de escritorio completa con un skin:
 
 ```bash
 cd frontend
 VITE_SKIN=proof npm run build
 
-# o la app de escritorio completa
-VITE_SKIN=proof wails build -clean
+# app de escritorio completa con el branding del skin (binario, título de ventana, fondo, tema)
+./scripts/build-skin.sh proof
 ```
 
-Si `VITE_SKIN` no está definido se usa `src/skins/default`. El skin `proof` existe para verificar la frontera (paleta azul, tipografías del sistema, glifos distintos).
+Si `VITE_SKIN` no está definido, o `build-skin.sh` no recibe argumento, se usa `src/skins/default`. El skin `proof` existe para verificar la frontera (paleta azul, tipografías del sistema, glifos distintos).
 
 ---
 
