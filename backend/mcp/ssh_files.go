@@ -281,15 +281,16 @@ func (s *MCPServer) callSSHFileTool(ctx context.Context, name string, args map[s
 	block := func(reason string) (string, bool) {
 		entry.Allowed, entry.Reason = false, reason
 		atomic.AddInt64(&s.blockedRequests, 1)
-		s.record(entry)
+		s.record(ctx, entry)
 		return "SECURITY BLOCKED: " + reason, true
 	}
 
-	profile, err := s.resolveSSHHost(args)
+	profile, err := s.resolveSSHHost(ctx, args)
 	if err != nil {
 		return block(err.Error())
 	}
 	entry.Target = sshTarget(profile)
+	traceTarget(ctx, profile.Name)
 	policy := profile.Policy
 	if reason := fileToolPermissionError(name, policy, args); reason != "" {
 		return block(reason)
@@ -322,7 +323,7 @@ func (s *MCPServer) callSSHFileTool(ctx context.Context, name string, args map[s
 	secrets, err := s.configMgr.GetSSHSecrets(profile.ID)
 	if err != nil {
 		entry.Error = "could not read credentials from the OS keychain"
-		s.record(entry)
+		s.record(ctx, entry)
 		return "Could not read SSH credentials from the OS keychain", true
 	}
 	creds := sshbridge.Credentials{Password: secrets.Password, PrivateKey: secrets.PrivateKey, Passphrase: secrets.Passphrase}
@@ -373,10 +374,10 @@ func (s *MCPServer) callSSHFileTool(ctx context.Context, name string, args map[s
 	entry.Allowed, entry.Reason = true, "allowed by host file policy"
 	if err != nil {
 		entry.Error = err.Error()
-		s.record(entry)
+		s.record(ctx, entry)
 		return "SSH file error: " + err.Error(), true
 	}
-	s.record(entry)
+	s.record(ctx, entry)
 	data, _ := json.MarshalIndent(map[string]interface{}{
 		"host":   profile.Name,
 		"result": result,

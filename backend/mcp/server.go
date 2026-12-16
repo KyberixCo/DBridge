@@ -82,13 +82,14 @@ type MCPServer struct {
 	// getwd resolves the default project path; nil means os.Getwd.
 	getwd func() (string, error)
 
-	mu          sync.RWMutex
-	httpServer  *http.Server
-	listener    net.Listener
-	running     bool
-	port        int
-	sseSessions map[string]*sseSession
-	httpToken   string
+	mu            sync.RWMutex
+	httpServer    *http.Server
+	listener      net.Listener
+	running       bool
+	port          int
+	sseSessions   map[string]*sseSession
+	httpToken     string
+	traceRecorder func(models.TraceEntry) error
 
 	totalRequests   int64
 	blockedRequests int64
@@ -106,6 +107,7 @@ type MCPServer struct {
 }
 
 type sseSession struct {
+	trace    traceSession
 	messages chan string
 	done     chan struct{}
 }
@@ -213,12 +215,14 @@ func isLoopbackHost(host string) bool {
 func (s *MCPServer) guardLocal(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !isLoopbackHost(r.Host) {
+			s.traceHTTPRejection(r, http.StatusForbidden, "blocked")
 			http.Error(w, "Forbidden host", http.StatusForbidden)
 			return
 		}
 		if origin := r.Header.Get("Origin"); origin != "" {
 			u, err := url.Parse(origin)
 			if err != nil || !isLoopbackHost(u.Host) {
+				s.traceHTTPRejection(r, http.StatusForbidden, "blocked")
 				http.Error(w, "Forbidden origin", http.StatusForbidden)
 				return
 			}
@@ -246,6 +250,7 @@ func (s *MCPServer) requireAuth(next http.HandlerFunc) http.HandlerFunc {
 			got := strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
 			if subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {
 				w.Header().Set("WWW-Authenticate", `Bearer realm="dbridge"`)
+				s.traceHTTPRejection(r, http.StatusUnauthorized, "blocked")
 				http.Error(w, "Unauthorized: configure the client with the DBridge bearer token or use STDIO", http.StatusUnauthorized)
 				return
 			}
@@ -390,17 +395,20 @@ func (s *MCPServer) handleMessage(w http.ResponseWriter, r *http.Request) {
 	s.mu.RUnlock()
 
 	if !exists {
+		s.traceHTTPRejection(r, http.StatusNotFound, "blocked")
 		http.Error(w, "Session not found", http.StatusNotFound)
 		return
 	}
 
+	trace := s.beginTrace("sse", &session.trace, sessionID)
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
+		trace.rejected(http.StatusBadRequest, "error")
 		http.Error(w, "Bad request", http.StatusBadRequest)
 		return
 	}
 
-	respBytes := s.ProcessJSONRPC(r.Context(), body, "sse:"+r.RemoteAddr)
+	respBytes := s.processTraced(r.Context(), body, "sse:"+r.RemoteAddr, trace)
 	if len(respBytes) > 0 {
 		select {
 		case session.messages <- string(respBytes):
@@ -427,13 +435,15 @@ func (s *MCPServer) handleDirectMCP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	trace := s.beginTrace("http", nil, r.Header.Get("Mcp-Session-Id"))
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
+		trace.rejected(http.StatusRequestEntityTooLarge, "error")
 		http.Error(w, "Request too large or unreadable", http.StatusRequestEntityTooLarge)
 		return
 	}
 
-	respBytes := s.ProcessJSONRPC(r.Context(), body, "http:"+r.RemoteAddr)
+	respBytes := s.processTraced(r.Context(), body, "http:"+r.RemoteAddr, trace)
 	if len(respBytes) == 0 {
 		w.WriteHeader(http.StatusAccepted)
 		return
@@ -444,21 +454,31 @@ func (s *MCPServer) handleDirectMCP(w http.ResponseWriter, r *http.Request) {
 
 // ProcessJSONRPC processes an incoming JSON-RPC payload and returns the response.
 func (s *MCPServer) ProcessJSONRPC(ctx context.Context, data []byte, clientInfo string) []byte {
-	req, rpcErr := decodeRequest(data)
-	if rpcErr != nil {
-		return s.makeResponse(nil, nil, rpcErr)
+	return s.processTraced(ctx, data, clientInfo, s.beginTrace("direct", nil))
+}
+
+func (s *MCPServer) processRequest(ctx context.Context, req JSONRPCRequest, clientInfo string) []byte {
+	op := traceOp(ctx)
+	respond := func(id interface{}, result interface{}, rpcErr *RPCError) []byte {
+		if op != nil && rpcErr != nil {
+			op.failed = true
+		}
+		return s.makeResponse(id, result, rpcErr)
 	}
 	// Notifications never execute tools or receive responses.
 	if len(req.ID) == 0 {
 		return nil
 	}
 	if len(req.Params) > 0 && strings.TrimSpace(string(req.Params))[0] != '{' {
-		return s.makeResponse(req.ID, nil, &RPCError{Code: -32602, Message: "Params must be an object"})
+		return respond(req.ID, nil, &RPCError{Code: -32602, Message: "Params must be an object"})
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.operationTimeout())
 	defer cancel()
+	if op != nil {
+		defer func() { op.cancelled = ctx.Err() != nil }()
+	}
 	if err := ctx.Err(); err != nil {
-		return s.makeResponse(req.ID, nil, &RPCError{Code: -32000, Message: err.Error()})
+		return respond(req.ID, nil, &RPCError{Code: -32000, Message: err.Error()})
 	}
 
 	atomic.AddInt64(&s.totalRequests, 1)
@@ -470,7 +490,7 @@ func (s *MCPServer) ProcessJSONRPC(ctx context.Context, data []byte, clientInfo 
 		}
 		if len(req.Params) > 0 {
 			if err := json.Unmarshal(req.Params, &params); err != nil {
-				return s.makeResponse(req.ID, nil, &RPCError{Code: -32602, Message: "Invalid initialize params"})
+				return respond(req.ID, nil, &RPCError{Code: -32602, Message: "Invalid initialize params"})
 			}
 		}
 		protocolVersion := supportedProtocolVersions[0]
@@ -499,29 +519,32 @@ func (s *MCPServer) ProcessJSONRPC(ctx context.Context, data []byte, clientInfo 
 			},
 			"instructions": s.serverInstructions(),
 		}
-		return s.makeResponse(req.ID, res, nil)
+		return respond(req.ID, res, nil)
 
 	case "notifications/initialized", "initialized":
 		return nil
 
 	case "ping":
-		return s.makeResponse(req.ID, map[string]interface{}{}, nil)
+		return respond(req.ID, map[string]interface{}{}, nil)
 
 	case "tools/list":
 		tools := s.getToolsList()
-		return s.makeResponse(req.ID, map[string]interface{}{"tools": tools}, nil)
+		return respond(req.ID, map[string]interface{}{"tools": tools}, nil)
 
 	case "tools/call":
 		var params ToolCallParams
 		if err := json.Unmarshal(req.Params, &params); err != nil {
-			return s.makeResponse(req.ID, nil, &RPCError{Code: -32602, Message: "Invalid params"})
+			return respond(req.ID, nil, &RPCError{Code: -32602, Message: "Invalid params"})
 		}
 		if err := s.validateToolArguments(params.Name, params.Arguments); err != nil {
-			return s.makeResponse(req.ID, nil, &RPCError{Code: -32602, Message: err.Error()})
+			return respond(req.ID, nil, &RPCError{Code: -32602, Message: err.Error()})
 		}
 		result, isErr := s.callTool(ctx, params.Name, params.Arguments, clientInfo)
 		if err := ctx.Err(); err != nil {
 			result, isErr = err.Error(), true
+		}
+		if op != nil {
+			op.failed = isErr
 		}
 		respData := map[string]interface{}{
 			"content": []map[string]interface{}{
@@ -532,7 +555,7 @@ func (s *MCPServer) ProcessJSONRPC(ctx context.Context, data []byte, clientInfo 
 			},
 			"isError": isErr,
 		}
-		return s.makeResponse(req.ID, respData, nil)
+		return respond(req.ID, respData, nil)
 
 	case "resources/list":
 		resources, err := s.getResourcesList(ctx)
@@ -540,55 +563,62 @@ func (s *MCPServer) ProcessJSONRPC(ctx context.Context, data []byte, clientInfo 
 			// The capability resources are always available, even when Oracle is down.
 			resources = []map[string]interface{}{}
 		}
-		return s.makeResponse(req.ID, map[string]interface{}{"resources": append(s.staticResources(), resources...)}, nil)
+		return respond(req.ID, map[string]interface{}{"resources": append(s.staticResources(), resources...)}, nil)
 
 	case "resources/read":
 		var params struct {
 			URI string `json:"uri"`
 		}
 		if err := json.Unmarshal(req.Params, &params); err != nil || params.URI == "" {
-			return s.makeResponse(req.ID, nil, &RPCError{Code: -32602, Message: "Invalid resource URI"})
+			return respond(req.ID, nil, &RPCError{Code: -32602, Message: "Invalid resource URI"})
 		}
 		if contents, ok := s.readStaticResource(params.URI); ok {
-			return s.makeResponse(req.ID, map[string]interface{}{"contents": contents}, nil)
+			if op != nil {
+				traceChain(ctx, s.chainFor(nil))
+			}
+			traceResource(ctx, capabilitiesURI)
+			return respond(req.ID, map[string]interface{}{"contents": contents}, nil)
 		}
-		activeProfile, connErr := s.connectionFor(s.chainFor(nil))
+		chain := s.chainFor(nil)
+		traceChain(ctx, chain)
+		activeProfile, connErr := s.connectionFor(chain)
 		if connErr != nil {
-			return s.makeResponse(req.ID, nil, &RPCError{Code: -32602, Message: "Resource is not available"})
+			return respond(req.ID, nil, &RPCError{Code: -32602, Message: "Resource is not available"})
 		}
 		resources, err := s.getResourcesList(ctx)
 		if err != nil {
-			return s.makeResponse(req.ID, nil, &RPCError{Code: -32000, Message: "Could not list resources: " + err.Error()})
+			return respond(req.ID, nil, &RPCError{Code: -32000, Message: "Could not list resources: " + err.Error()})
 		}
 		tableName, found := findResourceTable(resources, params.URI)
 		if !found {
-			return s.makeResponse(req.ID, nil, &RPCError{Code: -32602, Message: "Resource is not available"})
+			return respond(req.ID, nil, &RPCError{Code: -32602, Message: "Resource is not available"})
 		}
+		traceResource(ctx, params.URI)
 		columns, err := s.oracleMgr.GetTableSchema(ctx, *activeProfile, tableName)
 		if err != nil {
-			return s.makeResponse(req.ID, nil, &RPCError{Code: -32000, Message: "Could not read resource: " + err.Error()})
+			return respond(req.ID, nil, &RPCError{Code: -32000, Message: "Could not read resource: " + err.Error()})
 		}
 		contents, err := tableResourceContents(params.URI, tableName, columns)
 		if err != nil {
-			return s.makeResponse(req.ID, nil, &RPCError{Code: -32603, Message: "Could not encode resource"})
+			return respond(req.ID, nil, &RPCError{Code: -32603, Message: "Could not encode resource"})
 		}
-		return s.makeResponse(req.ID, map[string]interface{}{"contents": contents}, nil)
+		return respond(req.ID, map[string]interface{}{"contents": contents}, nil)
 
 	case "resources/templates/list":
-		return s.makeResponse(req.ID, map[string]interface{}{"resourceTemplates": []interface{}{}}, nil)
+		return respond(req.ID, map[string]interface{}{"resourceTemplates": []interface{}{}}, nil)
 
 	case "prompts/list":
-		return s.makeResponse(req.ID, map[string]interface{}{"prompts": []interface{}{}}, nil)
+		return respond(req.ID, map[string]interface{}{"prompts": []interface{}{}}, nil)
 
 	case "logging/setLevel":
-		return s.makeResponse(req.ID, map[string]interface{}{}, nil)
+		return respond(req.ID, map[string]interface{}{}, nil)
 
 	default:
 		// If it's a notification without ID, never return an error per JSON-RPC 2.0 specification
 		if req.ID == nil {
 			return nil
 		}
-		return s.makeResponse(req.ID, nil, &RPCError{
+		return respond(req.ID, nil, &RPCError{
 			Code:    -32601,
 			Message: fmt.Sprintf("Method '%s' not found", req.Method),
 		})
@@ -729,13 +759,17 @@ func (s *MCPServer) callTool(ctx context.Context, name string, args map[string]i
 		return err.Error(), true
 	}
 	if isKnowledgeTool(name) {
-		return s.callKnowledgeTool(name, args, clientInfo)
+		return s.callKnowledgeTool(ctx, name, args, clientInfo)
 	}
 	if strings.HasPrefix(name, "ssh_") {
 		return s.callSSHTool(ctx, name, args, clientInfo)
 	}
 	chain := s.chainFor(args)
+	traceChain(ctx, chain)
 	activeProfile, connErr := s.connectionFor(chain)
+	if activeProfile != nil && name != "oracle_list_connections" && name != "oracle_switch_connection" {
+		traceTarget(ctx, activeProfile.Name)
+	}
 	policy := s.securityPolicy()
 
 	switch name {
@@ -781,6 +815,7 @@ func (s *MCPServer) callTool(ctx context.Context, name string, args map[string]i
 		if found == nil {
 			return fmt.Sprintf("Connection profile '%s' not found in this context", target), true
 		}
+		traceTarget(ctx, found.Name)
 		s.setConnectionOverride(chain, found.ID)
 		return fmt.Sprintf("Switched the Oracle connection to '%s' (%s@%s) for this context (%s) during this server session; the saved active connection is unchanged", found.Name, found.Username, found.Host, chainLabel(chain)), false
 
@@ -841,13 +876,13 @@ func (s *MCPServer) callTool(ctx context.Context, name string, args map[string]i
 
 		if !allowed {
 			atomic.AddInt64(&s.blockedRequests, 1)
-			s.auditMgr.Record(entry)
+			s.record(ctx, entry)
 			return fmt.Sprintf("SECURITY BLOCKED: %s", reason), true
 		}
 
 		if connErr != nil {
 			entry.Error = connErr.Error()
-			s.auditMgr.Record(entry)
+			s.record(ctx, entry)
 			return connErr.Error(), true
 		}
 
@@ -863,11 +898,11 @@ func (s *MCPServer) callTool(ctx context.Context, name string, args map[string]i
 
 		if err != nil {
 			entry.Error = err.Error()
-			s.auditMgr.Record(entry)
+			s.record(ctx, entry)
 			return fmt.Sprintf("SQL Execution Error: %v", err), true
 		}
 
-		s.auditMgr.Record(entry)
+		s.record(ctx, entry)
 		data, _ := json.MarshalIndent(result, "", "  ")
 		return string(data), false
 
@@ -891,13 +926,13 @@ func (s *MCPServer) callTool(ctx context.Context, name string, args map[string]i
 
 		if !allowed {
 			atomic.AddInt64(&s.blockedRequests, 1)
-			s.auditMgr.Record(entry)
+			s.record(ctx, entry)
 			return fmt.Sprintf("SECURITY BLOCKED: %s", reason), true
 		}
 
 		if connErr != nil {
 			entry.Error = connErr.Error()
-			s.auditMgr.Record(entry)
+			s.record(ctx, entry)
 			return connErr.Error(), true
 		}
 
@@ -907,11 +942,11 @@ func (s *MCPServer) callTool(ctx context.Context, name string, args map[string]i
 
 		if err != nil {
 			entry.Error = err.Error()
-			s.auditMgr.Record(entry)
+			s.record(ctx, entry)
 			return plsqlErrorText(result, err), true
 		}
 
-		s.auditMgr.Record(entry)
+		s.record(ctx, entry)
 		data, _ := json.MarshalIndent(result, "", "  ")
 		return string(data), false
 
@@ -921,11 +956,14 @@ func (s *MCPServer) callTool(ctx context.Context, name string, args map[string]i
 }
 
 func (s *MCPServer) getResourcesList(ctx context.Context) ([]map[string]interface{}, error) {
-	activeProfile, connErr := s.connectionFor(s.chainFor(nil))
+	chain := s.chainFor(nil)
+	traceChain(ctx, chain)
+	activeProfile, connErr := s.connectionFor(chain)
 	if connErr != nil {
 		return []map[string]interface{}{}, nil
 	}
 
+	traceTarget(ctx, activeProfile.Name)
 	info, err := s.oracleMgr.GetSchemaObjects(ctx, *activeProfile)
 	if err != nil {
 		return nil, err

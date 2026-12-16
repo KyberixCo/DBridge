@@ -62,7 +62,8 @@ func (s *MCPServer) RunStdio(ctx context.Context) error {
 
 type pendingRequest struct {
 	request   JSONRPCRequest
-	data      []byte
+	trace     *traceExchange
+	operation *traceOperation
 	ctx       context.Context
 	cancel    context.CancelFunc
 	cancelled bool
@@ -116,11 +117,14 @@ func (s *MCPServer) runStdio(ctx context.Context, input io.ReadCloser, output io
 		}
 		return nil
 	}
+	session := &traceSession{}
 	queue := make([]*pendingRequest, 0, maxPendingRequests)
 	pending := make(map[string]*pendingRequest)
 	defer func() {
 		for _, request := range pending {
 			request.cancel()
+			// An active worker may still be unwinding; do not inspect its operation.
+			request.trace.finish(request.request, nil, nil, "cancelled")
 		}
 	}()
 	var active *pendingRequest
@@ -129,7 +133,10 @@ func (s *MCPServer) runStdio(ctx context.Context, input io.ReadCloser, output io
 		if active == nil && len(queue) > 0 {
 			active, queue = queue[0], queue[1:]
 			request := active
-			go func() { completed <- s.ProcessJSONRPC(request.ctx, request.data, "stdio") }()
+			if request.trace != nil {
+				_, request.trace.agent = session.identity("", false)
+			}
+			go func() { completed <- s.processRequest(request.ctx, request.request, "stdio") }()
 		}
 		if frames == nil && active == nil && len(queue) == 0 {
 			return nil
@@ -138,25 +145,34 @@ func (s *MCPServer) runStdio(ctx context.Context, input io.ReadCloser, output io
 		case <-ctx.Done():
 			return ctx.Err()
 		case response := <-completed:
+			delete(pending, requestKey(active.request.ID))
+			if active.cancelled {
+				active.trace.finish(active.request, nil, active.operation, "cancelled")
+			} else {
+				active.trace.finish(active.request, response, active.operation, "")
+			}
 			if !active.cancelled {
 				if err := write(response); err != nil {
 					return err
 				}
 			}
 			active.cancel()
-			delete(pending, requestKey(active.request.ID))
 			active = nil
 		case incoming, ok := <-frames:
 			if !ok {
 				frames = nil
 				continue
 			}
+			trace := s.beginTrace("stdio", session)
 			if incoming.err != nil {
+				trace.finish(JSONRPCRequest{}, s.makeResponse(nil, nil, &RPCError{Code: -32700}), nil, "error")
 				return fmt.Errorf("could not read MCP request: %w", incoming.err)
 			}
 			req, rpcErr := decodeRequest(incoming.data)
 			if rpcErr != nil {
-				if err := write(s.makeResponse(nil, nil, rpcErr)); err != nil {
+				response := s.makeResponse(nil, nil, rpcErr)
+				trace.finish(JSONRPCRequest{}, response, nil, "error")
+				if err := write(response); err != nil {
 					return err
 				}
 				continue
@@ -173,17 +189,21 @@ func (s *MCPServer) runStdio(ctx context.Context, input io.ReadCloser, output io
 						}
 					}
 				}
+				trace.finish(req, nil, nil, "notification")
 				continue
 			}
 			key := requestKey(req.ID)
 			if len(pending) >= maxPendingRequests || pending[key] != nil {
-				if err := write(s.makeResponse(req.ID, nil, &RPCError{Code: -32600, Message: "Request queue is full or request ID is already in progress"})); err != nil {
+				response := s.makeResponse(req.ID, nil, &RPCError{Code: -32600, Message: "Request queue is full or request ID is already in progress"})
+				trace.finish(req, response, nil, "blocked")
+				if err := write(response); err != nil {
 					return err
 				}
 				continue
 			}
 			requestCtx, requestCancel := context.WithTimeout(ctx, s.operationTimeout())
-			request := &pendingRequest{request: req, data: incoming.data, ctx: requestCtx, cancel: requestCancel}
+			requestCtx, op := trace.operation(requestCtx)
+			request := &pendingRequest{request: req, trace: trace, operation: op, ctx: requestCtx, cancel: requestCancel}
 			pending[key] = request
 			queue = append(queue, request)
 		}

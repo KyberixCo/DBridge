@@ -49,6 +49,10 @@ export function GetSecurityPolicy():Promise<models.SecurityPolicy>;
 
 export function GetTableSchema(arg1:string,arg2:string):Promise<Array<models.ColumnInfo>>;
 
+export function GetTrace(arg1:number):Promise<models.TraceEntry>;
+
+export function GetTraceRetention():Promise<number>;
+
 export function HardeningDeleteRule(arg1:string):Promise<void>;
 
 export function HardeningDeleteWorkspace(arg1:string):Promise<void>;
@@ -70,6 +74,8 @@ export function HardeningSaveWorkspace(arg1:hardening.Workspace):Promise<hardeni
 export function HardeningSelectFolder():Promise<string>;
 
 export function HardeningSetRuleEnabled(arg1:string,arg2:boolean):Promise<void>;
+
+export function ListTraces(arg1:models.TraceFilter):Promise<Array<models.TraceEntry>>;
 
 export function MemoryApproveProposal(arg1:number):Promise<memory.Observation>;
 
@@ -179,6 +185,8 @@ export function SetSSHGlobal(arg1:string,arg2:boolean):Promise<void>;
 
 export function SetSSHProfileMCPEnabled(arg1:string,arg2:boolean):Promise<models.SSHProfile>;
 
+export function SetTraceRetention(arg1:number):Promise<void>;
+
 export function StageSSHKeyFile():Promise<models.StagedSSHKey>;
 
 export function TestConnection(arg1:models.ConnectionProfile):Promise<models.ConnectionTestResult>;
@@ -190,3 +198,5 @@ export function TrustSSHHostKey(arg1:string,arg2:string,arg3:string):Promise<mod
 export function ValidateQueryTest(arg1:string):Promise<Record<string, any>>;
 
 export function VerifyAuditLog():Promise<models.AuditVerification>;
+
+export function VerifyTraces():Promise<models.AuditVerification>;

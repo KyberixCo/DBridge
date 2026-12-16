@@ -176,6 +176,15 @@ export interface ShellStrings {
     typeApp: string;
     unknownClient: string;
   };
+  trace: {
+    timeline: string; legacy: string; description: string; filters: string; applyFilters: string;
+    agent: string; project: string; tool: string; outcome: string; from: string; until: string;
+    outcomes: Record<'success' | 'error' | 'blocked' | 'cancelled' | 'notification', string>;
+    invalidDates: string; listFailed: string; detailFailed: string; verifyFailed: string; empty: string; older: string;
+    session: string; unknownAgent: string; unknownMethod: string; method: string; target: string; duration: string;
+    request: string; response: string; noSnapshot: string; verified: (entries: number) => string;
+    retention: { title: string; description: string; days: string; decreaseWarning: string; loadFailed: string; saveFailed: string; saved: string };
+  };
   settings: {
     description: string;
     mcpServer: string;
@@ -469,6 +478,28 @@ export const shellEn: ShellStrings = {
     typeApp: 'App',
     unknownClient: 'client',
   },
+  trace: {
+    timeline: 'MCP timeline',
+    legacy: 'Legacy audit',
+    description: 'Review sanitized MCP exchanges. Only recorded sessions are grouped; stateless HTTP requests appear individually.',
+    filters: 'Filter MCP activity', applyFilters: 'Apply filters',
+    agent: 'Agent', project: 'Project', tool: 'Tool', outcome: 'Outcome', from: 'From date', until: 'Through date',
+    outcomes: { success: 'Success', error: 'Error', blocked: 'Blocked', cancelled: 'Cancelled', notification: 'Notification' },
+    invalidDates: 'Enter a valid date range.',
+    listFailed: 'Could not load MCP activity. Try again.',
+    detailFailed: 'Could not load this exchange. It may have expired. Close and reopen it to retry.',
+    verifyFailed: 'Could not verify MCP trace integrity.',
+    empty: 'No MCP exchanges match these filters.', older: 'Load older exchanges',
+    session: 'Session', unknownAgent: 'Agent not identified', unknownMethod: 'Method not recorded', method: 'Method', target: 'Resource', duration: 'Duration',
+    request: 'Sanitized request', response: 'Sanitized response', noSnapshot: 'No snapshot recorded.',
+    verified: (entries) => `Integrity verified for ${entries} retained ${entries === 1 ? 'exchange' : 'exchanges'}.`,
+    retention: {
+      title: 'MCP trace retention',
+      description: 'DBridge keeps MCP exchanges for 30 days by default. Older exchanges are removed automatically. This setting applies to desktop and stdio traces, not legacy audit history.',
+      days: 'Retention (days)', decreaseWarning: 'Reducing retention can permanently remove older MCP exchanges.',
+      loadFailed: 'Could not load the retention setting.', saveFailed: 'Could not save the retention setting.', saved: 'Retention setting saved.',
+    },
+  },
   settings: {
     description: 'MCP server, agent clients and interface language.',
     mcpServer: 'MCP server',
@@ -761,6 +792,28 @@ export const shellEs: ShellStrings = {
     typeMemory: 'Memoria y reglas',
     typeApp: 'App',
     unknownClient: 'cliente',
+  },
+  trace: {
+    timeline: 'Cronología de MCP',
+    legacy: 'Auditoría anterior',
+    description: 'Consulta los intercambios MCP sin datos sensibles. Solo se agrupan las sesiones registradas; las solicitudes HTTP sin estado aparecen por separado.',
+    filters: 'Filtrar actividad de MCP', applyFilters: 'Aplicar filtros',
+    agent: 'Agente', project: 'Proyecto', tool: 'Herramienta', outcome: 'Resultado', from: 'Fecha inicial', until: 'Fecha final (inclusive)',
+    outcomes: { success: 'Correcto', error: 'Error', blocked: 'Bloqueado', cancelled: 'Cancelado', notification: 'Notificación' },
+    invalidDates: 'Introduce un intervalo de fechas válido.',
+    listFailed: 'No se pudo cargar la actividad de MCP. Inténtalo de nuevo.',
+    detailFailed: 'No se pudo cargar este intercambio. Es posible que haya caducado. Ciérralo y vuelve a abrirlo para reintentar.',
+    verifyFailed: 'No se pudo verificar la integridad de los registros de MCP.',
+    empty: 'Ningún intercambio MCP coincide con estos filtros.', older: 'Cargar intercambios anteriores',
+    session: 'Sesión', unknownAgent: 'Agente no identificado', unknownMethod: 'Método no registrado', method: 'Método', target: 'Recurso', duration: 'Duración',
+    request: 'Solicitud sin datos sensibles', response: 'Respuesta sin datos sensibles', noSnapshot: 'No se guardó una captura.',
+    verified: (entries) => `Integridad verificada: ${entries} ${entries === 1 ? 'intercambio conservado' : 'intercambios conservados'}.`,
+    retention: {
+      title: 'Retención de registros de MCP',
+      description: 'DBridge conserva los intercambios MCP durante 30 días de forma predeterminada. Los intercambios más antiguos se eliminan automáticamente. Esta opción se aplica a los registros de escritorio y stdio, no al historial de auditoría anterior.',
+      days: 'Retención (días)', decreaseWarning: 'Reducir la retención puede eliminar de forma permanente los intercambios MCP más antiguos.',
+      loadFailed: 'No se pudo cargar la configuración de retención.', saveFailed: 'No se pudo guardar la configuración de retención.', saved: 'Se guardó la configuración de retención.',
+    },
   },
   settings: {
     description: 'Servidor MCP, clientes de agentes e idioma de la interfaz.',

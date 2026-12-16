@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -272,9 +273,9 @@ func projectError(err error) string {
 }
 
 // callKnowledgeTool executes a mem_* or hardening_* tool and records it in the audit log.
-func (s *MCPServer) callKnowledgeTool(name string, args map[string]interface{}, clientInfo string) (string, bool) {
+func (s *MCPServer) callKnowledgeTool(ctx context.Context, name string, args map[string]interface{}, clientInfo string) (string, bool) {
 	start := time.Now()
-	out, isErr := s.dispatchKnowledgeTool(name, args)
+	out, isErr := s.dispatchKnowledgeTool(ctx, name, args)
 
 	entry := models.AuditLogEntry{
 		ID:          fmt.Sprintf("log-%d", time.Now().UnixNano()),
@@ -288,7 +289,7 @@ func (s *MCPServer) callKnowledgeTool(name string, args map[string]interface{}, 
 	if isErr {
 		entry.Error = out
 	}
-	s.auditMgr.Record(entry)
+	s.record(ctx, entry)
 	return out, isErr
 }
 
@@ -364,11 +365,11 @@ func openLayer(mgr *memory.Manager, chain contextchain.Chain, level contextchain
 	return st, ""
 }
 
-func (s *MCPServer) dispatchKnowledgeTool(name string, args map[string]interface{}) (string, bool) {
+func (s *MCPServer) dispatchKnowledgeTool(ctx context.Context, name string, args map[string]interface{}) (string, bool) {
 	memMgr, hardStore := s.knowledge()
 
 	if name == "hardening_get_rules" {
-		return s.hardeningGetRules(hardStore, args)
+		return s.hardeningGetRules(ctx, hardStore, args)
 	}
 
 	if !knownMemoryTools[name] {
@@ -382,6 +383,7 @@ func (s *MCPServer) dispatchKnowledgeTool(name string, args map[string]interface
 		return projectError(err), true
 	}
 	chain := contextchain.Resolve(path, hardStore)
+	traceChain(ctx, chain)
 	layer, err := memoryLayer(args)
 	if err != nil {
 		return fmt.Sprintf("%s failed: %v", name, err), true
@@ -584,7 +586,7 @@ func (s *MCPServer) sessionTool(name string, args map[string]interface{}, store 
 	return toJSON(map[string]interface{}{"id": id}), false
 }
 
-func (s *MCPServer) hardeningGetRules(store *hardening.Store, args map[string]interface{}) (string, bool) {
+func (s *MCPServer) hardeningGetRules(ctx context.Context, store *hardening.Store, args map[string]interface{}) (string, bool) {
 	if store == nil {
 		return "Hardening rules are not available in this dbridge instance.", true
 	}
@@ -593,6 +595,9 @@ func (s *MCPServer) hardeningGetRules(store *hardening.Store, args map[string]in
 		return projectError(err), true
 	}
 
+	if traceOp(ctx) != nil {
+		traceChain(ctx, contextchain.Resolve(path, store))
+	}
 	warning := ""
 	target := path
 	if argString(args, "project_path") == "" {
