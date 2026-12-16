@@ -130,6 +130,14 @@ export function HardeningSetRuleEnabled(arg1, arg2) {
   return window['go']['main']['App']['HardeningSetRuleEnabled'](arg1, arg2);
 }
 
+export function MemoryApproveProposal(arg1) {
+  return window['go']['main']['App']['MemoryApproveProposal'](arg1);
+}
+
+export function MemoryContextChain(arg1) {
+  return window['go']['main']['App']['MemoryContextChain'](arg1);
+}
+
 export function MemoryDelete(arg1, arg2, arg3) {
   return window['go']['main']['App']['MemoryDelete'](arg1, arg2, arg3);
 }
@@ -146,8 +154,44 @@ export function MemoryJudge(arg1, arg2, arg3, arg4) {
   return window['go']['main']['App']['MemoryJudge'](arg1, arg2, arg3, arg4);
 }
 
+export function MemoryLayerDelete(arg1, arg2, arg3) {
+  return window['go']['main']['App']['MemoryLayerDelete'](arg1, arg2, arg3);
+}
+
+export function MemoryLayerGet(arg1, arg2) {
+  return window['go']['main']['App']['MemoryLayerGet'](arg1, arg2);
+}
+
+export function MemoryLayerList(arg1, arg2) {
+  return window['go']['main']['App']['MemoryLayerList'](arg1, arg2);
+}
+
+export function MemoryLayerRestore(arg1, arg2) {
+  return window['go']['main']['App']['MemoryLayerRestore'](arg1, arg2);
+}
+
+export function MemoryLayerSave(arg1, arg2) {
+  return window['go']['main']['App']['MemoryLayerSave'](arg1, arg2);
+}
+
+export function MemoryLayerSetPinned(arg1, arg2, arg3) {
+  return window['go']['main']['App']['MemoryLayerSetPinned'](arg1, arg2, arg3);
+}
+
+export function MemoryLayerStats(arg1) {
+  return window['go']['main']['App']['MemoryLayerStats'](arg1);
+}
+
+export function MemoryLayerUpdate(arg1, arg2, arg3) {
+  return window['go']['main']['App']['MemoryLayerUpdate'](arg1, arg2, arg3);
+}
+
 export function MemoryList(arg1, arg2) {
   return window['go']['main']['App']['MemoryList'](arg1, arg2);
+}
+
+export function MemoryListInherited(arg1, arg2) {
+  return window['go']['main']['App']['MemoryListInherited'](arg1, arg2);
 }
 
 export function MemoryListProjects() {
@@ -156,6 +200,18 @@ export function MemoryListProjects() {
 
 export function MemoryOpenProject(arg1) {
   return window['go']['main']['App']['MemoryOpenProject'](arg1);
+}
+
+export function MemoryPromote(arg1, arg2) {
+  return window['go']['main']['App']['MemoryPromote'](arg1, arg2);
+}
+
+export function MemoryProposals() {
+  return window['go']['main']['App']['MemoryProposals']();
+}
+
+export function MemoryRejectProposal(arg1) {
+  return window['go']['main']['App']['MemoryRejectProposal'](arg1);
 }
 
 export function MemoryRelations(arg1, arg2, arg3) {
@@ -276,6 +332,14 @@ export function SelectWorkspaceFolder() {
 
 export function SetActiveConnection(arg1) {
   return window['go']['main']['App']['SetActiveConnection'](arg1);
+}
+
+export function SetConnectionGlobal(arg1, arg2) {
+  return window['go']['main']['App']['SetConnectionGlobal'](arg1, arg2);
+}
+
+export function SetSSHGlobal(arg1, arg2) {
+  return window['go']['main']['App']['SetSSHGlobal'](arg1, arg2);
 }
 
 export function SetSSHProfileMCPEnabled(arg1, arg2) {
