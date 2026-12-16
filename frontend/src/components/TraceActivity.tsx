@@ -6,6 +6,7 @@ import { useI18n } from '../i18n/LanguageContext';
 import { Button } from './ui/Button';
 import { EmptyState } from './ui/EmptyState';
 import { Field, InlineError, inputClass } from './ui/form';
+import { Select } from './ui/Select';
 import { StatusPill } from './ui/StatusPill';
 import { TraceTimeline } from './TraceTimeline';
 
@@ -122,10 +123,15 @@ export function TraceActivity({ active }: { active: boolean }) {
             </Field>
           ))}
           <Field label={labels.outcome}>
-            <select className={inputClass} value={draft.outcome} onChange={event => change('outcome', event.target.value)}>
-              <option value="">{t.common.all}</option>
-              {Object.entries(labels.outcomes).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-            </select>
+            <Select
+              value={draft.outcome}
+              onChange={(value) => change('outcome', value)}
+              className="w-full"
+              options={[
+                { value: '', label: t.common.all },
+                ...Object.entries(labels.outcomes).map(([value, name]) => ({ value, label: name })),
+              ]}
+            />
           </Field>
           {(['from', 'until'] as const).map(field => (
             <Field key={field} label={labels[field]}>

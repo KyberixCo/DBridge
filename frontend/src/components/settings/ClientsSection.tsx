@@ -6,6 +6,7 @@ import { Button } from '../ui/Button';
 import { StatusPill } from '../ui/StatusPill';
 import { Segmented } from '../ui/Segmented';
 import { Checkbox, InlineError, InlineNotice, inputClass } from '../ui/form';
+import { Select } from '../ui/Select';
 import { useI18n } from '../../i18n/LanguageContext';
 
 interface Props {
@@ -85,19 +86,24 @@ export const ClientsSection: React.FC<Props> = ({ inspectionMode, noSsh, onInspe
       </div>
 
       {roots.length > 0 && (
-        <label className="flex items-center gap-2 text-[11px] font-mono text-fg-muted">
+        <div className="flex items-center gap-2 text-[11px] font-mono text-fg-muted">
           {roots.length > 1 ? t.shell.ctx.projects.agentPickRoot : t.shell.ctx.projects.agentFolder('')}
           {roots.length > 1 ? (
-            <select className={`${inputClass} !w-auto max-w-md`} value={chosenRoot} onChange={(e) => setRootChoice(e.target.value)}>
-              {roots.map((r) => (
-                <option key={r} value={r}>{r}</option>
-              ))}
-              <option value={PICK}>{t.shell.ctx.projects.agentOtherFolder}</option>
-            </select>
+            <Select
+              value={chosenRoot}
+              onChange={(v) => {
+                if (v !== PICK) setRootChoice(v);
+              }}
+              placeholder={t.shell.ctx.projects.agentOtherFolder}
+              className="max-w-md"
+              menuClassName="max-w-md"
+              options={roots.map((r) => ({ value: r, label: r }))}
+              action={{ label: t.shell.ctx.projects.agentOtherFolder, onSelect: () => setRootChoice(PICK) }}
+            />
           ) : (
             <span className="text-fg break-all">{roots[0]}</span>
           )}
-        </label>
+        </div>
       )}
 
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">

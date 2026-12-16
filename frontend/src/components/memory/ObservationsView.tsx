@@ -6,6 +6,7 @@ import { BracketBadge } from '../atoms/BracketBadge';
 import { TacticalButton } from '../atoms/TacticalButton';
 import { useI18n } from '../../i18n/LanguageContext';
 import { InlineError, errorMessage, formatDate, inputClass } from './ui';
+import { Select } from '../ui/Select';
 import { MEMORY_TYPES, ObservationForm } from './ObservationForm';
 import { ObservationDetail } from './ObservationDetail';
 
@@ -80,18 +81,24 @@ export const ObservationsView: React.FC<Props> = ({ api, canCreate = true, onCha
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>
-          <select className={`${inputClass} !w-auto`} value={type} onChange={(e) => setType(e.target.value)}>
-            <option value="">{t.memory.allTypes}</option>
-            {[...MEMORY_TYPES, 'session_summary'].map((x) => (
-              <option key={x} value={x}>{x}</option>
-            ))}
-          </select>
+          <Select
+            value={type}
+            onChange={setType}
+            options={[
+              { value: '', label: t.memory.allTypes },
+              ...[...MEMORY_TYPES, 'session_summary'].map((x) => ({ value: x, label: x })),
+            ]}
+          />
           {api.showScope && (
-            <select className={`${inputClass} !w-auto`} value={scope} onChange={(e) => setScope(e.target.value)}>
-              <option value="">{t.memory.allScopes}</option>
-              <option value="project">{t.memory.scopeProject}</option>
-              <option value="personal">{t.memory.scopePersonal}</option>
-            </select>
+            <Select
+              value={scope}
+              onChange={setScope}
+              options={[
+                { value: '', label: t.memory.allScopes },
+                { value: 'project', label: t.memory.scopeProject },
+                { value: 'personal', label: t.memory.scopePersonal },
+              ]}
+            />
           )}
           <label className="flex items-center gap-1.5 text-[11px] font-mono text-fg-muted cursor-pointer">
             <input type="checkbox" checked={includeDeleted} onChange={(e) => setIncludeDeleted(e.target.checked)} />

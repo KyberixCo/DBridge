@@ -1,6 +1,7 @@
 import React from 'react';
 import { models } from '../../../wailsjs/go/models';
-import { Checkbox, SectionLabel, inputClass } from '../ui/form';
+import { Checkbox, SectionLabel } from '../ui/form';
+import { Select } from '../ui/Select';
 import { useI18n } from '../../i18n/LanguageContext';
 import { isSshExposed } from './visibility';
 
@@ -52,21 +53,20 @@ export const ResourceLinks: React.FC<Props> = ({ connections, sshProfiles, value
           ))}
         </div>
         {visible.length > 0 && (
-          <label className="block space-y-1 pt-2">
+          <div className="block space-y-1 pt-2">
             <span className="text-[10px] text-fg-muted font-bold uppercase tracking-wider font-mono">{c.defaultDb}</span>
-            <select
-              className={`${inputClass} max-w-sm`}
-              disabled={disabled}
+            <Select
               value={value.defaultConnectionId}
-              onChange={(e) => onChange({ ...value, defaultConnectionId: e.target.value })}
-            >
-              <option value="">{c.defaultAuto}</option>
-              {visible.map((x) => (
-                <option key={x.id} value={x.id}>{x.name}</option>
-              ))}
-            </select>
+              onChange={(id) => onChange({ ...value, defaultConnectionId: id })}
+              disabled={disabled}
+              className="w-full max-w-sm"
+              options={[
+                { value: '', label: c.defaultAuto },
+                ...visible.map((x) => ({ value: x.id, label: x.name })),
+              ]}
+            />
             <span className="block text-[10px] text-fg-subtle font-mono">{c.defaultDbHint}</span>
-          </label>
+          </div>
         )}
       </div>
 

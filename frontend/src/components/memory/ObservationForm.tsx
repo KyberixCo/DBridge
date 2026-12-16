@@ -4,6 +4,7 @@ import { MemoryApi } from './api';
 import { TacticalButton } from '../atoms/TacticalButton';
 import { useI18n } from '../../i18n/LanguageContext';
 import { Field, InlineError, InlineNotice, Modal, errorMessage, inputClass } from './ui';
+import { Select } from '../ui/Select';
 
 export const MEMORY_TYPES = ['decision', 'architecture', 'bugfix', 'pattern', 'config', 'discovery', 'learning'];
 
@@ -88,18 +89,24 @@ export const ObservationForm: React.FC<Props> = ({ api, editing, onClose, onSave
         <form onSubmit={submit} className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
             <Field label={t.memory.fieldType}>
-              <select value={type} onChange={(e) => setType(e.target.value)} className={inputClass}>
-                {MEMORY_TYPES.map((x) => (
-                  <option key={x} value={x}>{x}</option>
-                ))}
-              </select>
+              <Select
+                value={type}
+                onChange={setType}
+                className="w-full"
+                options={MEMORY_TYPES.map((x) => ({ value: x, label: x }))}
+              />
             </Field>
             {!editing && api.showScope && (
               <Field label={t.memory.fieldScope}>
-                <select value={scope} onChange={(e) => setScope(e.target.value)} className={inputClass}>
-                  <option value="project">{t.memory.scopeProject}</option>
-                  <option value="personal">{t.memory.scopePersonal}</option>
-                </select>
+                <Select
+                  value={scope}
+                  onChange={setScope}
+                  className="w-full"
+                  options={[
+                    { value: 'project', label: t.memory.scopeProject },
+                    { value: 'personal', label: t.memory.scopePersonal },
+                  ]}
+                />
               </Field>
             )}
           </div>

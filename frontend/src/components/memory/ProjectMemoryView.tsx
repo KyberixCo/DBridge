@@ -3,7 +3,7 @@ import { hardening } from '../../../wailsjs/go/models';
 import { MemoryListProjects } from '../../../wailsjs/go/main/App';
 import { useI18n } from '../../i18n/LanguageContext';
 import { Segmented } from '../ui/Segmented';
-import { inputClass } from '../ui/form';
+import { Select } from '../ui/Select';
 import { ObservationsView } from './ObservationsView';
 import { RepoMemoryPane } from './RepoMemoryPane';
 import { globalApi, inheritedApi, projectApi } from './api';
@@ -53,14 +53,16 @@ export const ProjectMemoryView: React.FC<{ project: hardening.Workspace }> = ({ 
     <div className="flex-1 flex flex-col min-h-0">
       <div className="px-4 py-2.5 border-b border-border flex flex-wrap items-center gap-3">
         {repos.length > 0 ? (
-          <label className="flex items-center gap-2 text-[11px] font-mono text-fg-muted">
+          <div className="flex items-center gap-2 text-[11px] font-mono text-fg-muted">
             {t.shell.ctx.memory.repoPicker}
-            <select className={`${inputClass} !w-auto max-w-xs`} value={repo} onChange={(e) => setRepo(e.target.value)}>
-              {repos.map((r) => (
-                <option key={r} value={r}>{r}</option>
-              ))}
-            </select>
-          </label>
+            <Select
+              value={repo}
+              onChange={setRepo}
+              className="max-w-xs"
+              menuClassName="max-w-sm"
+              options={repos.map((r) => ({ value: r, label: r }))}
+            />
+          </div>
         ) : (
           <span className="text-[11px] font-mono text-warn">{t.shell.ctx.memory.noRepoInProject}</span>
         )}

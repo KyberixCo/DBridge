@@ -11,6 +11,7 @@ import {
 } from '../../../wailsjs/go/main/App';
 import { Button } from '../ui/Button';
 import { InlineError } from '../ui/form';
+import { Select } from '../ui/Select';
 import { useI18n } from '../../i18n/LanguageContext';
 
 export type ImportSource = 'tns' | 'dbeaver';
@@ -21,9 +22,6 @@ interface Props {
   onApply: (updater: Updater) => void;
 }
 
-const selectClass =
-  'w-full bg-surface-1 border border-accent/60 px-2.5 py-1.5 text-fg text-xs font-mono focus:outline-none cursor-pointer';
-
 /** TNS / DBeaver import, extracted from the old connection modal. */
 export const ConnectionImport: React.FC<Props> = ({ source, onApply }) => {
   const { t } = useI18n();
@@ -32,6 +30,8 @@ export const ConnectionImport: React.FC<Props> = ({ source, onApply }) => {
   const [dbeaverProfiles, setDbeaverProfiles] = useState<models.ConnectionProfile[]>([]);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const [tnsPick, setTnsPick] = useState('');
+  const [dbeaverPick, setDbeaverPick] = useState('');
 
   useEffect(() => {
     const detect = source === 'tns' ? DetectTNSFiles : DetectDBeaverFiles;
@@ -113,39 +113,39 @@ export const ConnectionImport: React.FC<Props> = ({ source, onApply }) => {
       </div>
 
       {source === 'tns' && tnsEntries.length > 0 && (
-        <select
-          defaultValue=""
-          className={selectClass}
-          onChange={(e) => {
-            const entry = tnsEntries.find((x) => x.alias === e.target.value);
+        <Select
+          value={tnsPick}
+          onChange={(alias) => {
+            setTnsPick(alias);
+            const entry = tnsEntries.find((x) => x.alias === alias);
             if (entry) applyTns(entry);
           }}
-        >
-          <option value="" disabled>{t.modal.tnsSelectAliasPlaceholder}</option>
-          {tnsEntries.map((e) => (
-            <option key={e.alias} value={e.alias}>
-              {e.alias} → {e.host}:{e.port} ({e.isSid ? `SID: ${e.sid}` : `SERVICE: ${e.serviceName}`})
-            </option>
-          ))}
-        </select>
+          placeholder={t.modal.tnsSelectAliasPlaceholder}
+          className="w-full"
+          menuClassName="w-full"
+          options={tnsEntries.map((e) => ({
+            value: e.alias,
+            label: `${e.alias} → ${e.host}:${e.port} (${e.isSid ? `SID: ${e.sid}` : `SERVICE: ${e.serviceName}`})`,
+          }))}
+        />
       )}
 
       {source === 'dbeaver' && dbeaverProfiles.length > 0 && (
-        <select
-          defaultValue=""
-          className={selectClass}
-          onChange={(e) => {
-            const p = dbeaverProfiles.find((x) => x.id === e.target.value);
+        <Select
+          value={dbeaverPick}
+          onChange={(id) => {
+            setDbeaverPick(id);
+            const p = dbeaverProfiles.find((x) => x.id === id);
             if (p) applyDbeaver(p);
           }}
-        >
-          <option value="" disabled>{t.modal.dbeaverSelectConnPlaceholder}</option>
-          {dbeaverProfiles.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name} → {p.host}:{p.port} ({p.isSid ? `SID: ${p.sid}` : `SERVICE: ${p.serviceName}`})
-            </option>
-          ))}
-        </select>
+          placeholder={t.modal.dbeaverSelectConnPlaceholder}
+          className="w-full"
+          menuClassName="w-full"
+          options={dbeaverProfiles.map((p) => ({
+            value: p.id,
+            label: `${p.name} → ${p.host}:${p.port} (${p.isSid ? `SID: ${p.sid}` : `SERVICE: ${p.serviceName}`})`,
+          }))}
+        />
       )}
 
       <p className="text-[10px] font-mono text-fg-subtle">{source === 'tns' ? t.modal.tnsNotice : t.modal.dbeaverNotice}</p>
