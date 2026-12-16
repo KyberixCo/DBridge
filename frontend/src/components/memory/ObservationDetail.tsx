@@ -6,6 +6,7 @@ import { BracketBadge } from '../atoms/BracketBadge';
 import { TacticalButton } from '../atoms/TacticalButton';
 import { useI18n } from '../../i18n/LanguageContext';
 import { InlineError, errorMessage, formatDate } from './ui';
+import { useConfirm } from '../ui/ConfirmDialog';
 
 interface Props {
   projectRoot: string;
@@ -20,6 +21,7 @@ export const ObservationDetail: React.FC<Props> = ({ projectRoot, id, onClose, o
   const { t } = useI18n();
   const [detail, setDetail] = useState<memory.ObservationDetail | null>(null);
   const [error, setError] = useState('');
+  const { confirm, dialog } = useConfirm();
 
   const load = useCallback(async () => {
     try {
@@ -104,7 +106,11 @@ export const ObservationDetail: React.FC<Props> = ({ projectRoot, id, onClose, o
                   size="sm"
                   variant="ghost"
                   icon={<Trash2 className="w-3 h-3" />}
-                  onClick={() => confirm(t.memory.softDeleteConfirm) && run(() => MemoryDelete(projectRoot, obs.id, false))}
+                  onClick={async () => {
+                    if (await confirm({ title: t.memory.softDelete, message: t.memory.softDeleteConfirm, confirmLabel: t.memory.softDelete })) {
+                      run(() => MemoryDelete(projectRoot, obs.id, false));
+                    }
+                  }}
                 >
                   {t.memory.softDelete}
                 </TacticalButton>
@@ -113,7 +119,11 @@ export const ObservationDetail: React.FC<Props> = ({ projectRoot, id, onClose, o
                 size="sm"
                 variant="crimson"
                 icon={<Flame className="w-3 h-3" />}
-                onClick={() => confirm(t.memory.hardDeleteConfirm) && run(() => MemoryDelete(projectRoot, obs.id, true), true)}
+                onClick={async () => {
+                  if (await confirm({ title: t.memory.hardDelete, message: t.memory.hardDeleteConfirm, confirmLabel: t.memory.hardDelete, tone: 'danger' })) {
+                    run(() => MemoryDelete(projectRoot, obs.id, true), true);
+                  }
+                }}
               >
                 {t.memory.hardDelete}
               </TacticalButton>
@@ -160,6 +170,7 @@ export const ObservationDetail: React.FC<Props> = ({ projectRoot, id, onClose, o
           </>
         )}
       </div>
+      {dialog}
     </div>
   );
 };

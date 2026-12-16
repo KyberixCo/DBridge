@@ -4,6 +4,7 @@ import { hardening } from '../../wailsjs/go/models';
 import { HardeningListWorkspaces, HardeningExport, HardeningImport } from '../../wailsjs/go/main/App';
 import { TacticalButton } from './atoms/TacticalButton';
 import { useI18n } from '../i18n/LanguageContext';
+import { PageHeader } from './ui/PageHeader';
 import { InlineError, InlineNotice, Modal, errorMessage } from './memory/ui';
 import { WorkspacesSection } from './hardening/WorkspacesSection';
 import { RulesSection } from './hardening/RulesSection';
@@ -63,29 +64,28 @@ export const HardeningTab: React.FC = () => {
   };
 
   return (
-    <div className="h-full flex flex-col p-6 overflow-y-auto">
-      <div className="flex items-center justify-between pb-4 border-b border-[#2e2e2e]">
-        <div>
-          <span className="eyebrow">{t.hardening.subsystem}</span>
-          <h2 className="text-xl font-black font-mono text-[#f2efe6] tracking-wide mt-1">{t.hardening.title}</h2>
-          <p className="text-xs text-[#a7a49c] font-mono mt-0.5">{t.hardening.description}</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <TacticalButton size="sm" variant="ghost" icon={<Upload className="w-3.5 h-3.5" />} onClick={() => setImportOpen(true)}>
-            {t.hardening.importBtn}
-          </TacticalButton>
-          <TacticalButton size="sm" variant="ghost" icon={<Download className="w-3.5 h-3.5" />} onClick={doExport}>
-            {t.hardening.exportBtn}
-          </TacticalButton>
-        </div>
-      </div>
+    <div className="h-full flex flex-col overflow-y-auto">
+      <PageHeader
+        title={t.hardening.title}
+        description={t.hardening.description}
+        actions={
+          <>
+            <TacticalButton size="sm" variant="ghost" icon={<Upload className="w-3.5 h-3.5" />} onClick={() => setImportOpen(true)}>
+              {t.hardening.importBtn}
+            </TacticalButton>
+            <TacticalButton size="sm" variant="ghost" icon={<Download className="w-3.5 h-3.5" />} onClick={doExport}>
+              {t.hardening.exportBtn}
+            </TacticalButton>
+          </>
+        }
+      />
 
-      <div className="mt-4 space-y-2">
+      <div className="px-8 space-y-2">
         <InlineNotice message={notice} />
         <InlineError message={error} />
       </div>
 
-      <div className="mt-6 space-y-8">
+      <div className="px-8 pb-8 mt-4 space-y-8">
         <WorkspacesSection workspaces={workspaces} onChanged={refreshAll} onError={setError} />
         <RulesSection workspaces={workspaces} reloadKey={reloadKey} />
         <PreviewSection />

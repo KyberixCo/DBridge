@@ -4,6 +4,7 @@ import { memory } from '../../../wailsjs/go/models';
 import { BracketBadge } from '../atoms/BracketBadge';
 import { TacticalButton } from '../atoms/TacticalButton';
 import { useI18n } from '../../i18n/LanguageContext';
+import { useConfirm } from '../ui/ConfirmDialog';
 
 interface Props {
   projects: memory.ProjectInfo[];
@@ -15,6 +16,11 @@ interface Props {
 
 export const ProjectList: React.FC<Props> = ({ projects, selectedRoot, onSelect, onAdd, onForget }) => {
   const { t } = useI18n();
+  const { confirm, dialog } = useConfirm();
+  const forget = async (p: memory.ProjectInfo) => {
+    const ok = await confirm({ title: t.memory.forget, message: `${t.memory.forgetConfirm}\n\n${p.name}`, confirmLabel: t.memory.forget, tone: 'danger' });
+    if (ok) onForget(p.root);
+  };
   return (
     <div className="w-72 shrink-0 border-r border-[#2e2e2e] bg-[#080808] flex flex-col min-h-0">
       <div className="p-3 border-b border-[#2e2e2e] space-y-2">
@@ -46,7 +52,7 @@ export const ProjectList: React.FC<Props> = ({ projects, selectedRoot, onSelect,
                   title={t.memory.forget}
                   onClick={(e) => {
                     e.stopPropagation();
-                    if (confirm(t.memory.forgetConfirm)) onForget(p.root);
+                    forget(p);
                   }}
                   className="text-[#a7a49c] hover:text-[#f87171] cursor-pointer shrink-0"
                 >
@@ -63,6 +69,7 @@ export const ProjectList: React.FC<Props> = ({ projects, selectedRoot, onSelect,
           );
         })}
       </div>
+      {dialog}
     </div>
   );
 };

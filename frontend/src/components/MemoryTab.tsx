@@ -8,6 +8,7 @@ import {
   MemoryStats,
 } from '../../wailsjs/go/main/App';
 import { useI18n } from '../i18n/LanguageContext';
+import { PageHeader } from './ui/PageHeader';
 import { ProjectList } from './memory/ProjectList';
 import { ObservationsView } from './memory/ObservationsView';
 import { SessionsView } from './memory/SessionsView';
@@ -90,13 +91,9 @@ export const MemoryTab: React.FC = () => {
 
   return (
     <div className="h-full flex flex-col">
-      <div className="px-6 pt-5 pb-4 border-b border-[#2e2e2e]">
-        <span className="eyebrow">{t.memory.subsystem}</span>
-        <h2 className="text-xl font-black font-mono text-[#f2efe6] tracking-wide mt-1">{t.memory.title}</h2>
-        <p className="text-xs text-[#a7a49c] font-mono mt-0.5">{t.memory.description}</p>
-      </div>
+      <PageHeader title={t.memory.title} description={t.memory.description} />
 
-      <div className="flex-1 flex min-h-0">
+      <div className="flex-1 flex min-h-0 border-t border-[#1f1f1f]">
         <ProjectList
           projects={projects}
           selectedRoot={selectedRoot}

@@ -31,6 +31,7 @@ import {
   SaveSQLFile,
 } from '../../wailsjs/go/main/App';
 import { useI18n } from '../i18n/LanguageContext';
+import { Menu, SplitButton, MenuItem } from './ui/Menu';
 
 export interface SQLStatement {
   index: number;
@@ -193,9 +194,13 @@ interface ScriptStepResult {
 
 interface QueryStudioTabProps {
   activeConnection: models.ConnectionProfile | null;
+  connections: models.ConnectionProfile[];
+  /** Same handler as "Set as active" in the Databases page. */
+  onSelectConnection: (id: string) => Promise<void>;
+  onGoToDatabases: () => void;
 }
 
-export const QueryStudioTab: React.FC<QueryStudioTabProps> = ({ activeConnection }) => {
+export const QueryStudioTab: React.FC<QueryStudioTabProps> = ({ activeConnection, connections, onSelectConnection, onGoToDatabases }) => {
   const { t } = useI18n();
   const [mode, setMode] = useState<'sql' | 'plsql'>('sql');
   const [sqlCode, setSqlCode] = useState<string>(
@@ -691,19 +696,35 @@ END;`
 
       {/* Main Studio Area */}
       <div className="flex-1 flex flex-col overflow-hidden">
-        {/* Editor Tactical Header Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-1.5 bg-[#0a0a0a] border-b border-[#2e2e2e] select-none">
-          {/* Left Group: Mode Segmented Switcher & File Hub */}
+        {/* Editor toolbar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-1.5 bg-[#0a0a0a] border-b border-[#1f1f1f] select-none">
           <div className="flex items-center gap-3">
-            {/* Segmented Control for SQL / PL/SQL */}
-            <div className="inline-flex p-0.5 bg-[#141414] border border-[#2e2e2e]">
+            {/* Connection selector (same flow as "Set as active") */}
+            <select
+              value={activeConnection?.id || ''}
+              onChange={(e) => {
+                if (e.target.value === '__new') onGoToDatabases();
+                else if (e.target.value) onSelectConnection(e.target.value);
+              }}
+              title={t.shell.query.connection}
+              className="bg-[#0f0f0f] border border-[#262626] px-2 py-1 text-xs font-mono text-[#f2efe6] focus:border-[#d9ff3f] focus:outline-none cursor-pointer max-w-[220px]"
+            >
+              {!activeConnection && <option value="">{t.shell.query.selectConnection}</option>}
+              {connections.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+              <option value="__new">{t.shell.query.manageConnections}</option>
+            </select>
+
+            {/* Segmented control for SQL / PL/SQL */}
+            <div className="inline-flex border border-[#262626]">
               <button
                 type="button"
                 onClick={() => setMode('sql')}
-                className={`px-3 py-1 text-xs font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-                  mode === 'sql'
-                    ? 'bg-[#d9ff3f] text-[#050505] shadow-[2px_2px_0_#383838]'
-                    : 'text-[#a7a49c] hover:text-[#f2efe6] hover:bg-[#1f1f1f]'
+                className={`px-3 py-1 text-xs font-mono font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  mode === 'sql' ? 'bg-[#d9ff3f] text-[#050505]' : 'text-[#a7a49c] hover:text-[#f2efe6]'
                 }`}
                 title={t.queryStudio.tabSql}
               >
@@ -713,10 +734,8 @@ END;`
               <button
                 type="button"
                 onClick={() => setMode('plsql')}
-                className={`px-3 py-1 text-xs font-mono font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-                  mode === 'plsql'
-                    ? 'bg-[#a855f7] text-[#050505] shadow-[2px_2px_0_#383838]'
-                    : 'text-[#a7a49c] hover:text-[#f2efe6] hover:bg-[#1f1f1f]'
+                className={`px-3 py-1 text-xs font-mono font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  mode === 'plsql' ? 'bg-[#a855f7] text-[#050505]' : 'text-[#a7a49c] hover:text-[#f2efe6]'
                 }`}
                 title={t.queryStudio.tabPlsql}
               >
@@ -725,97 +744,64 @@ END;`
               </button>
             </div>
 
-            {/* Script File Dock (SQL mode only) */}
+            {/* File menu (SQL mode only) */}
             {mode === 'sql' && (
-              <div className="flex items-center border border-[#2e2e2e] bg-[#121212] font-mono text-xs">
-                {/* File Badge / Name */}
-                <div
-                  className="flex items-center gap-1.5 px-2.5 py-1 text-[#f2efe6] max-w-[200px] truncate border-r border-[#2e2e2e]"
+              <div className="flex items-center gap-2">
+                <Menu
+                  label={
+                    <>
+                      <FileCode className="w-3.5 h-3.5 text-[#d9ff3f]" />
+                      <span className="max-w-[160px] truncate">{scriptFileName || t.shell.query.file}</span>
+                    </>
+                  }
                   title={scriptFilePath || t.queryStudio.noFileLoaded}
-                >
-                  <FileCode className="w-3.5 h-3.5 text-[#d9ff3f] shrink-0" />
-                  <span className="truncate text-[11px] font-semibold">
-                    {scriptFileName || t.queryStudio.noFileLoaded}
-                  </span>
-                </div>
-
-                {/* Open file */}
-                <button
-                  type="button"
-                  onClick={handleOpenScript}
-                  className="p-1.5 text-[#a7a49c] hover:text-[#d9ff3f] hover:bg-[#1c1c1c] transition-colors cursor-pointer border-r border-[#2e2e2e]"
-                  title={t.queryStudio.openScriptBtn}
-                >
-                  <FolderOpen className="w-3.5 h-3.5" />
-                </button>
-
-                {/* Save file */}
-                <button
-                  type="button"
-                  onClick={() => handleSaveScript(false)}
-                  className="p-1.5 text-[#a7a49c] hover:text-[#d9ff3f] hover:bg-[#1c1c1c] transition-colors cursor-pointer"
-                  title={t.queryStudio.saveScriptBtn}
-                >
-                  <Save className="w-3.5 h-3.5" />
-                </button>
-
-                {/* Save As (if file has path) */}
-                {scriptFilePath && (
-                  <button
-                    type="button"
-                    onClick={() => handleSaveScript(true)}
-                    className="px-2 py-1 text-[10px] text-[#a7a49c] hover:text-[#f2efe6] hover:bg-[#1c1c1c] border-l border-[#2e2e2e] transition-colors cursor-pointer uppercase font-bold"
-                    title={t.queryStudio.saveAsScriptBtn}
-                  >
-                    {t.queryStudio.saveAsScriptBtn}
-                  </button>
-                )}
+                  align="left"
+                  items={[
+                    { id: 'open', label: t.queryStudio.openScriptBtn, icon: <FolderOpen className="w-3.5 h-3.5" />, onSelect: handleOpenScript },
+                    { id: 'save', label: t.queryStudio.saveScriptBtn, icon: <Save className="w-3.5 h-3.5" />, onSelect: () => handleSaveScript(false) },
+                    {
+                      id: 'saveAs',
+                      label: t.queryStudio.saveAsScriptBtn,
+                      icon: <Save className="w-3.5 h-3.5" />,
+                      disabled: !scriptFilePath,
+                      onSelect: () => handleSaveScript(true),
+                    },
+                  ]}
+                />
               </div>
             )}
           </div>
 
-          {/* Right Group: Unified Execution Engine */}
-          <div className="flex items-center gap-2">
-            {/* Secondary Execution Group (SQL mode only) */}
-            {mode === 'sql' && (
-              <div className="flex items-center border border-[#2e2e2e] bg-[#121212]">
-                {/* Step & Next */}
-                <button
-                  type="button"
-                  onClick={handleExecuteStepAndAdvance}
-                  disabled={isRunning || !activeConnection || statements.length === 0}
-                  className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-mono font-bold text-[#f2efe6] hover:text-[#d9ff3f] hover:bg-[#1a1a1a] transition-colors disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer border-r border-[#2e2e2e]"
-                  title="Ejecutar sentencia actual y avanzar cursor (Paso a paso)"
-                >
-                  <StepForward className="w-3.5 h-3.5 text-[#d9ff3f]" />
-                  <span>{t.queryStudio.runStepBtn}</span>
-                </button>
-
-                {/* Run All Script */}
-                <button
-                  type="button"
-                  onClick={handleExecuteAllScript}
-                  disabled={isRunning || !activeConnection || statements.length === 0}
-                  className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-mono font-bold text-[#f2efe6] hover:text-[#fbbf24] hover:bg-[#1a1a1a] transition-colors disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                  title="Ejecutar todas las sentencias en secuencia (⌘⇧↵)"
-                >
-                  <Zap className="w-3.5 h-3.5 text-[#fbbf24] fill-current" />
-                  <span>{t.queryStudio.runScriptBtn}</span>
-                </button>
-              </div>
-            )}
-
-            {/* Primary HERO Action Button */}
-            <button
-              type="button"
-              onClick={handleExecuteCurrent}
-              disabled={isRunning || !activeConnection}
-              className={`brutal-button ${
-                mode === 'sql' ? 'brutal-button--acid' : 'brutal-button--purple'
-              } min-h-[32px] py-1 px-3 text-xs font-black shadow-[2px_2px_0_#383838] flex items-center gap-2`}
-              title="Cmd/Ctrl + Enter"
-            >
-              {isRunning ? (
+          {/* Run: one split button */}
+          <SplitButton
+            disabled={isRunning || !activeConnection}
+            onClick={handleExecuteCurrent}
+            title="Cmd/Ctrl + Enter"
+            moreLabel={t.shell.query.moreRunOptions}
+            items={
+              mode === 'sql'
+                ? ([
+                    {
+                      id: 'step',
+                      label: t.queryStudio.runStepBtn,
+                      hint: t.shell.query.stepHint,
+                      icon: <StepForward className="w-3.5 h-3.5" />,
+                      disabled: statements.length === 0,
+                      onSelect: handleExecuteStepAndAdvance,
+                    },
+                    {
+                      id: 'script',
+                      label: t.queryStudio.runScriptBtn,
+                      hint: '⌘⇧↵',
+                      icon: <Zap className="w-3.5 h-3.5" />,
+                      disabled: statements.length === 0,
+                      onSelect: handleExecuteAllScript,
+                    },
+                  ] as MenuItem[])
+                : []
+            }
+            label={
+              isRunning ? (
                 <>
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   <span>{t.queryStudio.runningBtn}</span>
@@ -824,19 +810,13 @@ END;`
                 <>
                   <Play className="w-3.5 h-3.5 fill-current" />
                   <span>
-                    {mode === 'sql'
-                      ? hasSelection
-                        ? t.queryStudio.runSelectionBtn
-                        : t.queryStudio.runCurrentBtn
-                      : t.queryStudio.runPlsqlBtn}
+                    {mode === 'sql' ? (hasSelection ? t.queryStudio.runSelectionBtn : t.queryStudio.runCurrentBtn) : t.queryStudio.runPlsqlBtn}
                   </span>
-                  <span className="ml-0.5 px-1 py-0.2 bg-black/20 text-[9px] font-mono font-bold tracking-tight rounded">
-                    ⌘↵
-                  </span>
+                  <span className="text-[10px] opacity-60">⌘↵</span>
                 </>
-              )}
-            </button>
-          </div>
+              )
+            }
+          />
         </div>
 
         {/* Code Editor Panel */}
@@ -898,7 +878,7 @@ END;`
                 else setPlsqlCode('');
               }}
               className="text-[#a7a49c] hover:text-[#fb7185] transition-colors cursor-pointer"
-              title="Limpiar editor"
+              title={t.shell.query.clearEditor}
             >
               {t.queryStudio.clearBuffer}
             </button>
@@ -907,7 +887,7 @@ END;`
               type="button"
               onClick={() => setIsExpandedEditor(!isExpandedEditor)}
               className="text-[#a7a49c] hover:text-[#d9ff3f] transition-colors cursor-pointer flex items-center gap-1"
-              title={isExpandedEditor ? 'Reducir editor' : 'Expandir editor'}
+              title={isExpandedEditor ? t.shell.query.shrinkEditor : t.shell.query.expandEditor}
             >
               {isExpandedEditor ? (
                 <Minimize2 className="w-3 h-3" />
