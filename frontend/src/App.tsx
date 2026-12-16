@@ -320,7 +320,7 @@ export const App: React.FC = () => {
           {page('memory', <MemoryTab project={contextProject} projects={projects} active={currentPage === 'memory'} />)}
           {page('rules', <HardeningTab onWorkspacesChanged={refreshProjects} />)}
           {page('policies', <SecurityTab policy={securityPolicy} onSavePolicy={handleSavePolicy} />)}
-          {page('activity', <AuditTab logs={auditLogs} onClearLogs={handleClearLogs} />)}
+          {page('activity', <AuditTab active={currentPage === 'activity'} logs={auditLogs} onClearLogs={handleClearLogs} />)}
           {page('settings', <SettingsPage status={serverStatus} onRefreshStatus={refreshServerStatus} />)}
         </main>
       </div>

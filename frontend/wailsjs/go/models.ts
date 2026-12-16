@@ -1298,6 +1298,68 @@ export namespace models {
 	        this.raw = source["raw"];
 	    }
 	}
+	export class TraceEntry {
+	    id: number;
+	    timestamp: number;
+	    sessionId: string;
+	    agent: string;
+	    transport: string;
+	    method: string;
+	    tool: string;
+	    project: string;
+	    repo: string;
+	    target: string;
+	    outcome: string;
+	    durationMs: number;
+	    request: string;
+	    response: string;
+
+	    static createFrom(source: any = {}) {
+	        return new TraceEntry(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.timestamp = source["timestamp"];
+	        this.sessionId = source["sessionId"];
+	        this.agent = source["agent"];
+	        this.transport = source["transport"];
+	        this.method = source["method"];
+	        this.tool = source["tool"];
+	        this.project = source["project"];
+	        this.repo = source["repo"];
+	        this.target = source["target"];
+	        this.outcome = source["outcome"];
+	        this.durationMs = source["durationMs"];
+	        this.request = source["request"];
+	        this.response = source["response"];
+	    }
+	}
+	export class TraceFilter {
+	    beforeId: number;
+	    from: number;
+	    until: number;
+	    agent: string;
+	    project: string;
+	    tool: string;
+	    outcome: string;
+
+	    static createFrom(source: any = {}) {
+	        return new TraceFilter(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.beforeId = source["beforeId"];
+	        this.from = source["from"];
+	        this.until = source["until"];
+	        this.agent = source["agent"];
+	        this.project = source["project"];
+	        this.tool = source["tool"];
+	        this.outcome = source["outcome"];
+	    }
+	}
 
 }
 

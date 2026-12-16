@@ -27,12 +27,14 @@ import (
 
 // App struct manages application state and exposes methods to Wails frontend.
 type App struct {
-	ctx       context.Context
-	configMgr *storage.ConfigManager
-	oracleMgr *oracle.ClientManager
-	auditMgr  *audit.AuditManager
-	mcpServer *mcp.MCPServer
-	sshMgr    *sshbridge.Manager
+	ctx                  context.Context
+	configMgr            *storage.ConfigManager
+	oracleMgr            *oracle.ClientManager
+	auditMgr             *audit.AuditManager
+	traces               *audit.TraceStore
+	traceMaintenanceDone chan struct{}
+	mcpServer            *mcp.MCPServer
+	sshMgr               *sshbridge.Manager
 
 	memoryMgr      *memory.Manager
 	hardeningStore *hardening.Store
@@ -65,6 +67,14 @@ func NewApp() *App {
 		}
 	}
 	srv := mcp.NewMCPServer(cfg, ora, aud)
+	var traces *audit.TraceStore
+	if cfg != nil {
+		var traceErr error
+		traces, traceErr = attachTraces(srv, cfg.Dir())
+		if traceErr != nil {
+			fmt.Fprintln(os.Stderr, "dbridge: MCP trace storage is unavailable:", traceErr)
+		}
+	}
 	sshMgr := sshbridge.NewManager()
 	srv.SetSSHExecutor(sshMgr)
 
@@ -87,6 +97,7 @@ func NewApp() *App {
 		configMgr:      cfg,
 		oracleMgr:      ora,
 		auditMgr:       aud,
+		traces:         traces,
 		mcpServer:      srv,
 		sshMgr:         sshMgr,
 		httpToken:      token,
@@ -117,6 +128,13 @@ func (a *App) startup(ctx context.Context) {
 	bg, cancel := context.WithCancel(context.Background())
 	a.cancelBg = cancel
 	go a.auditMgr.Follow(bg, 2*time.Second)
+	if a.traces != nil {
+		a.traceMaintenanceDone = make(chan struct{})
+		go func() {
+			defer close(a.traceMaintenanceDone)
+			maintainTraces(bg, a.traces)
+		}()
+	}
 
 	// Start local MCP HTTP/SSE server
 	port := a.configMgr.GetMCPPort()
@@ -157,6 +175,12 @@ func (a *App) shutdown(ctx context.Context) {
 	}
 	if a.cancelBg != nil {
 		a.cancelBg()
+	}
+	if a.traceMaintenanceDone != nil {
+		<-a.traceMaintenanceDone
+	}
+	if a.traces != nil {
+		_ = a.traces.Close()
 	}
 	if a.sshMgr != nil {
 		a.sshMgr.Close()

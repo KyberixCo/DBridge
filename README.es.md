@@ -82,11 +82,11 @@ El diálogo **MCP** detecta los clientes instalados y registra dbridge (entrada 
 
 Los archivos se fusionan (otros servidores intactos), se escriben de forma atómica y el original se conserva una vez como `*.dbridge.bak`. Las configuraciones HTTP con token se escriben con modo `0600`; los archivos de workspace nunca contienen el token (VS Code lo solicita con `${input:dbridge-token}`). JetBrains AI Assistant se configura en su UI con el JSON del diálogo.
 
-### 5. Auditoría Persistente y a Prueba de Manipulación
-- Cada llamada (Oracle y SSH) y cada cambio del operador (perfil SSH guardado/eliminado, clave de host confiada, acceso MCP activado, token rotado) se añade a `~/.oramcp/audit/audit-YYYY-MM.jsonl` (`0600`).
-- Cada proceso mantiene una cadena de hashes SHA-256 (`sessionId`, `seq`, `prevHash`, `hash`); **Verificar integridad** en la pestaña Auditoría detecta entradas modificadas, eliminadas o reordenadas.
-- Las entradas SSH registran destino, comando, código de salida, tamaño y SHA-256 de la salida — no la salida. Las credenciales en comandos (`IDENTIFIED BY`, `--password=`, `token=`, `Authorization:`, `user:pass@`) se enmascaran.
-- La actividad de procesos STDIO lanzados por IDEs aparece en vivo en la app. *Limpiar* solo oculta entradas; la app nunca borra la evidencia.
+### 5. Auditoría persistente con detección de manipulaciones
+- **Actividad → Sesiones MCP** registra intercambios JSON-RPC por stdio, HTTP y SSE, con método, herramienta, cliente declarado, proyecto, destino, resultado y duración. Stdio y SSE tienen identificadores locales de correlación; las llamadas HTTP sin estado no se agrupan por dirección.
+- Expande un intercambio para consultar la solicitud y respuesta saneadas. Se omiten credenciales, filas SQL, salidas SSH y texto privado de memoria en lugar de guardarlos literalmente.
+- La aplicación y stdio comparten una base SQLite local privada en el directorio de configuración. **Ajustes → Retención de trazas MCP** usa 30 días por defecto. La limpieza solo afecta al nuevo almacén. **Verificar integridad** comprueba la cadena de hashes conservada; no es un registro firmado ni anclado externamente.
+- **Auditoría anterior** conserva la actividad del operador y los JSONL históricos. Limpiar la vista no borra los archivos originales.
 
 ### 6. Estudio de Consultas SQL & PL/SQL
 - Árbol interactivo de objetos del esquema (Tablas, Vistas, Procedimientos y Paquetes).

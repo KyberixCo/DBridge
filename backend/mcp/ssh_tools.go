@@ -106,8 +106,10 @@ func (s *MCPServer) sshTools() []ToolDefinition {
 	}, s.sshFileToolDefinitions(hostProperty)...)
 }
 
-func (s *MCPServer) resolveSSHHost(args map[string]interface{}) (models.SSHProfile, error) {
-	hosts := s.enabledSSHHosts(s.chainFor(args))
+func (s *MCPServer) resolveSSHHost(ctx context.Context, args map[string]interface{}) (models.SSHProfile, error) {
+	chain := s.chainFor(args)
+	traceChain(ctx, chain)
+	hosts := s.enabledSSHHosts(chain)
 	ref, _ := args["host"].(string)
 	ref = strings.TrimSpace(ref)
 	if ref == "" {
@@ -158,7 +160,9 @@ func (s *MCPServer) callSSHTool(ctx context.Context, name string, args map[strin
 			RatePerMinute   int      `json:"maxCommandsPerMinute"`
 		}
 		out := []hostSummary{}
-		for _, h := range s.enabledSSHHosts(s.chainFor(args)) {
+		chain := s.chainFor(args)
+		traceChain(ctx, chain)
+		for _, h := range s.enabledSSHHosts(chain) {
 			summary := hostSummary{
 				ID: h.ID, Name: h.Name, Address: fmt.Sprintf("%s:%d", h.Host, h.Port), Username: h.Username,
 				Description: h.Description, Mode: h.Policy.Mode, FileRead: h.Policy.AllowFileRead,
@@ -174,7 +178,7 @@ func (s *MCPServer) callSSHTool(ctx context.Context, name string, args map[strin
 		return string(data), false
 	}
 
-	profile, err := s.resolveSSHHost(args)
+	profile, err := s.resolveSSHHost(ctx, args)
 	entry := models.AuditLogEntry{
 		ID:         fmt.Sprintf("log-%d", time.Now().UnixNano()),
 		Timestamp:  time.Now(),
@@ -185,10 +189,11 @@ func (s *MCPServer) callSSHTool(ctx context.Context, name string, args map[strin
 	if err != nil {
 		entry.Query, entry.Reason = fmt.Sprint(args["command"], args["path"]), err.Error()
 		atomic.AddInt64(&s.blockedRequests, 1)
-		s.record(entry)
+		s.record(ctx, entry)
 		return err.Error(), true
 	}
 	entry.Target = sshTarget(profile)
+	traceTarget(ctx, profile.Name)
 	policy := profile.Policy
 
 	var command, reason string
@@ -228,14 +233,14 @@ func (s *MCPServer) callSSHTool(ctx context.Context, name string, args map[strin
 	entry.Allowed, entry.Reason = allowed, reason
 	if !allowed {
 		atomic.AddInt64(&s.blockedRequests, 1)
-		s.record(entry)
+		s.record(ctx, entry)
 		return "SECURITY BLOCKED: " + reason, true
 	}
 
 	secrets, err := s.configMgr.GetSSHSecrets(profile.ID)
 	if err != nil {
 		entry.Error = "could not read credentials from the OS keychain"
-		s.record(entry)
+		s.record(ctx, entry)
 		return "Could not read SSH credentials from the OS keychain", true
 	}
 	start := time.Now()
@@ -245,7 +250,7 @@ func (s *MCPServer) callSSHTool(ctx context.Context, name string, args map[strin
 	entry.ExecutionMs = time.Since(start).Milliseconds()
 	if err != nil {
 		entry.Error = err.Error()
-		s.record(entry)
+		s.record(ctx, entry)
 		return "SSH error: " + err.Error(), true
 	}
 	exit := result.ExitCode
@@ -256,7 +261,7 @@ func (s *MCPServer) callSSHTool(ctx context.Context, name string, args map[strin
 	if result.TimedOut {
 		entry.Error = "command timed out and was killed"
 	}
-	s.record(entry)
+	s.record(ctx, entry)
 
 	failed := result.ExitCode != 0 || result.TimedOut
 	if name == "ssh_read_file" && !failed {
@@ -279,7 +284,11 @@ func (s *MCPServer) callSSHTool(ctx context.Context, name string, args map[strin
 	return string(data), failed
 }
 
-func (s *MCPServer) record(entry models.AuditLogEntry) {
+func (s *MCPServer) record(ctx context.Context, entry models.AuditLogEntry) {
+	if op := traceOp(ctx); op != nil {
+		op.blocked = !entry.Allowed
+		return
+	}
 	if s.auditMgr != nil {
 		s.auditMgr.Record(entry)
 	}

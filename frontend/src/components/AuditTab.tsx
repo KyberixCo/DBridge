@@ -5,13 +5,16 @@ import { Button } from './ui/Button';
 import { Segmented } from './ui/Segmented';
 import { EmptyState } from './ui/EmptyState';
 import { StatusPill } from './ui/StatusPill';
+import { Tabs } from './ui/Tabs';
 import { inputClass } from './ui/form';
 import { useConfirm } from './ui/ConfirmDialog';
 import { models } from '../../wailsjs/go/models';
 import { VerifyAuditLog, GetAuditLogDir } from '../../wailsjs/go/main/App';
 import { useI18n } from '../i18n/LanguageContext';
+import { TraceActivity } from './TraceActivity';
 
 interface AuditTabProps {
+  active: boolean;
   logs: models.AuditLogEntry[];
   onClearLogs: () => Promise<void>;
 }
@@ -28,7 +31,30 @@ export const auditCategory = (entry: models.AuditLogEntry): TypeFilter | 'other'
   return 'other';
 };
 
-export const AuditTab: React.FC<AuditTabProps> = ({ logs, onClearLogs }) => {
+export const AuditTab: React.FC<AuditTabProps> = ({ active, logs, onClearLogs }) => {
+  const { t } = useI18n();
+  const labels = t.shell.trace;
+  const [tab, setTab] = useState<'traces' | 'legacy'>('traces');
+  return (
+    <div className="h-full flex flex-col overflow-hidden">
+      <PageHeader title={t.shell.nav.activity} />
+      <div className="px-8 shrink-0">
+        <Tabs value={tab} onChange={setTab} items={[
+          { id: 'traces', label: labels.timeline },
+          { id: 'legacy', label: labels.legacy },
+        ]} />
+      </div>
+      <div className={`flex-1 min-h-0 ${tab === 'traces' ? 'flex flex-col' : 'hidden'}`}>
+        <TraceActivity active={active && tab === 'traces'} />
+      </div>
+      <div className={`flex-1 min-h-0 ${tab !== 'legacy' ? 'hidden' : ''}`}>
+        <LegacyAudit logs={logs} onClearLogs={onClearLogs} />
+      </div>
+    </div>
+  );
+};
+
+const LegacyAudit: React.FC<Omit<AuditTabProps, 'active'>> = ({ logs, onClearLogs }) => {
   const { t } = useI18n();
   const { confirm, dialog } = useConfirm();
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
@@ -90,7 +116,7 @@ export const AuditTab: React.FC<AuditTabProps> = ({ logs, onClearLogs }) => {
   return (
     <div className="h-full flex flex-col overflow-hidden">
       <PageHeader
-        title={t.audit.title}
+        title={t.shell.trace.legacy}
         description={t.audit.description}
         actions={
           <>

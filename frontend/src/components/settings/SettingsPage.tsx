@@ -6,6 +6,7 @@ import { McpServerSection } from './McpServerSection';
 import { ClientsSection } from './ClientsSection';
 import { ManualConfigSection } from './ManualConfigSection';
 import { LanguageSection } from './LanguageSection';
+import { TraceRetentionSection } from './TraceRetentionSection';
 
 interface Props {
   status: models.MCPServerStatus | null;
@@ -30,6 +31,7 @@ export const SettingsPage: React.FC<Props> = ({ status, onRefreshStatus }) => {
             onNoSshChange={setNoSsh}
           />
           <ManualConfigSection status={status} inspectionMode={inspectionMode} noSsh={noSsh} />
+          <TraceRetentionSection />
           <LanguageSection />
         </div>
       </div>

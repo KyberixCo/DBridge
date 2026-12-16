@@ -83,10 +83,10 @@ The **MCP** dialog detects installed clients and registers dbridge (entry name `
 Files are merged (other servers untouched), written atomically, and the original is kept once as `*.dbridge.bak`. HTTP configs that embed the token are written with mode `0600`; workspace files never contain the token (VS Code prompts for it via `${input:dbridge-token}`). JetBrains AI Assistant is configured in its settings UI with the JSON shown in the dialog.
 
 ### 5. Persistent, Tamper-Evident Audit
-- Every tool call (Oracle and SSH) and every operator change (SSH profile saved/deleted, host key trusted, MCP access toggled, token rotated) is appended to `~/.oramcp/audit/audit-YYYY-MM.jsonl` (`0600`).
-- Each process keeps a SHA-256 hash chain (`sessionId`, `seq`, `prevHash`, `hash`); **Verify integrity** in the Audit tab detects modified, removed or reordered entries.
-- SSH entries record target, command, exit code, output size and output SHA-256 — not the output itself. Credentials in commands (`IDENTIFIED BY`, `--password=`, `token=`, `Authorization:`, `user:pass@`) are redacted.
-- Activity from IDE-launched STDIO processes appears live in the desktop UI. *Clear* only hides entries; evidence files are never deleted by the app.
+- **Activity → MCP sessions** traces JSON-RPC over stdio, HTTP and SSE with method, tool, declared client, project, target, outcome and duration. Stdio and SSE have local correlation IDs; stateless HTTP calls are not grouped by client address.
+- Expand an exchange to inspect its sanitized request and response. Credentials, opaque SQL rows, SSH output and private memory text are omitted rather than recorded verbatim.
+- Desktop and stdio share a private local SQLite store in the configuration directory. **Settings → MCP trace retention** defaults to 30 days. Cleanup affects only the new trace store. **Verify integrity** checks the retained hash chain; this is not a signed or externally anchored record.
+- **Legacy audit** still shows operator activity and historical JSONL logs. Clearing that view does not delete the original files.
 
 ### 6. SQL & PL/SQL Studio
 - Interactive schema tree (Tables, Views, Stored Procedures, and Packages).

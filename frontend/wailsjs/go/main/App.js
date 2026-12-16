@@ -86,6 +86,14 @@ export function GetTableSchema(arg1, arg2) {
   return window['go']['main']['App']['GetTableSchema'](arg1, arg2);
 }
 
+export function GetTrace(arg1) {
+  return window['go']['main']['App']['GetTrace'](arg1);
+}
+
+export function GetTraceRetention() {
+  return window['go']['main']['App']['GetTraceRetention']();
+}
+
 export function HardeningDeleteRule(arg1) {
   return window['go']['main']['App']['HardeningDeleteRule'](arg1);
 }
@@ -128,6 +136,10 @@ export function HardeningSelectFolder() {
 
 export function HardeningSetRuleEnabled(arg1, arg2) {
   return window['go']['main']['App']['HardeningSetRuleEnabled'](arg1, arg2);
+}
+
+export function ListTraces(arg1) {
+  return window['go']['main']['App']['ListTraces'](arg1);
 }
 
 export function MemoryApproveProposal(arg1) {
@@ -346,6 +358,10 @@ export function SetSSHProfileMCPEnabled(arg1, arg2) {
   return window['go']['main']['App']['SetSSHProfileMCPEnabled'](arg1, arg2);
 }
 
+export function SetTraceRetention(arg1) {
+  return window['go']['main']['App']['SetTraceRetention'](arg1);
+}
+
 export function StageSSHKeyFile() {
   return window['go']['main']['App']['StageSSHKeyFile']();
 }
@@ -368,4 +384,8 @@ export function ValidateQueryTest(arg1) {
 
 export function VerifyAuditLog() {
   return window['go']['main']['App']['VerifyAuditLog']();
+}
+
+export function VerifyTraces() {
+  return window['go']['main']['App']['VerifyTraces']();
 }
