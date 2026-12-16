@@ -32,6 +32,7 @@ import {
 } from '../../wailsjs/go/main/App';
 import { useI18n } from '../i18n/LanguageContext';
 import { Menu, SplitButton, MenuItem } from './ui/Menu';
+import { Select } from './ui/Select';
 
 export interface SQLStatement {
   index: number;
@@ -700,23 +701,18 @@ END;`
         <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-1.5 bg-surface-1 border-b border-border-subtle select-none">
           <div className="flex items-center gap-3">
             {/* Connection selector (same flow as "Set as active") */}
-            <select
+            <Select
               value={activeConnection?.id || ''}
-              onChange={(e) => {
-                if (e.target.value === '__new') onGoToDatabases();
-                else if (e.target.value) onSelectConnection(e.target.value);
+              onChange={(id) => {
+                if (id) onSelectConnection(id);
               }}
+              placeholder={t.shell.query.selectConnection}
               title={t.shell.query.connection}
-              className="bg-surface-1 border border-border px-2 py-1 text-xs font-mono text-fg focus:border-accent focus:outline-none cursor-pointer max-w-[220px]"
-            >
-              {!activeConnection && <option value="">{t.shell.query.selectConnection}</option>}
-              {connections.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-              <option value="__new">{t.shell.query.manageConnections}</option>
-            </select>
+              options={connections.map((c) => ({ value: c.id, label: c.name }))}
+              action={{ label: t.shell.query.manageConnections, icon: <Database className="w-3.5 h-3.5" />, onSelect: onGoToDatabases }}
+              className="max-w-[220px]"
+              menuClassName="min-w-[220px]"
+            />
 
             {/* Segmented control for SQL / PL/SQL */}
             <div className="inline-flex border border-border">
