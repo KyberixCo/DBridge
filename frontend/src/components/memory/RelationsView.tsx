@@ -5,6 +5,7 @@ import { BracketBadge } from '../atoms/BracketBadge';
 import { TacticalButton } from '../atoms/TacticalButton';
 import { useI18n } from '../../i18n/LanguageContext';
 import { Field, InlineError, Modal, SubTab, errorMessage, inputClass } from './ui';
+import { Select } from '../ui/Select';
 
 const RELATIONS = ['related', 'compatible', 'scoped', 'conflicts_with', 'supersedes', 'not_conflict'];
 
@@ -105,11 +106,12 @@ export const RelationsView: React.FC<Props> = ({ projectRoot, onChanged }) => {
             #{judging.sourceId} {judging.sourceTitle} → #{judging.targetId} {judging.targetTitle}
           </div>
           <Field label={t.memory.judgeRelation}>
-            <select className={inputClass} value={relation} onChange={(e) => setRelation(e.target.value)}>
-              {RELATIONS.map((x) => (
-                <option key={x} value={x}>{x}</option>
-              ))}
-            </select>
+            <Select
+              value={relation}
+              onChange={setRelation}
+              className="w-full"
+              options={RELATIONS.map((x) => ({ value: x, label: x }))}
+            />
           </Field>
           <Field label={t.memory.judgeReasoning}>
             <textarea className={`${inputClass} h-24 resize-y`} value={reasoning} onChange={(e) => setReasoning(e.target.value)} />
