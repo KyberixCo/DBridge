@@ -98,6 +98,11 @@ type MCPServer struct {
 	inspectionProfile *models.ConnectionProfile
 	sshExec           sshExecutor
 	sshDisabled       bool
+
+	// connOverride holds per-context connection switches (key: Chain.Key()).
+	// It lives only in memory and never changes the persisted active connection.
+	ctxMu        sync.Mutex
+	connOverride map[string]string
 }
 
 type sseSession struct {
@@ -547,8 +552,8 @@ func (s *MCPServer) ProcessJSONRPC(ctx context.Context, data []byte, clientInfo 
 		if contents, ok := s.readStaticResource(params.URI); ok {
 			return s.makeResponse(req.ID, map[string]interface{}{"contents": contents}, nil)
 		}
-		activeProfile := s.activeConnection()
-		if activeProfile == nil {
+		activeProfile, connErr := s.connectionFor(s.chainFor(nil))
+		if connErr != nil {
 			return s.makeResponse(req.ID, nil, &RPCError{Code: -32602, Message: "Resource is not available"})
 		}
 		resources, err := s.getResourcesList(ctx)
@@ -699,6 +704,12 @@ func (s *MCPServer) getToolsList() []ToolDefinition {
 			continue
 		}
 		schema := tool.InputSchema.(map[string]interface{})
+		if s.inspectionProfile == nil && (strings.HasPrefix(tool.Name, "oracle_") || strings.HasPrefix(tool.Name, "ssh_")) {
+			props := schema["properties"].(map[string]interface{})
+			if _, ok := props["project_path"]; !ok {
+				props["project_path"] = map[string]interface{}{"type": "string", "description": projectPathDescription}
+			}
+		}
 		schema["additionalProperties"] = false
 		if tool.Name == "oracle_query" && s.inspectionProfile != nil {
 			tool.Description = "Executes one SELECT/CTE on the pinned inspection connection in an Oracle read-only transaction. Direct routine calls are restricted; database links and PL/SQL are disabled. Requires a least-privilege Oracle user."
@@ -723,12 +734,13 @@ func (s *MCPServer) callTool(ctx context.Context, name string, args map[string]i
 	if strings.HasPrefix(name, "ssh_") {
 		return s.callSSHTool(ctx, name, args, clientInfo)
 	}
-	activeProfile := s.activeConnection()
+	chain := s.chainFor(args)
+	activeProfile, connErr := s.connectionFor(chain)
 	policy := s.securityPolicy()
 
 	switch name {
 	case "oracle_list_connections":
-		conns := s.configMgr.GetConnections()
+		conns := s.visibleConnections(chain)
 		type ConnSummary struct {
 			ID       string `json:"id"`
 			Name     string `json:"name"`
@@ -736,7 +748,7 @@ func (s *MCPServer) callTool(ctx context.Context, name string, args map[string]i
 			User     string `json:"username"`
 			IsActive bool   `json:"isActive"`
 		}
-		var summaries []ConnSummary
+		summaries := []ConnSummary{}
 		for _, c := range conns {
 			summaries = append(summaries, ConnSummary{
 				ID:       c.ID,
@@ -746,7 +758,10 @@ func (s *MCPServer) callTool(ctx context.Context, name string, args map[string]i
 				IsActive: activeProfile != nil && activeProfile.ID == c.ID,
 			})
 		}
-		data, _ := json.MarshalIndent(summaries, "", "  ")
+		data, _ := json.MarshalIndent(map[string]interface{}{
+			"context":     chainSummary(chain),
+			"connections": summaries,
+		}, "", "  ")
 		return string(data), false
 
 	case "oracle_switch_connection":
@@ -754,25 +769,24 @@ func (s *MCPServer) callTool(ctx context.Context, name string, args map[string]i
 		if target == "" {
 			return "Missing 'connection_id' argument", true
 		}
-		conns := s.configMgr.GetConnections()
+		// Only connections visible in this context can be selected; an invisible
+		// one is reported exactly like a nonexistent one.
 		var found *models.ConnectionProfile
-		for _, c := range conns {
+		for _, c := range s.visibleConnections(chain) {
 			if c.ID == target || strings.EqualFold(c.Name, target) {
 				found = &c
 				break
 			}
 		}
 		if found == nil {
-			return fmt.Sprintf("Connection profile '%s' not found", target), true
+			return fmt.Sprintf("Connection profile '%s' not found in this context", target), true
 		}
-		if err := s.configMgr.SetActiveConnection(found.ID); err != nil {
-			return fmt.Sprintf("Could not persist active connection: %v", err), true
-		}
-		return fmt.Sprintf("Switched active Oracle connection to '%s' (%s@%s)", found.Name, found.Username, found.Host), false
+		s.setConnectionOverride(chain, found.ID)
+		return fmt.Sprintf("Switched the Oracle connection to '%s' (%s@%s) for this context (%s) during this server session; the saved active connection is unchanged", found.Name, found.Username, found.Host, chainLabel(chain)), false
 
 	case "oracle_list_tables":
-		if activeProfile == nil {
-			return "No active Oracle connection configured in OraMCP.", true
+		if connErr != nil {
+			return connErr.Error(), true
 		}
 		info, err := s.oracleMgr.GetSchemaObjects(ctx, *activeProfile)
 		if err != nil {
@@ -782,8 +796,8 @@ func (s *MCPServer) callTool(ctx context.Context, name string, args map[string]i
 		return string(data), false
 
 	case "oracle_describe_table":
-		if activeProfile == nil {
-			return "No active Oracle connection configured in OraMCP.", true
+		if connErr != nil {
+			return connErr.Error(), true
 		}
 		tblName, _ := args["table_name"].(string)
 		if tblName == "" {
@@ -831,10 +845,10 @@ func (s *MCPServer) callTool(ctx context.Context, name string, args map[string]i
 			return fmt.Sprintf("SECURITY BLOCKED: %s", reason), true
 		}
 
-		if activeProfile == nil {
-			entry.Error = "No active connection"
+		if connErr != nil {
+			entry.Error = connErr.Error()
 			s.auditMgr.Record(entry)
-			return "No active Oracle connection configured in OraMCP.", true
+			return connErr.Error(), true
 		}
 
 		start := time.Now()
@@ -881,10 +895,10 @@ func (s *MCPServer) callTool(ctx context.Context, name string, args map[string]i
 			return fmt.Sprintf("SECURITY BLOCKED: %s", reason), true
 		}
 
-		if activeProfile == nil {
-			entry.Error = "No active connection"
+		if connErr != nil {
+			entry.Error = connErr.Error()
 			s.auditMgr.Record(entry)
-			return "No active Oracle connection configured in OraMCP.", true
+			return connErr.Error(), true
 		}
 
 		start := time.Now()
@@ -907,8 +921,8 @@ func (s *MCPServer) callTool(ctx context.Context, name string, args map[string]i
 }
 
 func (s *MCPServer) getResourcesList(ctx context.Context) ([]map[string]interface{}, error) {
-	activeProfile := s.activeConnection()
-	if activeProfile == nil {
+	activeProfile, connErr := s.connectionFor(s.chainFor(nil))
+	if connErr != nil {
 		return []map[string]interface{}{}, nil
 	}
 
