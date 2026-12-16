@@ -210,6 +210,42 @@ export function RotateMCPHTTPToken() {
   return window['go']['main']['App']['RotateMCPHTTPToken']();
 }
 
+export function SSHFilesDelete(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SSHFilesDelete'](arg1, arg2, arg3);
+}
+
+export function SSHFilesDownload(arg1, arg2) {
+  return window['go']['main']['App']['SSHFilesDownload'](arg1, arg2);
+}
+
+export function SSHFilesList(arg1, arg2) {
+  return window['go']['main']['App']['SSHFilesList'](arg1, arg2);
+}
+
+export function SSHFilesMkdir(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SSHFilesMkdir'](arg1, arg2, arg3);
+}
+
+export function SSHFilesReadText(arg1, arg2) {
+  return window['go']['main']['App']['SSHFilesReadText'](arg1, arg2);
+}
+
+export function SSHFilesRename(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['SSHFilesRename'](arg1, arg2, arg3, arg4);
+}
+
+export function SSHFilesStat(arg1, arg2) {
+  return window['go']['main']['App']['SSHFilesStat'](arg1, arg2);
+}
+
+export function SSHFilesUpload(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SSHFilesUpload'](arg1, arg2, arg3);
+}
+
+export function SSHFilesWriteText(arg1, arg2, arg3, arg4) {
+  return window['go']['main']['App']['SSHFilesWriteText'](arg1, arg2, arg3, arg4);
+}
+
 export function SaveConnection(arg1) {
   return window['go']['main']['App']['SaveConnection'](arg1);
 }

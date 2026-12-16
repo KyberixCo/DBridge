@@ -3,6 +3,7 @@
 import {models} from '../models';
 import {hardening} from '../models';
 import {memory} from '../models';
+import {sshbridge} from '../models';
 
 export function ClearAuditLogs():Promise<void>;
 
@@ -107,6 +108,24 @@ export function ParseTNSFile(arg1:string):Promise<Array<models.TNSEntry>>;
 export function RestartMCPServer(arg1:number):Promise<void>;
 
 export function RotateMCPHTTPToken():Promise<string>;
+
+export function SSHFilesDelete(arg1:string,arg2:string,arg3:boolean):Promise<void>;
+
+export function SSHFilesDownload(arg1:string,arg2:string):Promise<string>;
+
+export function SSHFilesList(arg1:string,arg2:string):Promise<sshbridge.DirListing>;
+
+export function SSHFilesMkdir(arg1:string,arg2:string,arg3:boolean):Promise<sshbridge.RemoteFile>;
+
+export function SSHFilesReadText(arg1:string,arg2:string):Promise<Record<string, any>>;
+
+export function SSHFilesRename(arg1:string,arg2:string,arg3:string,arg4:boolean):Promise<sshbridge.RemoteFile>;
+
+export function SSHFilesStat(arg1:string,arg2:string):Promise<sshbridge.RemoteFile>;
+
+export function SSHFilesUpload(arg1:string,arg2:string,arg3:boolean):Promise<sshbridge.RemoteFile>;
+
+export function SSHFilesWriteText(arg1:string,arg2:string,arg3:string,arg4:boolean):Promise<sshbridge.RemoteFile>;
 
 export function SaveConnection(arg1:models.ConnectionProfile):Promise<models.ConnectionProfile>;
 
