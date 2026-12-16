@@ -96,17 +96,24 @@ Files are merged (other servers untouched), written atomically, and the original
 
 ---
 
-### 7. Project Memory (Engram-inspired)
-- Per-repository knowledge base shared across agent sessions, stored in `<repo>/.dbridge/memory.db` (SQLite, pure Go, no CGO). A `.dbridge/.gitignore` keeps the database out of Git.
+### 7. Projects & Contexts
+- A **project** groups several repositories (root folders) with the DB connections and SSH hosts that belong to it, an optional default DB connection, its hardening rules and its own memory layer. A folder can belong to only one project.
+- The **global context** always exists. Connections and SSH hosts marked **Global** are visible from every context; the others are visible only inside the projects that link them. Resources created before projects existed are migrated as global, so nothing an agent could already see disappears.
+- dbridge resolves the agent's context from `project_path` (or the stdio working directory): repository → the project containing it → global. Agents see global resources plus those linked to that project; `oracle_switch_connection` changes the DB only for that context and server session.
+- **PROJECTS** page: repositories, linked resources, default DB, project memory, project rules and one-click agent setup for the project folder. A context selector at the top of the sidebar scopes the rest of the app.
+
+### 8. Layered Project Memory (Engram-inspired)
+- Memory is layered and inherited: **repo** (`<repo>/.dbridge/memory.db`), **project** (`~/.oramcp/memory/projects/<id>.db`) and **global** (`~/.oramcp/memory/global.db`). `mem_search` and `mem_context` aggregate every layer of the agent's context, closest first; a `topic_key` in a closer layer hides the same key in farther layers. SQLite, pure Go, no CGO. A `.dbridge/.gitignore` keeps the repository database out of Git.
+- Agents write to the repo layer by default and may write to the project layer. Writes to the **global** layer are stored as **proposals** that the operator approves or rejects in the app; agents cannot update or delete global memories. The operator can promote a memory one layer up (repo → project → global).
 - The project is resolved from `project_path` (or the stdio process working directory): the nearest folder containing `.dbridge/` or `.git`. The home directory and filesystem roots are refused.
 - Agent-curated memories (`decision`, `architecture`, `bugfix`, `pattern`, `config`, `discovery`, `learning`) with accent-insensitive FTS5 search, `topic_key` upserts with version history, exact-duplicate deduplication, `<private>...</private>` redaction, conflict candidates judged by the agent, sessions with atomic summaries, and a size-bounded context digest (16 KiB by default).
-- **MEMORY** tab: register project folders, browse, search, create, edit, pin, delete/restore memories, review sessions and judge relations.
+- **MEMORY** page: inherited view with layer badges, per-layer browsing and editing, proposals inbox, promotion, sessions and relation judging.
 
-### 8. Hardening Rules Repository
+### 9. Hardening Rules Repository
 - Central rules store at `~/.oramcp/hardening.db`, managed **only** from the app. Agents can read rules but never change them.
 - Three scopes: **global** (every project), **workspace** (a named group of root folders; applies to any repository under one of its roots) and **path** (a repository or folder and everything below it).
 - Severity (`must`, `should`, `info`), priority, category, tags and enable toggle. A more specific rule replaces generic rules that share its `key` (e.g. a repository `tests` rule overrides the global `tests` rule).
-- **HARDENING** tab: workspace and rule management, effective-rules preview for any folder, JSON export/import (merge or replace).
+- Workspaces are the projects described above. **RULES** page: global and path rule management, effective-rules preview for any folder, JSON export/import (merge or replace).
 
 ## MCP Tools
 
@@ -118,8 +125,8 @@ dbridge exposes the following Model Context Protocol tools to connected AI model
 | `oracle_execute_plsql` | Executes an anonymous PL/SQL block and captures `DBMS_OUTPUT`. | `block` (string, required) |
 | `oracle_list_tables` | Lists all tables, views, and packages in the current database schema. | *none* |
 | `oracle_describe_table`| Fetches table metadata: column names, types, nullable status, and PKs. | `table_name` (string, required) |
-| `oracle_list_connections` | Lists configured database connection profiles and indicates active target. | *none* |
-| `oracle_switch_connection` | Hot-switches the active database target used by MCP calls. | `connection_id` (string, required) |
+| `oracle_list_connections` | Lists the connections visible in the agent's context and the one in use: `{context, connections}`. | *none* |
+| `oracle_switch_connection` | Switches the database used in the agent's context for this server session (only among visible connections). | `connection_id` (string, required) |
 | `ssh_list_hosts` | Lists SSH hosts the operator exposed to MCP and their policy (no credentials). | *none* |
 | `ssh_exec` | Runs one non-interactive command on an enabled host; returns exit code, stdout, stderr. | `command` (string, required), `host` (string, optional if one host) |
 | `ssh_read_file` | Reads the beginning of a remote text file. | `path` (string, required), `max_bytes`, `host` |
@@ -128,7 +135,7 @@ dbridge exposes the following Model Context Protocol tools to connected AI model
 | `ssh_mkdir` / `ssh_rename` / `ssh_delete` | Creates directories, moves paths, deletes files or empty dirs (recursive only in `full` mode). | `path` / `from`, `to`; `parents`, `overwrite`, `recursive`, `host` |
 | `ssh_download` / `ssh_upload` | Transfers a file between the remote host and the agent's local project (never outside it, never credential files). | `remote_path`, `local_path` (required), `overwrite`, `project_path`, `host` |
 
-A `dbridge://capabilities` resource describes the tools, Oracle policy and enabled SSH hosts.
+Every `oracle_*` and `ssh_*` tool also accepts an optional `project_path` that selects the context (global + project resources). A connection or host outside the context is reported as not found. A `dbridge://capabilities` resource describes the tools, Oracle policy and enabled SSH hosts.
 
 ## SSH Bridge
 
@@ -196,15 +203,15 @@ Every tool accepts an optional `project_path` (absolute path of the repository).
 | Tool Name | Description | Parameters |
 | :--- | :--- | :--- |
 | `hardening_get_rules` | Effective baseline rules (global + workspace + folder) for the project. Read-only. | `format` (`markdown`\|`json`, optional) |
-| `mem_current_project` | Resolves the project root used for memory and returns stats. | *none* |
-| `mem_save` | Saves a curated memory; `topic_key` upserts and keeps history; returns conflict candidates. | `title`, `type`, `content` (required), `topic_key`, `scope`, `session_id` |
-| `mem_search` | Accent-insensitive full-text search with compact previews. | `query` (required), `type`, `scope`, `limit` |
-| `mem_get` | Full memory with relations and optional version history. | `id` (required), `include_history` |
-| `mem_context` | Size-bounded digest of pinned/recent memories and session summaries. | `max_bytes`, `compact` |
-| `mem_update` | Updates a memory, versioning title/content changes. | `id` (required), `title`, `content`, `type`, `topic_key` |
-| `mem_delete` | Soft-deletes a memory (restorable from the app). | `id` (required) |
+| `mem_current_project` | Returns the resolved context chain: `{path, repo, project, levels, stats}`. | *none* |
+| `mem_save` | Saves a curated memory in a layer (`repo` default, `project`, or `global` as a proposal); `topic_key` upserts and keeps history; returns conflict candidates. Legacy `scope: personal` maps to `global`. | `title`, `type`, `content` (required), `layer`, `topic_key`, `scope`, `session_id` |
+| `mem_search` | Accent-insensitive full-text search across every layer; each hit has `layer`. Without a repository only global memory is searched. | `query` (required), `type`, `scope`, `limit` |
+| `mem_get` | Full memory with relations and optional version history. | `id` (required), `layer`, `include_history` |
+| `mem_context` | Size-bounded digest with one section per layer (repo, project, global). | `max_bytes`, `compact` |
+| `mem_update` | Updates a memory, versioning title/content changes. Refused on the global layer. | `id` (required), `layer`, `title`, `content`, `type`, `topic_key` |
+| `mem_delete` | Soft-deletes a memory (restorable from the app). Refused on the global layer. | `id` (required), `layer` |
 | `mem_session_start` / `mem_session_end` | Session lifecycle; ending stores the summary atomically. | `session_id`, `summary` |
-| `mem_judge` | Records the verdict on a pending relation. | `relation_id`, `relation` (required), `reasoning`, `confidence` |
+| `mem_judge` | Records the verdict on a pending relation. Refused on the global layer. | `relation_id`, `relation` (required), `layer`, `reasoning`, `confidence` |
 | `mem_save_prompt` | Stores the user request that motivated the work. | `content` (required), `session_id` |
 
 ---

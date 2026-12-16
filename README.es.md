@@ -96,17 +96,24 @@ Los archivos se fusionan (otros servidores intactos), se escriben de forma atóm
 
 ---
 
-### 7. Memoria de Proyecto (inspirada en Engram)
-- Base de conocimiento por repositorio compartida entre sesiones de agentes, almacenada en `<repo>/.dbridge/memory.db` (SQLite en Go puro, sin CGO). Un `.dbridge/.gitignore` mantiene la base fuera de Git.
+### 7. Proyectos y Contextos
+- Un **proyecto** agrupa varios repositorios (carpetas raíz) con las conexiones de base de datos y hosts SSH que le pertenecen, una conexión por defecto opcional, sus reglas de hardening y su propia capa de memoria. Una carpeta solo puede pertenecer a un proyecto.
+- El **contexto global** siempre existe. Las conexiones y hosts SSH marcados como **Global** son visibles desde cualquier contexto; los demás solo dentro de los proyectos que los vinculan. Los recursos creados antes de los proyectos se migran como globales, así que nada de lo que un agente ya veía desaparece.
+- dbridge resuelve el contexto del agente desde `project_path` (o el directorio de trabajo en stdio): repositorio → el proyecto que lo contiene → global. El agente ve los recursos globales más los vinculados a ese proyecto; `oracle_switch_connection` cambia la base de datos solo para ese contexto y esa sesión del servidor.
+- Página **PROYECTOS**: repositorios, recursos vinculados, base de datos por defecto, memoria y reglas del proyecto, y configuración del agente en un clic para la carpeta del proyecto. Un selector de contexto en la parte superior de la barra lateral acota el resto de la aplicación.
+
+### 8. Memoria en Capas (inspirada en Engram)
+- La memoria se organiza en capas que se heredan: **repo** (`<repo>/.dbridge/memory.db`), **proyecto** (`~/.oramcp/memory/projects/<id>.db`) y **global** (`~/.oramcp/memory/global.db`). `mem_search` y `mem_context` agregan todas las capas del contexto del agente, de la más cercana a la más lejana; un `topic_key` en una capa cercana oculta la misma clave en capas lejanas. SQLite en Go puro, sin CGO. Un `.dbridge/.gitignore` mantiene la base del repositorio fuera de Git.
+- Por defecto los agentes escriben en la capa del repositorio y pueden escribir en la del proyecto. Lo que escriben en la capa **global** se guarda como **propuesta** que el operador aprueba o rechaza en la aplicación; los agentes no pueden modificar ni eliminar memorias globales. El operador puede promover una memoria una capa hacia arriba (repo → proyecto → global).
 - El proyecto se resuelve desde `project_path` (o el directorio de trabajo del proceso stdio): la carpeta más cercana que contenga `.dbridge/` o `.git`. Se rechazan el directorio home y las raíces del sistema de archivos.
 - Memorias curadas por el agente (`decision`, `architecture`, `bugfix`, `pattern`, `config`, `discovery`, `learning`) con búsqueda FTS5 insensible a acentos, upsert por `topic_key` con historial de versiones, deduplicación de duplicados exactos, redacción de `<private>...</private>`, candidatos de conflicto que juzga el agente, sesiones con resumen atómico y un contexto acotado en tamaño (16 KiB por defecto).
-- Pestaña **MEMORY**: registrar carpetas de proyecto, explorar, buscar, crear, editar, fijar, eliminar/restaurar memorias, revisar sesiones y juzgar relaciones.
+- Página **MEMORIA**: vista heredada con etiqueta de capa, exploración y edición por capa, bandeja de propuestas, promoción, sesiones y juicio de relaciones.
 
-### 8. Repositorio de Reglas de Hardening
+### 9. Repositorio de Reglas de Hardening
 - Almacén central de reglas en `~/.oramcp/hardening.db`, gestionado **solo** desde la aplicación. Los agentes pueden leer las reglas pero nunca modificarlas.
 - Tres alcances: **global** (todos los proyectos), **workspace** (un grupo con nombre de carpetas raíz; aplica a cualquier repositorio bajo una de ellas) y **ruta** (un repositorio o carpeta y todo lo que contiene).
 - Severidad (`must`, `should`, `info`), prioridad, categoría, etiquetas y activación. Una regla más específica reemplaza a las genéricas que comparten su `key` (p. ej. una regla `tests` del repositorio sustituye a la regla global `tests`).
-- Pestaña **HARDENING**: gestión de workspaces y reglas, vista previa de reglas efectivas para cualquier carpeta, exportación/importación JSON (fusionar o reemplazar).
+- Los workspaces son los proyectos descritos arriba. Página **REGLAS**: gestión de reglas globales y por ruta, vista previa de reglas efectivas para cualquier carpeta, exportación/importación JSON (fusionar o reemplazar).
 
 ## Herramientas MCP
 
@@ -118,8 +125,8 @@ dbridge expone las siguientes herramientas del Model Context Protocol a los mode
 | `oracle_execute_plsql` | Ejecuta un bloque anónimo PL/SQL y captura la salida `DBMS_OUTPUT`. | `block` (cadena, obligatoria) |
 | `oracle_list_tables` | Lista todas las tablas, vistas y paquetes del esquema activo. | *ninguno* |
 | `oracle_describe_table`| Obtiene metadatos de una tabla: columnas, tipos, nulabilidad y PKs. | `table_name` (cadena, obligatoria) |
-| `oracle_list_connections` | Lista los perfiles de conexión configurados e indica el activo. | *ninguno* |
-| `oracle_switch_connection` | Cambia la base de datos activa utilizada por el servidor MCP. | `connection_id` (cadena, obligatoria) |
+| `oracle_list_connections` | Lista las conexiones visibles en el contexto del agente y la que está en uso: `{context, connections}`. | *ninguno* |
+| `oracle_switch_connection` | Cambia la base de datos usada en el contexto del agente durante esta sesión del servidor (solo entre conexiones visibles). | `connection_id` (cadena, obligatoria) |
 | `ssh_list_hosts` | Lista los hosts SSH expuestos a MCP y su política (sin credenciales). | *ninguno* |
 | `ssh_exec` | Ejecuta un comando no interactivo en un host habilitado; devuelve código de salida, stdout y stderr. | `command` (string, requerido), `host` (opcional si hay un único host) |
 | `ssh_read_file` | Lee el inicio de un archivo de texto remoto. | `path` (string, requerido), `max_bytes`, `host` |
@@ -132,7 +139,7 @@ El servidor marca `oracle_list_tables`, `oracle_describe_table` y `oracle_list_c
 
 Los recursos MCP anunciados para las tablas del esquema activo se pueden abrir con `resources/read`. Devuelven nombres de columnas, tipos, nulabilidad y claves primarias en JSON, sin filas de datos. El servidor también indica al agente que utilice las herramientas MCP para Oracle. Las advertencias de VS Code por scripts Python o comandos de terminal pertenecen al agente y a la configuración de aprobaciones de VS Code; dbridge no puede suprimirlas.
 
-El recurso `dbridge://capabilities` describe las herramientas, la política Oracle y los hosts SSH habilitados.
+Todas las herramientas `oracle_*` y `ssh_*` aceptan además un `project_path` opcional que selecciona el contexto (recursos globales + del proyecto). Una conexión o host fuera del contexto se informa como no encontrado. El recurso `dbridge://capabilities` describe las herramientas, la política Oracle y los hosts SSH habilitados.
 
 ## Puente SSH
 
@@ -197,15 +204,15 @@ Todas aceptan un `project_path` opcional (ruta absoluta del repositorio). Es **o
 | Herramienta | Descripción | Parámetros |
 | :--- | :--- | :--- |
 | `hardening_get_rules` | Reglas base efectivas (global + workspace + carpeta) del proyecto. Solo lectura. | `format` (`markdown`\|`json`, opcional) |
-| `mem_current_project` | Resuelve la raíz del proyecto usada por la memoria y devuelve estadísticas. | *ninguno* |
-| `mem_save` | Guarda una memoria curada; `topic_key` actualiza y conserva historial; devuelve candidatos de conflicto. | `title`, `type`, `content` (obligatorios), `topic_key`, `scope`, `session_id` |
-| `mem_search` | Búsqueda de texto completo insensible a acentos con vistas previas compactas. | `query` (obligatorio), `type`, `scope`, `limit` |
-| `mem_get` | Memoria completa con relaciones e historial de versiones opcional. | `id` (obligatorio), `include_history` |
-| `mem_context` | Resumen acotado de memorias fijadas/recientes y resúmenes de sesión. | `max_bytes`, `compact` |
-| `mem_update` | Actualiza una memoria, versionando cambios de título/contenido. | `id` (obligatorio), `title`, `content`, `type`, `topic_key` |
-| `mem_delete` | Eliminación lógica (restaurable desde la aplicación). | `id` (obligatorio) |
+| `mem_current_project` | Devuelve la cadena de contexto resuelta: `{path, repo, project, levels, stats}`. | *ninguno* |
+| `mem_save` | Guarda una memoria curada en una capa (`repo` por defecto, `project`, o `global` como propuesta); `topic_key` actualiza y conserva historial; devuelve candidatos de conflicto. El antiguo `scope: personal` equivale a `global`. | `title`, `type`, `content` (obligatorios), `layer`, `topic_key`, `scope`, `session_id` |
+| `mem_search` | Búsqueda de texto completo insensible a acentos en todas las capas; cada resultado incluye `layer`. Sin repositorio solo busca en la memoria global. | `query` (obligatorio), `type`, `scope`, `limit` |
+| `mem_get` | Memoria completa con relaciones e historial de versiones opcional. | `id` (obligatorio), `layer`, `include_history` |
+| `mem_context` | Resumen acotado con una sección por capa (repo, proyecto, global). | `max_bytes`, `compact` |
+| `mem_update` | Actualiza una memoria, versionando cambios de título/contenido. Rechazado en la capa global. | `id` (obligatorio), `layer`, `title`, `content`, `type`, `topic_key` |
+| `mem_delete` | Eliminación lógica (restaurable desde la aplicación). Rechazado en la capa global. | `id` (obligatorio), `layer` |
 | `mem_session_start` / `mem_session_end` | Ciclo de vida de sesión; al cerrar guarda el resumen de forma atómica. | `session_id`, `summary` |
-| `mem_judge` | Registra el veredicto sobre una relación pendiente. | `relation_id`, `relation` (obligatorios), `reasoning`, `confidence` |
+| `mem_judge` | Registra el veredicto sobre una relación pendiente. Rechazado en la capa global. | `relation_id`, `relation` (obligatorios), `layer`, `reasoning`, `confidence` |
 | `mem_save_prompt` | Guarda la petición del usuario que motivó el trabajo. | `content` (obligatorio), `session_id` |
 
 ---
