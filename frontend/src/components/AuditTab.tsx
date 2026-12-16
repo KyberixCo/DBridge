@@ -1,5 +1,12 @@
 import React, { useState } from 'react';
 import { Activity, Trash2, X, ShieldCheck } from 'lucide-react';
+import { PageHeader } from './ui/PageHeader';
+import { Button } from './ui/Button';
+import { Segmented } from './ui/Segmented';
+import { EmptyState } from './ui/EmptyState';
+import { StatusPill } from './ui/StatusPill';
+import { inputClass } from './ui/form';
+import { useConfirm } from './ui/ConfirmDialog';
 import { models } from '../../wailsjs/go/models';
 import { VerifyAuditLog, GetAuditLogDir } from '../../wailsjs/go/main/App';
 import { useI18n } from '../i18n/LanguageContext';
@@ -9,8 +16,22 @@ interface AuditTabProps {
   onClearLogs: () => Promise<void>;
 }
 
+type TypeFilter = 'all' | 'database' | 'ssh' | 'memory' | 'app';
+
+/** Which feature produced an audit entry. */
+export const auditCategory = (entry: models.AuditLogEntry): TypeFilter | 'other' => {
+  const tool = entry.toolName || '';
+  if (tool.startsWith('mem_') || tool.startsWith('hardening_')) return 'memory';
+  if (entry.kind === 'ssh') return 'ssh';
+  if (entry.kind === 'mcp') return 'app';
+  if (!entry.kind || entry.kind === 'oracle') return 'database';
+  return 'other';
+};
+
 export const AuditTab: React.FC<AuditTabProps> = ({ logs, onClearLogs }) => {
   const { t } = useI18n();
+  const { confirm, dialog } = useConfirm();
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
   const [filterStatus, setFilterStatus] = useState<'all' | 'allowed' | 'blocked'>('all');
   const [search, setSearch] = useState('');
   const [selectedEntry, setSelectedEntry] = useState<models.AuditLogEntry | null>(null);
@@ -29,7 +50,18 @@ export const AuditTab: React.FC<AuditTabProps> = ({ logs, onClearLogs }) => {
     }
   };
 
+  const handleClear = async () => {
+    const ok = await confirm({
+      title: t.audit.clearLogsBtn,
+      message: t.audit.confirmClear,
+      confirmLabel: t.audit.clearLogsBtn,
+      tone: 'danger',
+    });
+    if (ok) await onClearLogs();
+  };
+
   const filteredLogs = logs.filter((log) => {
+    if (typeFilter !== 'all' && auditCategory(log) !== typeFilter) return false;
     if (filterStatus === 'allowed' && !log.allowed) return false;
     if (filterStatus === 'blocked' && log.allowed) return false;
     if (search) {
@@ -47,141 +79,89 @@ export const AuditTab: React.FC<AuditTabProps> = ({ logs, onClearLogs }) => {
   const totalBlocked = logs.filter((l) => !l.allowed).length;
   const totalAllowed = logs.filter((l) => l.allowed).length;
 
+  const typeItems: { id: TypeFilter; label: string }[] = [
+    { id: 'all', label: t.shell.activity.typeAll },
+    { id: 'database', label: t.shell.activity.typeDatabase },
+    { id: 'ssh', label: t.shell.activity.typeSsh },
+    { id: 'memory', label: t.shell.activity.typeMemory },
+    { id: 'app', label: t.shell.activity.typeApp },
+  ];
+
   return (
-    <div className="h-full flex flex-col p-6 overflow-hidden">
-      {/* Header */}
-      <div className="flex items-center justify-between pb-4 border-b border-[#2e2e2e] shrink-0">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="eyebrow">{t.audit.subsystem}</span>
-            <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 bg-[#a855f7] text-[#050505]">
-              [MCP LIVE STREAM]
+    <div className="h-full flex flex-col overflow-hidden">
+      <PageHeader
+        title={t.audit.title}
+        description={t.audit.description}
+        actions={
+          <>
+            <Button size="sm" onClick={handleVerify} icon={<ShieldCheck className="w-3.5 h-3.5" />}>
+              {t.audit.verifyBtn}
+            </Button>
+            <Button size="sm" variant="danger" onClick={handleClear} icon={<Trash2 className="w-3.5 h-3.5" />}>
+              {t.audit.clearLogsBtn}
+            </Button>
+          </>
+        }
+      />
+
+      <div className="px-8 pb-3 space-y-2 shrink-0">
+        {(verification || logDir) && (
+          <div className="flex items-center justify-between gap-3 text-[10px] font-mono">
+            <span className="text-[#706e68] truncate">
+              {t.audit.persistedAt} <span className="text-[#a7a49c] select-all">{logDir || '—'}</span>
             </span>
+            {verification && (
+              <StatusPill tone={verification.ok ? 'ok' : 'danger'} title={(verification.problems || []).join('\n')}>
+                {verification.ok ? t.audit.verifyOk(verification.entries, verification.sessions) : t.audit.verifyFail((verification.problems || []).length)}
+              </StatusPill>
+            )}
           </div>
-          <h2 className="text-xl font-black font-mono text-[#f2efe6] tracking-wide mt-1">
-            {t.audit.title}
-          </h2>
-          <p className="text-xs text-[#a7a49c] font-mono mt-0.5">
-            {t.audit.description}
-          </p>
-        </div>
+        )}
 
-        {/* Counters & Actions */}
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 font-mono text-xs">
-            <span className="px-2 py-0.5 bg-[#101010] border border-[#d9ff3f] text-[#d9ff3f] text-[11px] font-bold">
-              {t.audit.allowedCount(totalAllowed)}
-            </span>
-            <span className="px-2 py-0.5 bg-[#101010] border border-[#e11d48] text-[#fb7185] text-[11px] font-bold">
-              {t.audit.blockedCount(totalBlocked)}
-            </span>
+        <div className="flex items-center justify-between gap-4 flex-wrap font-mono text-xs">
+          <div className="flex items-center gap-4 flex-wrap">
+            <Segmented size="sm" value={typeFilter} onChange={setTypeFilter} items={typeItems} />
+            <Segmented
+              size="sm"
+              value={filterStatus}
+              onChange={setFilterStatus}
+              items={[
+                { id: 'all', label: t.audit.filterAll(logs.length) },
+                { id: 'allowed', label: t.audit.filterAllowed(totalAllowed) },
+                { id: 'blocked', label: t.audit.filterBlocked(totalBlocked) },
+              ]}
+            />
           </div>
-
-          <button onClick={handleVerify} className="brutal-button brutal-button--ghost py-1 px-3 min-h-[32px] text-xs">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#d9ff3f]" />
-            <span>{t.audit.verifyBtn}</span>
-          </button>
-
-          <button
-            onClick={() => {
-              if (confirm(t.audit.confirmClear)) {
-                onClearLogs();
-              }
-            }}
-            className="brutal-button brutal-button--crimson py-1 px-3 min-h-[32px] text-xs"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            <span>{t.audit.clearLogsBtn}</span>
-          </button>
-        </div>
-      </div>
-
-      {(verification || logDir) && (
-        <div className="flex items-center justify-between gap-3 py-2 border-b border-[#2e2e2e] text-[10px] font-mono shrink-0">
-          <span className="text-[#a7a49c] truncate">
-            {t.audit.persistedAt} <span className="text-[#f2efe6] select-all">{logDir || '—'}</span>
-          </span>
-          {verification && (
-            <span
-              className={`px-2 py-0.5 border font-bold shrink-0 ${verification.ok ? 'border-[#d9ff3f] text-[#d9ff3f]' : 'border-[#e11d48] text-[#fb7185]'}`}
-              title={(verification.problems || []).join('\n')}
-            >
-              {verification.ok ? t.audit.verifyOk(verification.entries, verification.sessions) : t.audit.verifyFail((verification.problems || []).length)}
-            </span>
-          )}
-        </div>
-      )}
-
-      {/* Filter and Search Bar */}
-      <div className="flex items-center justify-between py-3 border-b border-[#2e2e2e] shrink-0 font-mono text-xs">
-        <div className="flex items-center gap-2">
-          <span className="text-[#a7a49c] text-[10px] uppercase font-bold">{t.audit.filterLabel}</span>
-          <button
-            onClick={() => setFilterStatus('all')}
-            className={`px-2 py-0.5 border text-xs font-bold cursor-pointer ${
-              filterStatus === 'all'
-                ? 'border-[#d9ff3f] bg-[#d9ff3f] text-[#050505]'
-                : 'border-[#2e2e2e] text-[#a7a49c] hover:text-[#f2efe6]'
-            }`}
-          >
-            {t.audit.filterAll(logs.length)}
-          </button>
-          <button
-            onClick={() => setFilterStatus('allowed')}
-            className={`px-2 py-0.5 border text-xs font-bold cursor-pointer ${
-              filterStatus === 'allowed'
-                ? 'border-[#d9ff3f] bg-[#d9ff3f] text-[#050505]'
-                : 'border-[#2e2e2e] text-[#a7a49c] hover:text-[#f2efe6]'
-            }`}
-          >
-            {t.audit.filterAllowed(totalAllowed)}
-          </button>
-          <button
-            onClick={() => setFilterStatus('blocked')}
-            className={`px-2 py-0.5 border text-xs font-bold cursor-pointer ${
-              filterStatus === 'blocked'
-                ? 'border-[#e11d48] bg-[#e11d48] text-[#ffffff]'
-                : 'border-[#2e2e2e] text-[#a7a49c] hover:text-[#f2efe6]'
-            }`}
-          >
-            {t.audit.filterBlocked(totalBlocked)}
-          </button>
-        </div>
-
-        <div className="w-72">
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t.audit.searchPlaceholder}
-            className="w-full bg-[#121212] border border-[#2e2e2e] px-3 py-1 text-xs text-[#f2efe6] font-mono focus:border-[#d9ff3f] focus:outline-none"
+            className={`${inputClass} w-72`}
           />
         </div>
       </div>
 
       {/* Main Table / Detail Split View */}
-      <div className="flex-1 flex overflow-hidden mt-3 gap-4">
+      <div className="flex-1 flex overflow-hidden px-8 pb-6 gap-4">
         {/* Table Area */}
-        <div className="flex-1 overflow-auto border border-[#2e2e2e] bg-[#0c0c0c]">
+        <div className="flex-1 overflow-auto border border-[#1f1f1f] bg-[#0a0a0a]">
           {filteredLogs.length === 0 ? (
-            <div className="h-full flex flex-col items-center justify-center p-8 text-[#a7a49c] font-mono text-xs text-center">
-              <Activity className="w-8 h-8 text-[#2e2e2e] mb-2" />
-              <span>{t.audit.emptyLogs}</span>
-            </div>
+            <EmptyState icon={<Activity className="w-8 h-8" />} title={t.audit.emptyLogs} />
           ) : (
             <table className="w-full text-left font-mono text-xs border-collapse">
               <thead className="bg-[#101010] sticky top-0 z-10 border-b border-[#2e2e2e]">
                 <tr>
-                  <th className="py-2 px-3 text-[#a7a49c] text-[10px] uppercase font-bold border-r border-[#2e2e2e] w-28">
+                  <th className="py-2 px-3 text-[#a7a49c] text-[10px] uppercase font-bold w-28">
                     {t.audit.colStatus}
                   </th>
-                  <th className="py-2 px-3 text-[#a7a49c] text-[10px] uppercase font-bold border-r border-[#2e2e2e] w-40">
+                  <th className="py-2 px-3 text-[#a7a49c] text-[10px] uppercase font-bold w-40">
                     {t.audit.colTool}
                   </th>
-                  <th className="py-2 px-3 text-[#a7a49c] text-[10px] uppercase font-bold border-r border-[#2e2e2e] w-28">
+                  <th className="py-2 px-3 text-[#a7a49c] text-[10px] uppercase font-bold w-28">
                     {t.audit.colClient}
                   </th>
-                  <th className="py-2 px-3 text-[#f2efe6] text-[11px] font-bold border-r border-[#2e2e2e]">
+                  <th className="py-2 px-3 text-[#f2efe6] text-[11px] font-bold">
                     {t.audit.colQuery}
                   </th>
                   <th className="py-2 px-3 text-[#a7a49c] text-[10px] uppercase font-bold w-20 text-right">
@@ -202,26 +182,20 @@ export const AuditTab: React.FC<AuditTabProps> = ({ logs, onClearLogs }) => {
                           : 'hover:bg-[#121212] text-[#f2efe6]'
                       }`}
                     >
-                      <td className="py-2 px-3 border-r border-[#2e2e2e] whitespace-nowrap">
-                        {entry.allowed ? (
-                          <span className="px-1.5 py-0.5 bg-[#d9ff3f]/10 border border-[#d9ff3f] text-[#d9ff3f] text-[10px] font-bold">
-                            {t.audit.statusAllowed}
-                          </span>
-                        ) : (
-                          <span className="px-1.5 py-0.5 bg-[#e11d48]/10 border border-[#e11d48] text-[#fb7185] text-[10px] font-bold">
-                            {t.audit.statusBlocked}
-                          </span>
-                        )}
+                      <td className="py-2 px-3 whitespace-nowrap">
+                        <StatusPill tone={entry.allowed ? 'ok' : 'danger'}>
+                          {entry.allowed ? t.audit.statusAllowed : t.audit.statusBlocked}
+                        </StatusPill>
                       </td>
-                      <td className="py-2 px-3 border-r border-[#2e2e2e] whitespace-nowrap font-bold">
+                      <td className="py-2 px-3 whitespace-nowrap font-bold">
                         <span className={entry.kind === 'ssh' ? 'text-[#38bdf8]' : 'text-[#a855f7]'}>{entry.toolName}</span>
                         {entry.target && <div className="text-[9px] text-[#a7a49c] font-normal truncate max-w-[150px]">{entry.target}</div>}
                       </td>
-                      <td className="py-2 px-3 border-r border-[#2e2e2e] text-[#a7a49c] text-[10px] whitespace-nowrap truncate max-w-[120px]">
-                        {entry.clientInfo || 'client'}
+                      <td className="py-2 px-3 text-[#a7a49c] text-[10px] whitespace-nowrap truncate max-w-[120px]">
+                        {entry.clientInfo || t.shell.activity.unknownClient}
                       </td>
-                      <td className="py-2 px-3 border-r border-[#2e2e2e] truncate max-w-md">
-                        {entry.query || <span className="text-[#a7a49c] italic">(empty)</span>}
+                      <td className="py-2 px-3 truncate max-w-md">
+                        {entry.query || <span className="text-[#a7a49c] italic">{t.shell.common.empty}</span>}
                       </td>
                       <td className="py-2 px-3 text-right text-[10px] text-[#a7a49c] whitespace-nowrap">
                         {entry.executionMs}ms
@@ -345,6 +319,7 @@ export const AuditTab: React.FC<AuditTabProps> = ({ logs, onClearLogs }) => {
           </div>
         )}
       </div>
+      {dialog}
     </div>
   );
 };

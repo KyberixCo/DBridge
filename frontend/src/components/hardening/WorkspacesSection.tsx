@@ -5,6 +5,7 @@ import { HardeningSaveWorkspace, HardeningDeleteWorkspace, HardeningSelectFolder
 import { TacticalButton } from '../atoms/TacticalButton';
 import { useI18n } from '../../i18n/LanguageContext';
 import { Field, InlineError, Modal, errorMessage, inputClass } from '../memory/ui';
+import { useConfirm } from '../ui/ConfirmDialog';
 
 interface Props {
   workspaces: hardening.Workspace[];
@@ -123,9 +124,11 @@ const WorkspaceModal: React.FC<{
 export const WorkspacesSection: React.FC<Props> = ({ workspaces, onChanged, onError }) => {
   const { t } = useI18n();
   const [modal, setModal] = useState<{ ws: hardening.Workspace | null } | null>(null);
+  const { confirm, dialog } = useConfirm();
 
   const remove = async (ws: hardening.Workspace) => {
-    if (!confirm(`${t.hardening.wsDeleteConfirm}\n\n${ws.name}`)) return;
+    const ok = await confirm({ title: t.hardening.deleteBtn, message: `${t.hardening.wsDeleteConfirm}\n\n${ws.name}`, confirmLabel: t.hardening.deleteBtn, tone: 'danger' });
+    if (!ok) return;
     try {
       await HardeningDeleteWorkspace(ws.id);
       onChanged();
@@ -167,6 +170,7 @@ export const WorkspacesSection: React.FC<Props> = ({ workspaces, onChanged, onEr
         ))}
       </div>
       {modal && <WorkspaceModal initial={modal.ws} onClose={() => setModal(null)} onSaved={onChanged} />}
+      {dialog}
     </section>
   );
 };

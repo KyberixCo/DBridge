@@ -7,6 +7,7 @@ import { TacticalButton } from '../atoms/TacticalButton';
 import { useI18n } from '../../i18n/LanguageContext';
 import { InlineError, errorMessage, inputClass } from '../memory/ui';
 import { RuleModal } from './RuleModal';
+import { useConfirm } from '../ui/ConfirmDialog';
 
 export const SeverityBadge: React.FC<{ severity: string }> = ({ severity }) => (
   <BracketBadge
@@ -29,6 +30,7 @@ export const RulesSection: React.FC<Props> = ({ workspaces, reloadKey }) => {
   const [rules, setRules] = useState<hardening.Rule[]>([]);
   const [error, setError] = useState('');
   const [modal, setModal] = useState<{ rule: hardening.Rule | null } | null>(null);
+  const { confirm, dialog } = useConfirm();
 
   const load = useCallback(async () => {
     try {
@@ -61,7 +63,8 @@ export const RulesSection: React.FC<Props> = ({ workspaces, reloadKey }) => {
   };
 
   const remove = async (r: hardening.Rule) => {
-    if (!confirm(`${t.hardening.deleteRuleConfirm}\n\n${r.title}`)) return;
+    const ok = await confirm({ title: t.hardening.deleteBtn, message: `${t.hardening.deleteRuleConfirm}\n\n${r.title}`, confirmLabel: t.hardening.deleteBtn, tone: 'danger' });
+    if (!ok) return;
     try {
       await HardeningDeleteRule(r.id);
       await load();
@@ -144,6 +147,7 @@ export const RulesSection: React.FC<Props> = ({ workspaces, reloadKey }) => {
         {rules.length === 0 && <p className="p-4 text-xs font-mono text-[#a7a49c]">{t.hardening.noRules}</p>}
       </div>
       {modal && <RuleModal initial={modal.rule} workspaces={workspaces} onClose={() => setModal(null)} onSaved={load} />}
+      {dialog}
     </section>
   );
 };

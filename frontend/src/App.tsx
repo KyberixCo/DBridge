@@ -18,39 +18,51 @@ import {
 import { EventsOn } from '../wailsjs/runtime/runtime';
 
 import { Header } from './components/Header';
-import { ConnectionsTab } from './components/ConnectionsTab';
+import { Sidebar } from './components/shell/Sidebar';
+import { PageId, POLICIES_REVIEWED_KEY } from './components/shell/nav';
+import { OverviewPage } from './components/overview/OverviewPage';
+import { DatabasesPage } from './components/databases/DatabasesPage';
+import { SshPage } from './components/ssh/SshPage';
+import { SettingsPage } from './components/settings/SettingsPage';
 import { QueryStudioTab } from './components/QueryStudioTab';
 import { SecurityTab } from './components/SecurityTab';
 import { AuditTab } from './components/AuditTab';
 import { MemoryTab } from './components/MemoryTab';
 import { HardeningTab } from './components/HardeningTab';
-import { ConnectionModal } from './components/ConnectionModal';
-import { McpConfigModal } from './components/McpConfigModal';
-import { SshTab } from './components/SshTab';
-import { SshModal } from './components/SshModal';
-import { useI18n } from './i18n/LanguageContext';
+
+const readPoliciesReviewed = () => {
+  try {
+    return localStorage.getItem(POLICIES_REVIEWED_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
 
 export const App: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<string>('connections');
+  const [currentPage, setCurrentPage] = useState<PageId>('overview');
+  // Pages stay mounted once visited so their local state survives navigation.
+  const [visited, setVisited] = useState<Set<PageId>>(new Set<PageId>(['overview']));
+  const [policiesReviewed, setPoliciesReviewed] = useState<boolean>(readPoliciesReviewed);
 
   // Application Data States
   const [connections, setConnections] = useState<models.ConnectionProfile[]>([]);
   const [activeConnection, setActiveConnection] = useState<models.ConnectionProfile | null>(null);
-  const [securityPolicy, setSecurityPolicy] = useState<models.SecurityPolicy>(
-    models.SecurityPolicy.createFrom()
-  );
+  const [securityPolicy, setSecurityPolicy] = useState<models.SecurityPolicy>(models.SecurityPolicy.createFrom());
   const [serverStatus, setServerStatus] = useState<models.MCPServerStatus | null>(null);
   const [auditLogs, setAuditLogs] = useState<models.AuditLogEntry[]>([]);
-
-  // Modals
-  const [isConnModalOpen, setIsConnModalOpen] = useState(false);
-  const [editingProfile, setEditingProfile] = useState<models.ConnectionProfile | null>(null);
-  const [isMcpModalOpen, setIsMcpModalOpen] = useState(false);
   const [sshProfiles, setSshProfiles] = useState<models.SSHProfile[]>([]);
-  const [isSshModalOpen, setIsSshModalOpen] = useState(false);
-  const [editingSsh, setEditingSsh] = useState<models.SSHProfile | null>(null);
 
-  // Initialize and load data
+  const navigate = (page: PageId) => {
+    setVisited((prev) => (prev.has(page) ? prev : new Set(prev).add(page)));
+    setCurrentPage(page);
+    if (page === 'policies') {
+      try {
+        localStorage.setItem(POLICIES_REVIEWED_KEY, '1');
+      } catch {}
+      setPoliciesReviewed(true);
+    }
+  };
+
   useEffect(() => {
     loadAllData();
 
@@ -58,7 +70,6 @@ export const App: React.FC = () => {
     const unbind = EventsOn('mcp:audit', (entry: any) => {
       const parsedEntry = models.AuditLogEntry.createFrom(entry);
       setAuditLogs((prev) => [parsedEntry, ...prev.slice(0, 499)]);
-      // Also refresh server stats
       refreshServerStatus();
     });
 
@@ -78,7 +89,6 @@ export const App: React.FC = () => {
         GetSSHProfiles(),
       ]);
       setSshProfiles(ssh || []);
-
       setConnections(conns || []);
       setActiveConnection(active || null);
       if (policy) setSecurityPolicy(policy);
@@ -91,14 +101,11 @@ export const App: React.FC = () => {
 
   const refreshServerStatus = async () => {
     try {
-      const status = await GetMCPServerStatus();
-      setServerStatus(status);
+      setServerStatus(await GetMCPServerStatus());
     } catch (err) {
       console.error(err);
     }
   };
-
-  const { t } = useI18n();
 
   // Connection Handlers
   const handleSaveConnection = async (profile: models.ConnectionProfile) => {
@@ -107,27 +114,19 @@ export const App: React.FC = () => {
   };
 
   const handleDeleteConnection = async (id: string) => {
-    if (confirm(t.connections.confirmDelete)) {
-      await DeleteConnection(id);
-      await loadAllData();
-    }
+    await DeleteConnection(id);
+    await loadAllData();
   };
 
   const handleSetActiveConnection = async (id: string) => {
     await SetActiveConnection(id);
-    const active = await GetActiveConnection();
-    setActiveConnection(active);
+    setActiveConnection(await GetActiveConnection());
     await refreshServerStatus();
   };
 
-  const handleOpenEdit = (profile: models.ConnectionProfile) => {
-    setEditingProfile(profile);
-    setIsConnModalOpen(true);
-  };
-
-  const handleOpenNew = () => {
-    setEditingProfile(null);
-    setIsConnModalOpen(true);
+  const handleOpenInQuery = async (id: string) => {
+    if (activeConnection?.id !== id) await handleSetActiveConnection(id);
+    navigate('query');
   };
 
   // SSH Handlers
@@ -137,15 +136,14 @@ export const App: React.FC = () => {
   };
 
   const handleSaveSsh = async (profile: models.SSHProfile) => {
-    await SaveSSHProfile(profile);
+    const saved = await SaveSSHProfile(profile);
     await refreshSsh();
+    return saved;
   };
 
   const handleDeleteSsh = async (id: string) => {
-    if (confirm(t.ssh.confirmDelete)) {
-      await DeleteSSHProfile(id);
-      await refreshSsh();
-    }
+    await DeleteSSHProfile(id);
+    await refreshSsh();
   };
 
   // Security Policy Handlers
@@ -160,93 +158,79 @@ export const App: React.FC = () => {
     setAuditLogs([]);
   };
 
+  const page = (id: PageId, node: React.ReactNode) =>
+    visited.has(id) ? (
+      <div key={id} className={currentPage === id ? 'h-full' : 'hidden'}>
+        {node}
+      </div>
+    ) : null;
+
   return (
     <div className="h-screen w-screen flex flex-col bg-[#05090C] text-[#E0E6ED] overflow-hidden select-none font-sans">
-      {/* Top Header / HUD */}
       <Header
-        activeTab={activeTab}
-        setActiveTab={setActiveTab}
         activeConnection={activeConnection}
-        serverStatus={serverStatus}
+        sshExposedCount={sshProfiles.filter((p) => p.mcpEnabled).length}
         securityPolicy={securityPolicy}
-        onOpenMcpModal={() => setIsMcpModalOpen(true)}
-        auditCount={auditLogs.length}
+        onOpenOverview={() => navigate('overview')}
       />
 
-      {/* Main Content Area */}
-      <main className="flex-1 overflow-hidden relative">
-        {activeTab === 'connections' && (
-          <ConnectionsTab
-            connections={connections}
-            activeConnectionId={activeConnection?.id || ''}
-            onSetActive={handleSetActiveConnection}
-            onDelete={handleDeleteConnection}
-            onEdit={handleOpenEdit}
-            onNew={handleOpenNew}
-          />
-        )}
+      <div className="flex-1 flex min-h-0">
+        {/* contextSlot: reserved for the future context selector (Global / projects). */}
+        <Sidebar current={currentPage} onNavigate={navigate} />
 
-        {activeTab === 'ssh' && (
-          <SshTab
-            profiles={sshProfiles}
-            onNew={() => {
-              setEditingSsh(null);
-              setIsSshModalOpen(true);
-            }}
-            onEdit={(p) => {
-              setEditingSsh(p);
-              setIsSshModalOpen(true);
-            }}
-            onDelete={handleDeleteSsh}
-            onChanged={refreshSsh}
-          />
-        )}
-
-        {activeTab === 'queries' && (
-          <QueryStudioTab activeConnection={activeConnection} />
-        )}
-
-        {activeTab === 'security' && (
-          <SecurityTab
-            policy={securityPolicy}
-            onSavePolicy={handleSavePolicy}
-          />
-        )}
-
-        {activeTab === 'audit' && (
-          <AuditTab
-            logs={auditLogs}
-            onClearLogs={handleClearLogs}
-          />
-        )}
-
-        {activeTab === 'memory' && <MemoryTab />}
-
-        {activeTab === 'hardening' && <HardeningTab />}
-      </main>
-
-      {/* Connection Create/Edit Modal */}
-      <ConnectionModal
-        isOpen={isConnModalOpen}
-        onClose={() => setIsConnModalOpen(false)}
-        onSave={handleSaveConnection}
-        initialProfile={editingProfile}
-      />
-
-      <SshModal
-        isOpen={isSshModalOpen}
-        initialProfile={editingSsh}
-        onClose={() => setIsSshModalOpen(false)}
-        onSave={handleSaveSsh}
-      />
-
-      {/* MCP Configuration & Client Setup Modal */}
-      <McpConfigModal
-        isOpen={isMcpModalOpen}
-        onClose={() => setIsMcpModalOpen(false)}
-        status={serverStatus}
-        onRefreshStatus={refreshServerStatus}
-      />
+        <main className="flex-1 overflow-hidden relative">
+          {page(
+            'overview',
+            <OverviewPage
+              active={currentPage === 'overview'}
+              status={serverStatus}
+              activeConnection={activeConnection}
+              connectionCount={connections.length}
+              sshProfiles={sshProfiles}
+              securityPolicy={securityPolicy}
+              auditLogs={auditLogs}
+              policyReviewed={policiesReviewed}
+              onNavigate={navigate}
+            />
+          )}
+          {page(
+            'databases',
+            <DatabasesPage
+              connections={connections}
+              activeConnectionId={activeConnection?.id || ''}
+              onSetActive={handleSetActiveConnection}
+              onSave={handleSaveConnection}
+              onDelete={handleDeleteConnection}
+              onOpenInQuery={handleOpenInQuery}
+            />
+          )}
+          {page(
+            'query',
+            <QueryStudioTab
+              activeConnection={activeConnection}
+              connections={connections}
+              onSelectConnection={handleSetActiveConnection}
+              onGoToDatabases={() => navigate('databases')}
+            />
+          )}
+          {page(
+            'ssh',
+            <SshPage
+              profiles={sshProfiles}
+              auditLogs={auditLogs}
+              onSave={handleSaveSsh}
+              onDelete={handleDeleteSsh}
+              onChanged={refreshSsh}
+              onOpenActivity={() => navigate('activity')}
+            />
+          )}
+          {page('memory', <MemoryTab />)}
+          {page('rules', <HardeningTab />)}
+          {page('policies', <SecurityTab policy={securityPolicy} onSavePolicy={handleSavePolicy} />)}
+          {page('activity', <AuditTab logs={auditLogs} onClearLogs={handleClearLogs} />)}
+          {page('settings', <SettingsPage status={serverStatus} onRefreshStatus={refreshServerStatus} />)}
+        </main>
+      </div>
     </div>
   );
 };
