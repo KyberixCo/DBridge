@@ -1,0 +1,12 @@
+{
+  "appName": "SDevTool",
+  "tagline": "SDevTool",
+  "logoLetter": "S",
+  "brandUppercase": false,
+  "binary": "SDevTool",
+  "mcpServer": "sdevtool",
+  "windowTitle": "SDevTool",
+  "htmlTitle": "SDevTool",
+  "windowBackground": "#F5F5F5",
+  "theme": "light"
+}

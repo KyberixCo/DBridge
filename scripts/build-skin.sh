@@ -4,7 +4,9 @@
 # Usage: ./scripts/build-skin.sh [skin]     (default: default)
 #
 # The skin's skin.json drives the frontend build (app name, titles) and the Go
-# link-time branding (window title, window background, window theme).
+# link-time branding (window title, window background, window theme). The macOS
+# bundle name comes from wails.json, so the script swaps it for the build and
+# restores the original file afterwards.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -17,18 +19,37 @@ if [ ! -f "$CONFIG" ]; then
   exit 1
 fi
 
-read -r BINARY TITLE BACKGROUND THEME < <(
-  node -e '
-    const c = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
-    const value = (v, fallback) => (v === undefined || v === null || v === "" ? fallback : String(v));
-    process.stdout.write([
-      value(c.binary, "dbridge"),
-      value(c.windowTitle, value(c.appName, "DBridge")),
-      value(c.windowBackground, "#050505"),
-      value(c.theme, "dark"),
-    ].join(" "));
-  ' "$CONFIG"
-)
+field() {
+  node -p "(() => { const c = require('./$CONFIG'); const v = c.$1; return v === undefined || v === null || v === '' ? '' : String(v); })()"
+}
+
+BINARY="$(field binary)"
+TITLE="$(field windowTitle)"
+BACKGROUND="$(field windowBackground)"
+THEME="$(field theme)"
+
+BINARY="${BINARY:-dbridge}"
+if [ -z "$TITLE" ]; then TITLE="$(field appName)"; fi
+TITLE="${TITLE:-DBridge}"
+BACKGROUND="${BACKGROUND:-#050505}"
+THEME="${THEME:-dark}"
+
+ORIGINAL_WAILS="$(mktemp)"
+cp wails.json "$ORIGINAL_WAILS"
+restore() {
+  cp "$ORIGINAL_WAILS" wails.json
+  rm -f "$ORIGINAL_WAILS"
+}
+trap restore EXIT
+
+node -e '
+  const fs = require("node:fs");
+  const [file, name] = process.argv.slice(1);
+  const config = JSON.parse(fs.readFileSync(file, "utf8"));
+  config.name = name;
+  config.outputfilename = name;
+  fs.writeFileSync(file, JSON.stringify(config, null, 2) + "\n");
+' wails.json "$BINARY"
 
 VITE_SKIN="$SKIN" wails build -o "$BINARY" \
   -ldflags "-X 'main.appTitle=$TITLE' -X main.appBackground=$BACKGROUND -X main.appTheme=$THEME"
