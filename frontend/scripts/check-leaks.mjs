@@ -54,7 +54,8 @@ for (const file of walk(srcDir)) {
     [FUNC, 'color-function'],
     [PALETTE, 'palette-class'],
   ];
-  if (!rel.endsWith('src/icons.ts')) patterns.push([ICON_IMPORT, 'icon-import']);
+  const isIconBoundary = rel.endsWith('src/icons.ts') || rel.includes('/skins/');
+  if (!isIconBoundary) patterns.push([ICON_IMPORT, 'icon-import']);
 
   for (const [regex, kind] of patterns) {
     for (const match of text.matchAll(regex)) {
