@@ -15,17 +15,46 @@ const (
 	maxTopicRunes   = 200
 )
 
-var (
-	privateClosed = regexp.MustCompile(`(?is)<private>.*?</private>`)
-	privateOpen   = regexp.MustCompile(`(?is)<private>.*`)
-)
+// privateTag matches opening and closing private tags, tolerating case and inner spaces.
+var privateTag = regexp.MustCompile(`(?i)<\s*(/?)\s*private\s*>`)
 
-// redact replaces <private>...</private> blocks (and an unclosed trailing
-// <private> tag, to fail safe) with [REDACTED].
-func redact(s string) string {
-	s = privateClosed.ReplaceAllString(s, "[REDACTED]")
-	return privateOpen.ReplaceAllString(s, "[REDACTED]")
+// Redact replaces every <private>...</private> block with [REDACTED]. Nested
+// blocks are redacted up to their outermost closing tag, and an unclosed
+// <private> redacts the rest of the text (fail safe). Stray closing tags are kept.
+func Redact(s string) string {
+	tags := privateTag.FindAllStringSubmatchIndex(s, -1)
+	if len(tags) == 0 {
+		return s
+	}
+	var b strings.Builder
+	last, depth, start := 0, 0, 0
+	for _, m := range tags {
+		closing := m[3] > m[2]
+		switch {
+		case !closing:
+			if depth == 0 {
+				start = m[0]
+			}
+			depth++
+		case depth > 0:
+			depth--
+			if depth == 0 {
+				b.WriteString(s[last:start])
+				b.WriteString("[REDACTED]")
+				last = m[1]
+			}
+		}
+	}
+	if depth > 0 {
+		b.WriteString(s[last:start])
+		b.WriteString("[REDACTED]")
+		return b.String()
+	}
+	b.WriteString(s[last:])
+	return b.String()
 }
+
+func redact(s string) string { return Redact(s) }
 
 // truncateBytes cuts s to at most max bytes without splitting a UTF-8 rune.
 func truncateBytes(s string, max int) string {

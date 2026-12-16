@@ -179,6 +179,16 @@ func knowledgeToolDefinitions() []ToolDefinition {
 	}
 }
 
+var knownMemoryTools = func() map[string]bool {
+	out := map[string]bool{}
+	for _, def := range knowledgeToolDefinitions() {
+		if strings.HasPrefix(def.Name, "mem_") {
+			out[def.Name] = true
+		}
+	}
+	return out
+}()
+
 func isKnowledgeTool(name string) bool {
 	return strings.HasPrefix(name, "mem_") || strings.HasPrefix(name, "hardening_")
 }
@@ -280,9 +290,9 @@ func auditSummary(name string, args map[string]interface{}) string {
 			parts = append(parts, fmt.Sprintf("%s=%v", key, v))
 		}
 	}
-	summary := strings.Join(parts, " ")
-	if len(summary) > 500 {
-		summary = summary[:500]
+	summary := memory.Redact(strings.Join(parts, " "))
+	if runes := []rune(summary); len(runes) > 500 {
+		summary = string(runes[:500])
 	}
 	return summary
 }
@@ -294,6 +304,9 @@ func (s *MCPServer) dispatchKnowledgeTool(name string, args map[string]interface
 		return s.hardeningGetRules(hardStore, args)
 	}
 
+	if !knownMemoryTools[name] {
+		return fmt.Sprintf("Unknown tool '%s'", name), true
+	}
 	if memMgr == nil {
 		return "Project memory is not available in this dbridge instance.", true
 	}

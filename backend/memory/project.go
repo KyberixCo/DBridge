@@ -47,7 +47,11 @@ func ResolveProject(path string) (Project, error) {
 		return Project{}, err
 	}
 	abs = filepath.Clean(abs)
-	if fi, err := os.Stat(abs); err == nil && !fi.IsDir() {
+	fi, err := os.Stat(abs)
+	if err != nil {
+		return Project{}, fmt.Errorf("memory: project path %q is not accessible: %w", abs, err)
+	}
+	if !fi.IsDir() {
 		abs = filepath.Dir(abs)
 	}
 	home, _ := os.UserHomeDir()

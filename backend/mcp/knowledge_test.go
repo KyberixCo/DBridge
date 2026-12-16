@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"oramcp/backend/audit"
 	"oramcp/backend/hardening"
@@ -258,5 +259,26 @@ func TestKnowledgeToolsUnavailableWithoutServices(t *testing.T) {
 		if !isErr || !strings.Contains(text, "not available") {
 			t.Errorf("%s: expected unavailable error, got %s", name, fmt.Sprint(text))
 		}
+	}
+}
+
+func TestUnknownKnowledgeToolDoesNotCreateMemory(t *testing.T) {
+	f := newKnowledgeFixture(t)
+	text, isErr := f.call(t, "mem_bogus", map[string]interface{}{"project_path": f.project})
+	if !isErr || !strings.Contains(text, "Unknown tool") {
+		t.Fatalf("expected unknown tool error, got %s", text)
+	}
+	if _, err := os.Stat(filepath.Join(f.project, ".dbridge")); !os.IsNotExist(err) {
+		t.Fatal("unknown tool must not create .dbridge")
+	}
+}
+
+func TestAuditSummaryRedactsPrivateAndKeepsUTF8(t *testing.T) {
+	got := auditSummary("mem_save", map[string]interface{}{"title": "key <private>hunter2</private> " + strings.Repeat("é", 400)})
+	if strings.Contains(got, "hunter2") {
+		t.Fatalf("audit leaks private text: %s", got)
+	}
+	if !utf8.ValidString(got) {
+		t.Fatal("audit summary is not valid UTF-8")
 	}
 }

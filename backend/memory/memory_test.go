@@ -559,6 +559,7 @@ func TestManager(t *testing.T) {
 	setHome(t, filepath.Join(base, "home"))
 	repo := filepath.Join(base, "repo")
 	os.MkdirAll(filepath.Join(repo, ".git"), 0o755)
+	os.MkdirAll(filepath.Join(repo, "x"), 0o755)
 	reg := filepath.Join(base, "reg", "memory-projects.json")
 	m := NewManager(reg)
 	defer m.CloseAll()
