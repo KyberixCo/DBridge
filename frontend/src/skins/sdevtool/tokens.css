@@ -1,0 +1,77 @@
+/*
+ * SDevTool skin: light enterprise design system.
+ *
+ * Red is the single action colour, white surfaces sit on a light grey canvas,
+ * Inter sets all text, controls are rounded (6px inputs, 24px buttons, 8px
+ * cards) and surfaces are flat: no scanlines, no decorative grid, no hard
+ * shadows, no uppercase button labels.
+ */
+:root {
+  --bg: #f5f5f5;
+  --surface-1: #ffffff;
+  --surface-2: #ffffff;
+  --surface-3: #f5f5f5;
+  --accent-surface: #fdecec;
+  --accent-2-surface: #e8f1fa;
+
+  --border-subtle: #e6e6e6;
+  --border: #d6d6d6;
+  --border-strong: #b3b3b3;
+
+  --fg: #242424;
+  --fg-muted: #626262;
+  --fg-subtle: #8a8a8a;
+  --fg-disabled: #b3b3b3;
+  --fg-on-accent: #ffffff;
+  --fg-on-danger: #ffffff;
+
+  --accent: #ec111a;
+  --accent-hover: #c81018;
+  --accent-2: #1769aa;
+
+  --danger: #c81018;
+  --danger-soft: #ec111a;
+  --warn: #946200;
+  --info: #1769aa;
+  --success: #137a43;
+
+  --overlay: rgba(36, 36, 36, 0.5);
+  --grid: transparent;
+
+  --radius-button: 24px;
+  --radius-input: 6px;
+  --radius-card: 8px;
+
+  --font-ui: "Inter", Arial, sans-serif;
+  --font-code: "Inter", Arial, sans-serif;
+}
+
+/* Flat controls: semibold sentence case, no lift, no hard shadow. */
+.brutal-button {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 600;
+}
+
+.brutal-button:hover:not(:disabled),
+.brutal-button--acid:hover:not(:disabled),
+.brutal-button--crimson:hover:not(:disabled),
+.brutal-button--ghost:hover:not(:disabled),
+.brutal-button--purple:hover:not(:disabled) {
+  transform: none;
+  box-shadow: none;
+}
+
+.brutal-card-selected,
+.brutal-card-selected--purple {
+  box-shadow: none;
+}
+
+.eyebrow {
+  letter-spacing: 0.02em;
+  font-weight: 600;
+}
+
+.scanlines {
+  background: none;
+}
