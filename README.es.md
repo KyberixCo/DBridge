@@ -123,6 +123,10 @@ dbridge expone las siguientes herramientas del Model Context Protocol a los mode
 | `ssh_list_hosts` | Lista los hosts SSH expuestos a MCP y su política (sin credenciales). | *ninguno* |
 | `ssh_exec` | Ejecuta un comando no interactivo en un host habilitado; devuelve código de salida, stdout y stderr. | `command` (string, requerido), `host` (opcional si hay un único host) |
 | `ssh_read_file` | Lee el inicio de un archivo de texto remoto. | `path` (string, requerido), `max_bytes`, `host` |
+| `ssh_list_dir` / `ssh_stat` | Lista un directorio remoto / devuelve metadatos vía SFTP. | `path` (requerido), `max_entries`, `host` |
+| `ssh_write_file` | Escribe texto (≤1 MiB) en un archivo remoto de forma atómica. | `path`, `content` (requeridos), `overwrite`, `host` |
+| `ssh_mkdir` / `ssh_rename` / `ssh_delete` | Crea directorios, mueve rutas, elimina archivos o directorios vacíos (recursivo solo en modo `full`). | `path` / `from`, `to`; `parents`, `overwrite`, `recursive`, `host` |
+| `ssh_download` / `ssh_upload` | Transfiere un archivo entre el host remoto y el proyecto local del agente (nunca fuera de él, nunca archivos de credenciales). | `remote_path`, `local_path` (requeridos), `overwrite`, `project_path`, `host` |
 
 El servidor marca `oracle_list_tables`, `oracle_describe_table` y `oracle_list_connections` como herramientas de solo lectura e idempotentes. SQL y PL/SQL se anuncian conservadoramente como operaciones que pueden tener efectos destructivos y acceder a sistemas externos. El cambio de conexión se anuncia como una modificación idempotente del estado local. Estas anotaciones informan al cliente; no conceden permisos ni eliminan sus confirmaciones.
 
@@ -151,6 +155,8 @@ Agrega máquinas en la pestaña **SSH**. Un agente puede operar sobre ellas vía
 Los patrones denegados (regex; por defecto bloquean `rm -rf /`, `mkfs`, `dd of=/dev/…`, shutdown/reboot, fork bombs, `curl | sh` …) aplican en todos los modos; un patrón inválido falla cerrado. Cada host tiene además tiempo límite (el proceso remoto se mata), tope de salida por flujo y límite de comandos por minuto.
 
 **Endurecimiento y resiliencia de sesión.** Sin PTY, sin stdin, sin variables de entorno, sin reenvío de agente ni de puertos; keyboard-interactive solo responde a un único prompt de contraseña oculto. Las conexiones se agrupan por host con keepalives, desalojo por inactividad, límite de sesiones concurrentes y una sola reconexión cuando una conexión obsoleta no puede abrir sesión (nunca se reintenta un comando que pudo haber empezado).
+
+**Gestor de archivos (SFTP).** Los archivos se gestionan vía SFTP sobre la misma conexión fijada y reutilizada. La política de cada host añade permisos de archivos, todos **desactivados por defecto** salvo la lectura: `allowFileRead` (listar, metadatos, leer, descargar), `allowFileWrite` (escribir, crear directorios, renombrar, eliminar, subir), `allowFileTransfer` (descargar/subir entre el host y el proyecto local del agente), `remoteRoots` (limita toda ruta remota a esos directorios; se comprueba sobre la ruta canónica tras resolver symlinks, así que `..` y los symlinks no permiten escapar), `maxTransferMb` (50 por defecto) y `transferTimeoutSeconds` (300 por defecto). Las rutas de credenciales se rechazan salvo en modo `full`. Escrituras y subidas usan un nombre temporal y se renombran al final; nada se sobrescribe salvo que se pida. La aplicación de escritorio ofrece las mismas operaciones al operador (sin la política del agente, pero auditadas como `sftp_*`). No se usa SCP puro: SFTP permite listar, consultar metadatos, renombrar y eliminar, y es el protocolo por defecto de WinSCP.
 
 Usa una cuenta dedicada de mínimo privilegio en cada host: la política limita lo que dbridge reenvía; los permisos del SO remoto son la frontera final.
 

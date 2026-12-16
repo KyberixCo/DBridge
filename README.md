@@ -123,6 +123,10 @@ dbridge exposes the following Model Context Protocol tools to connected AI model
 | `ssh_list_hosts` | Lists SSH hosts the operator exposed to MCP and their policy (no credentials). | *none* |
 | `ssh_exec` | Runs one non-interactive command on an enabled host; returns exit code, stdout, stderr. | `command` (string, required), `host` (string, optional if one host) |
 | `ssh_read_file` | Reads the beginning of a remote text file. | `path` (string, required), `max_bytes`, `host` |
+| `ssh_list_dir` / `ssh_stat` | Lists a remote directory / returns metadata over SFTP. | `path` (required), `max_entries`, `host` |
+| `ssh_write_file` | Atomically writes text (≤1 MiB) to a remote file. | `path`, `content` (required), `overwrite`, `host` |
+| `ssh_mkdir` / `ssh_rename` / `ssh_delete` | Creates directories, moves paths, deletes files or empty dirs (recursive only in `full` mode). | `path` / `from`, `to`; `parents`, `overwrite`, `recursive`, `host` |
+| `ssh_download` / `ssh_upload` | Transfers a file between the remote host and the agent's local project (never outside it, never credential files). | `remote_path`, `local_path` (required), `overwrite`, `project_path`, `host` |
 
 A `dbridge://capabilities` resource describes the tools, Oracle policy and enabled SSH hosts.
 
@@ -147,6 +151,8 @@ Add machines in the **SSH** tab. An agent can then operate on them through MCP *
 Denied patterns (regex, defaults block `rm -rf /`, `mkfs`, `dd of=/dev/…`, shutdown/reboot, fork bombs, `curl | sh` …) apply in every mode; an invalid pattern fails closed. Each host also has a command timeout (the remote process is killed), an output cap per stream, and a commands-per-minute rate limit.
 
 **Session hardening and resilience.** No PTY, no stdin, no environment, agent or port forwarding; keyboard-interactive only answers a single hidden password prompt. Connections are pooled per host with keepalives, idle eviction, a bound on concurrent sessions, and a single reconnect when a stale connection cannot open a session (a command that may have started is never retried).
+
+**File manager (SFTP).** Files are managed over SFTP on the same pinned, pooled connection. Each host's policy adds file permissions, all **off by default** except reads: `allowFileRead` (list, stat, read, download), `allowFileWrite` (write, mkdir, rename, delete, upload), `allowFileTransfer` (download/upload between the host and the agent's local project), `remoteRoots` (confine every remote path to these directories; checked on the canonical path after resolving symlinks, so `..` and symlinks cannot escape), `maxTransferMb` (default 50) and `transferTimeoutSeconds` (default 300). Credential paths are refused unless the host is in `full` mode. Writes and uploads go to a temporary name and are renamed into place; nothing is overwritten unless requested. The desktop app exposes the same operations to the operator (not limited by the agent policy, but audited as `sftp_*`). Raw SCP is not used: SFTP provides listing, metadata, rename and delete, and is WinSCP's default protocol.
 
 Use a dedicated least-privilege account on each host: the policy limits what dbridge forwards, the remote OS permissions are the final boundary.
 
