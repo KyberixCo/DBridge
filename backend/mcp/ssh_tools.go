@@ -51,7 +51,7 @@ func (s *MCPServer) sshTools() []ToolDefinition {
 		"type":        "string",
 		"description": "SSH host ID or name from ssh_list_hosts. Optional when exactly one host is enabled.",
 	}
-	return []ToolDefinition{
+	return append([]ToolDefinition{
 		{
 			Name:        "ssh_list_hosts",
 			Title:       "List SSH hosts",
@@ -100,7 +100,7 @@ func (s *MCPServer) sshTools() []ToolDefinition {
 				"required": []string{"path"},
 			},
 		},
-	}
+	}, s.sshFileToolDefinitions(hostProperty)...)
 }
 
 func (s *MCPServer) resolveSSHHost(args map[string]interface{}) (models.SSHProfile, error) {
@@ -133,6 +133,9 @@ func (s *MCPServer) callSSHTool(ctx context.Context, name string, args map[strin
 	if !s.sshAvailable() {
 		return "SSH tools are not available in this DBridge process", true
 	}
+	if isSSHFileTool(name) {
+		return s.callSSHFileTool(ctx, name, args, clientInfo)
+	}
 	if name == "ssh_list_hosts" {
 		type hostSummary struct {
 			ID              string   `json:"id"`
@@ -143,6 +146,10 @@ func (s *MCPServer) callSSHTool(ctx context.Context, name string, args map[strin
 			Mode            string   `json:"mode"`
 			AllowedCommands []string `json:"allowedCommands,omitempty"`
 			FileRead        bool     `json:"fileRead"`
+			FileWrite       bool     `json:"fileWrite"`
+			FileTransfer    bool     `json:"fileTransfer"`
+			RemoteRoots     []string `json:"remoteRoots,omitempty"`
+			MaxTransferMB   int      `json:"maxTransferMb"`
 			TimeoutSeconds  int      `json:"timeoutSeconds"`
 			MaxOutputKB     int      `json:"maxOutputKb"`
 			RatePerMinute   int      `json:"maxCommandsPerMinute"`
@@ -152,6 +159,7 @@ func (s *MCPServer) callSSHTool(ctx context.Context, name string, args map[strin
 			summary := hostSummary{
 				ID: h.ID, Name: h.Name, Address: fmt.Sprintf("%s:%d", h.Host, h.Port), Username: h.Username,
 				Description: h.Description, Mode: h.Policy.Mode, FileRead: h.Policy.AllowFileRead,
+				FileWrite: h.Policy.AllowFileWrite, FileTransfer: h.Policy.AllowFileTransfer, RemoteRoots: h.Policy.RemoteRoots, MaxTransferMB: h.Policy.MaxTransferMB,
 				TimeoutSeconds: h.Policy.TimeoutSeconds, MaxOutputKB: h.Policy.MaxOutputKB, RatePerMinute: h.Policy.MaxCommandsPerMinute,
 			}
 			if h.Policy.Mode == models.SSHModeAllowlist {
