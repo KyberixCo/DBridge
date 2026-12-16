@@ -41,6 +41,8 @@ func (s *MCPServer) operationTimeout() time.Duration {
 	return s.requestTimeout
 }
 
+// activeConnection returns the inspection-pinned profile or the saved active
+// connection with no context filtering. Context-aware tools use connectionFor.
 func (s *MCPServer) activeConnection() *models.ConnectionProfile {
 	if s.inspectionProfile != nil {
 		profile := *s.inspectionProfile
@@ -75,6 +77,9 @@ func (s *MCPServer) serverInstructions() string {
 		if s.sshFiles() != nil {
 			text += " SFTP file tools (ssh_list_dir, ssh_stat, ssh_write_file, ssh_mkdir, ssh_rename, ssh_delete, ssh_download, ssh_upload) follow each host's file policy (fileRead, fileWrite, fileTransfer, remoteRoots shown by ssh_list_hosts); transfers only use local paths inside your project, so pass project_path over HTTP/SSE."
 		}
+	}
+	if s.inspectionProfile == nil {
+		text += " Oracle connections and SSH hosts are scoped by context: you see the global ones plus those linked to the DBridge project that contains project_path (or the server working directory); pass project_path over HTTP/SSE. oracle_switch_connection only changes the connection for that context during this server session."
 	}
 	if s.inspectionProfile != nil {
 		text += " Inspection mode pins the connection for this process and disables PL/SQL, connection enumeration and switching. Queries use an Oracle read-only transaction and restrict direct routine calls and database links."

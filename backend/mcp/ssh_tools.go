@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"oramcp/backend/contextchain"
 	"oramcp/backend/models"
 	"oramcp/backend/sshbridge"
 )
@@ -29,12 +30,14 @@ func (s *MCPServer) sshAvailable() bool {
 	return s.sshExec != nil && s.configMgr != nil && !s.sshDisabled && s.inspectionProfile == nil
 }
 
-func (s *MCPServer) enabledSSHHosts() []models.SSHProfile {
+// enabledSSHHosts returns the hosts visible in chain's context that the
+// operator also enabled for MCP and whose host key is trusted.
+func (s *MCPServer) enabledSSHHosts(chain contextchain.Chain) []models.SSHProfile {
 	if s.configMgr == nil {
 		return nil
 	}
 	var hosts []models.SSHProfile
-	for _, p := range s.configMgr.GetSSHProfiles() {
+	for _, p := range contextchain.VisibleSSH(s.configMgr.GetSSHProfiles(), chain.Project) {
 		if p.MCPEnabled && p.HostKeyFingerprint != "" {
 			p.Policy = sshbridge.NormalizePolicy(p.Policy)
 			hosts = append(hosts, p)
@@ -104,7 +107,7 @@ func (s *MCPServer) sshTools() []ToolDefinition {
 }
 
 func (s *MCPServer) resolveSSHHost(args map[string]interface{}) (models.SSHProfile, error) {
-	hosts := s.enabledSSHHosts()
+	hosts := s.enabledSSHHosts(s.chainFor(args))
 	ref, _ := args["host"].(string)
 	ref = strings.TrimSpace(ref)
 	if ref == "" {
@@ -155,7 +158,7 @@ func (s *MCPServer) callSSHTool(ctx context.Context, name string, args map[strin
 			RatePerMinute   int      `json:"maxCommandsPerMinute"`
 		}
 		out := []hostSummary{}
-		for _, h := range s.enabledSSHHosts() {
+		for _, h := range s.enabledSSHHosts(s.chainFor(args)) {
 			summary := hostSummary{
 				ID: h.ID, Name: h.Name, Address: fmt.Sprintf("%s:%d", h.Host, h.Port), Username: h.Username,
 				Description: h.Description, Mode: h.Policy.Mode, FileRead: h.Policy.AllowFileRead,
@@ -304,7 +307,7 @@ func (s *MCPServer) readStaticResource(uri string) ([]map[string]interface{}, bo
 	}
 	hosts := []map[string]interface{}{}
 	if s.sshAvailable() {
-		for _, h := range s.enabledSSHHosts() {
+		for _, h := range s.enabledSSHHosts(s.chainFor(nil)) {
 			hosts = append(hosts, map[string]interface{}{"id": h.ID, "name": h.Name, "mode": h.Policy.Mode})
 		}
 	}

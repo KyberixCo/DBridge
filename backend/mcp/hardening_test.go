@@ -156,6 +156,9 @@ func TestPinnedConnectionPolicyLimitsAndPLSQLFailure(t *testing.T) {
 		if err := cfg.SaveConnection(models.ConnectionProfile{ID: id, Name: id}); err != nil {
 			t.Fatal(err)
 		}
+		if err := cfg.SetConnectionGlobal(id, true); err != nil {
+			t.Fatal(err)
+		}
 	}
 	policy := models.SecurityPolicy{Mode: "full", AllowPLSQL: true, MaxRows: 10}
 	if err := cfg.SaveSecurityPolicy(policy); err != nil {

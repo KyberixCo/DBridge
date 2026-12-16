@@ -49,6 +49,10 @@ func sshTestServer(t *testing.T) (*MCPServer, *fakeSSH, *storage.ConfigManager, 
 	if _, err := cfg.SetSSHMCPEnabled("web", true); err != nil {
 		t.Fatal(err)
 	}
+	// Hosts are only visible to agents outside a project when marked global.
+	if err := cfg.SetSSHGlobal("web", true); err != nil {
+		t.Fatal(err)
+	}
 	aud := audit.NewAuditManager(100)
 	s := NewMCPServer(cfg, &testOracle{}, aud)
 	exec := &fakeSSH{}
