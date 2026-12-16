@@ -23,7 +23,7 @@ func escapeLike(s string) string {
 
 // queryObservations is shared by Search and List. With a query it uses FTS5
 // (each term quoted); if any term is shorter than 3 runes it falls back to LIKE.
-func (s *Store) queryObservations(query, typ, scope string, includeDeleted bool, limit, offset int) ([]Observation, error) {
+func (s *Store) queryObservations(query, typ, scope, status string, includeDeleted bool, limit, offset int) ([]Observation, error) {
 	typ, scope = strings.TrimSpace(typ), strings.TrimSpace(scope)
 	if typ != "" && !contains(observationTypes, typ) {
 		return nil, fmt.Errorf("memory: unknown type %q (valid: %s)", typ, strings.Join(observationTypes, ", "))
@@ -31,8 +31,19 @@ func (s *Store) queryObservations(query, typ, scope string, includeDeleted bool,
 	if scope != "" && !contains(scopes, scope) {
 		return nil, fmt.Errorf("memory: unknown scope %q (valid: project, personal)", scope)
 	}
+	status = strings.TrimSpace(status)
+	if status != "" && status != "all" && !contains(statuses, status) {
+		return nil, fmt.Errorf("memory: unknown status %q (valid: active, proposed, all)", status)
+	}
+	if status == "" {
+		status = "active"
+	}
 	var where []string
 	var args []any
+	if status != "all" {
+		where = append(where, `o.status = ?`)
+		args = append(args, status)
+	}
 	from := `observations o`
 	order := `o.pinned DESC, o.updated_at DESC, o.id DESC`
 
@@ -103,7 +114,7 @@ func (s *Store) Search(in SearchInput) ([]SearchHit, error) {
 	if strings.TrimSpace(in.Query) == "" {
 		return nil, errors.New("memory: query is required")
 	}
-	obs, err := s.queryObservations(in.Query, in.Type, in.Scope, false, clampLimit(in.Limit, 10, 50), 0)
+	obs, err := s.queryObservations(in.Query, in.Type, in.Scope, "active", false, clampLimit(in.Limit, 10, 50), 0)
 	if err != nil {
 		return nil, err
 	}
@@ -214,7 +225,7 @@ func (s *Store) surfaceCandidates(o Observation) ([]Candidate, error) {
 			return errors.New("memory: candidate detection failed (test hook)")
 		}
 		rows, err := tx.Query(`SELECT id, title, type, topic_key FROM observations
-			WHERE deleted_at IS NULL AND id <> ? ORDER BY updated_at DESC, id DESC LIMIT 2000`, o.ID)
+			WHERE deleted_at IS NULL AND status = 'active' AND id <> ? ORDER BY updated_at DESC, id DESC LIMIT 2000`, o.ID)
 		if err != nil {
 			return err
 		}

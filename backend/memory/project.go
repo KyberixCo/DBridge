@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -84,6 +85,7 @@ type Manager struct {
 	mu           sync.Mutex
 	registryPath string
 	stores       map[string]*Store
+	layers       map[string]*Store // global and project-layer stores, not in the repo registry
 }
 
 // NewManager creates a manager; "" uses ~/.oramcp/memory-projects.json.
@@ -93,7 +95,7 @@ func NewManager(registryPath string) *Manager {
 			registryPath = filepath.Join(home, ".oramcp", "memory-projects.json")
 		}
 	}
-	return &Manager{registryPath: registryPath, stores: map[string]*Store{}}
+	return &Manager{registryPath: registryPath, stores: map[string]*Store{}, layers: map[string]*Store{}}
 }
 
 // Open resolves path to a project and returns its (cached) store. Registry
@@ -174,6 +176,10 @@ func (m *Manager) CloseAll() {
 		st.Close()
 		delete(m.stores, k)
 	}
+	for k, st := range m.layers {
+		st.Close()
+		delete(m.layers, k)
+	}
 }
 
 func (m *Manager) readRegistry() (registryFile, error) {
@@ -229,4 +235,40 @@ func (m *Manager) updateRegistry(mutate func(*registryFile)) error {
 		return err
 	}
 	return os.Rename(tmp.Name(), m.registryPath)
+}
+
+var layerIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
+// layerStore opens (and caches) a store under <data dir>/memory/<rel>.
+func (m *Manager) layerStore(key string, rel ...string) (*Store, error) {
+	if m.registryPath == "" {
+		return nil, errors.New("memory: data directory unavailable")
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if st := m.layers[key]; st != nil {
+		return st, nil
+	}
+	parts := append([]string{filepath.Dir(m.registryPath), "memory"}, rel...)
+	st, err := Open(filepath.Join(parts...))
+	if err != nil {
+		return nil, err
+	}
+	m.layers[key] = st
+	return st, nil
+}
+
+// OpenGlobal returns the global memory store (<data dir>/memory/global.db),
+// shared by every project and repository.
+func (m *Manager) OpenGlobal() (*Store, error) {
+	return m.layerStore("global", "global.db")
+}
+
+// OpenProjectLayer returns the memory store of a project (workspace) shared by
+// its repositories. The id must be [A-Za-z0-9_-]+.
+func (m *Manager) OpenProjectLayer(projectID string) (*Store, error) {
+	if !layerIDPattern.MatchString(projectID) {
+		return nil, fmt.Errorf("memory: invalid project id %q", projectID)
+	}
+	return m.layerStore("project:"+projectID, "projects", projectID+".db")
 }

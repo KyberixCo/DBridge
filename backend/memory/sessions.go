@@ -8,7 +8,7 @@ import (
 )
 
 const sessionCols = `s.id, s.directory, s.summary, s.started_at, s.ended_at,
-	(SELECT count(*) FROM observations o WHERE o.session_id = s.id AND o.deleted_at IS NULL)`
+	(SELECT count(*) FROM observations o WHERE o.session_id = s.id AND o.deleted_at IS NULL AND o.status = 'active')`
 
 func scanSession(r scanner) (Session, error) {
 	var se Session

@@ -193,7 +193,7 @@ func TestMemorySessionLifecycleThroughTools(t *testing.T) {
 
 func TestMemoryToolsRequireProjectWhenCwdIsHome(t *testing.T) {
 	f := newKnowledgeFixture(t)
-	text, isErr := f.call(t, "mem_search", map[string]interface{}{"query": "anything"})
+	text, isErr := f.call(t, "mem_save", map[string]interface{}{"title": "t", "type": "decision", "content": "c"})
 	if !isErr || !strings.Contains(text, "project_path") {
 		t.Fatalf("expected an error asking for project_path, got %q", text)
 	}

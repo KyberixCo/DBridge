@@ -11,7 +11,7 @@ import (
 const dedupeWindow = 15 * time.Minute
 
 const obsCols = `o.id, o.session_id, o.type, o.title, o.content, o.scope, o.topic_key,
-	o.revision_count, o.duplicate_count, o.pinned, o.created_at, o.updated_at, o.last_seen_at, o.deleted_at`
+	o.revision_count, o.duplicate_count, o.pinned, o.created_at, o.updated_at, o.last_seen_at, o.deleted_at, o.status`
 
 type scanner interface{ Scan(dest ...any) error }
 
@@ -21,7 +21,7 @@ func scanObservation(r scanner) (Observation, error) {
 	var created, updated, seen int64
 	var deleted sql.NullInt64
 	err := r.Scan(&o.ID, &o.SessionID, &o.Type, &o.Title, &o.Content, &o.Scope, &o.TopicKey,
-		&o.RevisionCount, &o.DuplicateCount, &pinned, &created, &updated, &seen, &deleted)
+		&o.RevisionCount, &o.DuplicateCount, &pinned, &created, &updated, &seen, &deleted, &o.Status)
 	if err != nil {
 		return o, err
 	}
@@ -92,6 +92,10 @@ func (s *Store) Save(in SaveInput) (SaveResult, error) {
 	topic := normTopic(in.TopicKey)
 	session := strings.TrimSpace(in.SessionID)
 	hash := hashObservation(scope, typ, title, content)
+	status := "active"
+	if in.Proposed {
+		status = "proposed"
+	}
 
 	res := SaveResult{Candidates: []Candidate{}, CandidateStatus: "ok"}
 	err := s.withTx(func(tx *sql.Tx) error {
@@ -108,8 +112,8 @@ func (s *Store) Save(in SaveInput) (SaveResult, error) {
 			var oldTitle, oldContent, oldHash string
 			var rev int
 			err := tx.QueryRow(`SELECT id, title, content, revision_count, normalized_hash FROM observations
-				WHERE scope = ? AND topic_key = ? AND deleted_at IS NULL ORDER BY updated_at DESC, id DESC LIMIT 1`,
-				scope, topic).Scan(&id, &oldTitle, &oldContent, &rev, &oldHash)
+				WHERE scope = ? AND topic_key = ? AND status = ? AND deleted_at IS NULL ORDER BY updated_at DESC, id DESC LIMIT 1`,
+				scope, topic, status).Scan(&id, &oldTitle, &oldContent, &rev, &oldHash)
 			switch {
 			case err == nil && oldHash == hash:
 				action = "deduplicated"
@@ -130,8 +134,8 @@ func (s *Store) Save(in SaveInput) (SaveResult, error) {
 			}
 		}
 		if id == 0 {
-			err := tx.QueryRow(`SELECT id FROM observations WHERE normalized_hash = ? AND deleted_at IS NULL AND last_seen_at >= ?
-				ORDER BY id DESC LIMIT 1`, hash, now-dedupeWindow.Milliseconds()).Scan(&id)
+			err := tx.QueryRow(`SELECT id FROM observations WHERE normalized_hash = ? AND status = ? AND deleted_at IS NULL AND last_seen_at >= ?
+				ORDER BY id DESC LIMIT 1`, hash, status, now-dedupeWindow.Milliseconds()).Scan(&id)
 			switch {
 			case err == nil:
 				action = "deduplicated"
@@ -142,8 +146,8 @@ func (s *Store) Save(in SaveInput) (SaveResult, error) {
 		switch {
 		case id == 0:
 			r, err := tx.Exec(`INSERT INTO observations(session_id, type, title, content, scope, topic_key, normalized_hash,
-				created_at, updated_at, last_seen_at) VALUES (?,?,?,?,?,?,?,?,?,?)`,
-				session, typ, title, content, scope, topic, hash, now, now, now)
+				status, created_at, updated_at, last_seen_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+				session, typ, title, content, scope, topic, hash, status, now, now, now)
 			if err != nil {
 				return err
 			}
@@ -296,6 +300,71 @@ func (s *Store) Get(id int64) (ObservationDetail, error) {
 
 // List returns observations newest first, optionally filtered.
 func (s *Store) List(in ListInput) ([]Observation, error) {
-	return s.queryObservations(in.Query, in.Type, in.Scope, in.IncludeDeleted,
+	return s.queryObservations(in.Query, in.Type, in.Scope, in.Status, in.IncludeDeleted,
 		clampLimit(in.Limit, 50, 500), max(in.Offset, 0))
+}
+
+// Approve turns a proposal into active knowledge. When an active observation
+// with the same scope and topic key exists, it receives the proposal's content
+// (keeping its history) and the proposal row is removed.
+func (s *Store) Approve(id int64) (Observation, error) {
+	var out Observation
+	err := s.withTx(func(tx *sql.Tx) error {
+		p, err := getObservation(tx, id)
+		if err != nil {
+			return err
+		}
+		if p.Status != "proposed" {
+			return fmt.Errorf("memory: observation %d is not a proposal", id)
+		}
+		now := ts(s.now())
+		if p.TopicKey != "" {
+			var tid int64
+			var oldTitle, oldContent string
+			var rev int
+			err := tx.QueryRow(`SELECT id, title, content, revision_count FROM observations
+				WHERE scope = ? AND topic_key = ? AND status = 'active' AND deleted_at IS NULL
+				ORDER BY updated_at DESC, id DESC LIMIT 1`, p.Scope, p.TopicKey).Scan(&tid, &oldTitle, &oldContent, &rev)
+			switch {
+			case err == nil:
+				if _, err := tx.Exec(`INSERT INTO observation_versions(observation_id, version, title, content, created_at) VALUES (?,?,?,?,?)`,
+					tid, rev, oldTitle, oldContent, now); err != nil {
+					return err
+				}
+				if _, err := tx.Exec(`UPDATE observations SET type=?, title=?, content=?, normalized_hash=?, revision_count=?,
+					updated_at=?, last_seen_at=? WHERE id=?`, p.Type, p.Title, p.Content,
+					hashObservation(p.Scope, p.Type, p.Title, p.Content), rev+1, now, now, tid); err != nil {
+					return err
+				}
+				if _, err := tx.Exec(`DELETE FROM observations WHERE id = ?`, id); err != nil {
+					return err
+				}
+				out, err = getObservation(tx, tid)
+				return err
+			case !errors.Is(err, sql.ErrNoRows):
+				return err
+			}
+		}
+		if _, err := tx.Exec(`UPDATE observations SET status='active', updated_at=? WHERE id=?`, now, id); err != nil {
+			return err
+		}
+		out, err = getObservation(tx, id)
+		return err
+	})
+	return out, err
+}
+
+// Reject permanently removes a proposal.
+func (s *Store) Reject(id int64) error {
+	return s.withTx(func(tx *sql.Tx) error {
+		p, err := getObservation(tx, id)
+		if err != nil {
+			return err
+		}
+		if p.Status != "proposed" {
+			return fmt.Errorf("memory: observation %d is not a proposal", id)
+		}
+		_, err = tx.Exec(`DELETE FROM observations WHERE id = ?`, id)
+		return err
+	})
 }

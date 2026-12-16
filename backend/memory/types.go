@@ -11,6 +11,7 @@ type Observation struct {
 	Title          string     `json:"title"`
 	Content        string     `json:"content"`
 	Scope          string     `json:"scope"`
+	Status         string     `json:"status"` // active|proposed
 	TopicKey       string     `json:"topicKey"`
 	RevisionCount  int        `json:"revisionCount"`
 	DuplicateCount int        `json:"duplicateCount"`
@@ -78,6 +79,8 @@ type SaveInput struct {
 	Content   string `json:"content"`
 	Scope     string `json:"scope"`
 	TopicKey  string `json:"topicKey"`
+	// Proposed stores the observation as a proposal awaiting operator approval.
+	Proposed bool `json:"proposed"`
 }
 
 // SaveResult reports what Save did.
@@ -123,19 +126,26 @@ type ListInput struct {
 	Type           string `json:"type"`
 	Scope          string `json:"scope"`
 	IncludeDeleted bool   `json:"includeDeleted"`
-	Limit          int    `json:"limit"`
-	Offset         int    `json:"offset"`
+	// Status filters by lifecycle: "" = active only, "proposed", or "all".
+	Status string `json:"status"`
+	Limit  int    `json:"limit"`
+	Offset int    `json:"offset"`
 }
 
 // ContextInput is the input of Store.Context.
 type ContextInput struct {
 	MaxBytes int  `json:"maxBytes"`
 	Compact  bool `json:"compact"`
+	// Title replaces the "# Project memory" header line when set.
+	Title string `json:"title"`
+	// ExcludeTopics omits observations whose topic key is in the set.
+	ExcludeTopics map[string]bool `json:"-"`
 }
 
 // Stats summarizes a store.
 type Stats struct {
 	Observations     int            `json:"observations"`
+	Proposed         int            `json:"proposed"`
 	Deleted          int            `json:"deleted"`
 	Sessions         int            `json:"sessions"`
 	OpenSessions     int            `json:"openSessions"`

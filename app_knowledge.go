@@ -7,7 +7,9 @@ import (
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
+	"oramcp/backend/contextchain"
 	"oramcp/backend/hardening"
+	"oramcp/backend/memlayers"
 	"oramcp/backend/memory"
 )
 
@@ -291,4 +293,215 @@ func (a *App) selectFolder(title string) (string, error) {
 		return "", fmt.Errorf("application context is not ready")
 	}
 	return runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{Title: title})
+}
+
+// --- Layered memory (repo / project / global) ---
+
+// MemoryLayerRef addresses one memory layer. Path locates the repository (repo
+// layer) and ProjectID the project (project layer); global needs neither.
+type MemoryLayerRef struct {
+	Level     string `json:"level"` // repo|project|global
+	Path      string `json:"path"`
+	ProjectID string `json:"projectId"`
+}
+
+// MemoryChainInfo is the resolved context of a path with its layer names.
+type MemoryChainInfo struct {
+	contextchain.Chain
+	Levels []string `json:"levels"`
+}
+
+func (a *App) memoryChain(path string) contextchain.Chain {
+	return contextchain.Resolve(path, a.hardeningStoreOrNil())
+}
+
+func (a *App) hardeningStoreOrNil() *hardening.Store {
+	h, _ := a.hardening()
+	return h
+}
+
+// MemoryContextChain resolves the repository, project and global layers of path.
+func (a *App) MemoryContextChain(path string) (MemoryChainInfo, error) {
+	if a.memoryMgr == nil {
+		return MemoryChainInfo{}, fmt.Errorf("project memory is not available")
+	}
+	chain := a.memoryChain(path)
+	info := MemoryChainInfo{Chain: chain, Levels: []string{}}
+	for _, l := range chain.Levels() {
+		info.Levels = append(info.Levels, string(l))
+	}
+	return info, nil
+}
+
+// chainForRef builds the chain a layer reference belongs to. A project ref
+// yields a chain holding only that project (plus global).
+func (a *App) chainForRef(ref MemoryLayerRef) (contextchain.Chain, error) {
+	switch contextchain.Level(ref.Level) {
+	case contextchain.LevelRepo:
+		chain := a.memoryChain(ref.Path)
+		if chain.Repo == nil {
+			return chain, fmt.Errorf("no repository found for %q", ref.Path)
+		}
+		return chain, nil
+	case contextchain.LevelProject:
+		h, err := a.hardening()
+		if err != nil {
+			return contextchain.Chain{}, err
+		}
+		ws, err := h.GetWorkspace(ref.ProjectID)
+		if err != nil {
+			return contextchain.Chain{}, err
+		}
+		return contextchain.Chain{Path: ref.ProjectID, Project: &ws}, nil
+	case contextchain.LevelGlobal:
+		return contextchain.Chain{}, nil
+	}
+	return contextchain.Chain{}, fmt.Errorf("unknown memory layer %q (valid: repo, project, global)", ref.Level)
+}
+
+func (a *App) layerStore(ref MemoryLayerRef) (*memory.Store, error) {
+	if a.memoryMgr == nil {
+		return nil, fmt.Errorf("project memory is not available")
+	}
+	chain, err := a.chainForRef(ref)
+	if err != nil {
+		return nil, err
+	}
+	layers, err := memlayers.Open(a.memoryMgr, chain)
+	if err != nil {
+		return nil, err
+	}
+	for _, l := range layers {
+		if string(l.Level) == ref.Level {
+			return l.Store, nil
+		}
+	}
+	return nil, fmt.Errorf("memory layer %q is not available", ref.Level)
+}
+
+func (a *App) MemoryLayerList(ref MemoryLayerRef, filter memory.ListInput) ([]memory.Observation, error) {
+	st, err := a.layerStore(ref)
+	if err != nil {
+		return nil, err
+	}
+	return st.List(filter)
+}
+
+func (a *App) MemoryLayerGet(ref MemoryLayerRef, id int64) (memory.ObservationDetail, error) {
+	st, err := a.layerStore(ref)
+	if err != nil {
+		return memory.ObservationDetail{}, err
+	}
+	return st.Get(id)
+}
+
+// MemoryLayerSave stores an active observation in any layer: operator saves
+// are never proposals, even on the global layer.
+func (a *App) MemoryLayerSave(ref MemoryLayerRef, input memory.SaveInput) (memory.SaveResult, error) {
+	st, err := a.layerStore(ref)
+	if err != nil {
+		return memory.SaveResult{}, err
+	}
+	input.Proposed = false
+	return st.Save(input)
+}
+
+func (a *App) MemoryLayerUpdate(ref MemoryLayerRef, id int64, input memory.UpdateInput) (memory.Observation, error) {
+	st, err := a.layerStore(ref)
+	if err != nil {
+		return memory.Observation{}, err
+	}
+	return st.Update(id, input)
+}
+
+func (a *App) MemoryLayerDelete(ref MemoryLayerRef, id int64, hard bool) error {
+	st, err := a.layerStore(ref)
+	if err != nil {
+		return err
+	}
+	return st.Delete(id, hard)
+}
+
+func (a *App) MemoryLayerRestore(ref MemoryLayerRef, id int64) error {
+	st, err := a.layerStore(ref)
+	if err != nil {
+		return err
+	}
+	return st.Restore(id)
+}
+
+func (a *App) MemoryLayerSetPinned(ref MemoryLayerRef, id int64, pinned bool) error {
+	st, err := a.layerStore(ref)
+	if err != nil {
+		return err
+	}
+	return st.SetPinned(id, pinned)
+}
+
+func (a *App) MemoryLayerStats(ref MemoryLayerRef) (memory.Stats, error) {
+	st, err := a.layerStore(ref)
+	if err != nil {
+		return memory.Stats{}, err
+	}
+	return st.Stats()
+}
+
+// MemoryListInherited lists what an agent working in path inherits: repo,
+// project and global observations, closest first, minus shadowed topics.
+func (a *App) MemoryListInherited(path string, filter memory.ListInput) ([]memlayers.Item, error) {
+	if a.memoryMgr == nil {
+		return nil, fmt.Errorf("project memory is not available")
+	}
+	layers, err := memlayers.Open(a.memoryMgr, a.memoryChain(path))
+	if err != nil {
+		return nil, err
+	}
+	return memlayers.List(layers, filter)
+}
+
+func (a *App) globalStore() (*memory.Store, error) {
+	return a.layerStore(MemoryLayerRef{Level: string(contextchain.LevelGlobal)})
+}
+
+// MemoryProposals lists the global observations agents proposed.
+func (a *App) MemoryProposals() ([]memory.Observation, error) {
+	st, err := a.globalStore()
+	if err != nil {
+		return nil, err
+	}
+	return st.List(memory.ListInput{Status: "proposed", Limit: 500})
+}
+
+func (a *App) MemoryApproveProposal(id int64) (memory.Observation, error) {
+	st, err := a.globalStore()
+	if err != nil {
+		return memory.Observation{}, err
+	}
+	return st.Approve(id)
+}
+
+func (a *App) MemoryRejectProposal(id int64) error {
+	st, err := a.globalStore()
+	if err != nil {
+		return err
+	}
+	return st.Reject(id)
+}
+
+// MemoryPromote copies an observation one layer up (repo to its project,
+// project to global) as active knowledge and soft-deletes the source.
+func (a *App) MemoryPromote(ref MemoryLayerRef, id int64) (memory.Observation, error) {
+	if a.memoryMgr == nil {
+		return memory.Observation{}, fmt.Errorf("project memory is not available")
+	}
+	chain, err := a.chainForRef(ref)
+	if err != nil {
+		return memory.Observation{}, err
+	}
+	layers, err := memlayers.Open(a.memoryMgr, chain)
+	if err != nil {
+		return memory.Observation{}, err
+	}
+	o, _, err := memlayers.Promote(layers, contextchain.Level(ref.Level), id)
+	return o, err
 }

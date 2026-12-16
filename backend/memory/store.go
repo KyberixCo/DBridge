@@ -20,6 +20,7 @@ var ErrNotFound = errors.New("memory: not found")
 var (
 	observationTypes = []string{"decision", "architecture", "bugfix", "pattern", "config", "discovery", "learning", "session_summary"}
 	scopes           = []string{"project", "personal"}
+	statuses         = []string{"active", "proposed"}
 	judgments        = []string{"related", "compatible", "scoped", "conflicts_with", "supersedes", "not_conflict"}
 )
 
@@ -122,7 +123,12 @@ END;
 `
 
 // migrations are applied in order; PRAGMA user_version tracks the count.
-var migrations = []string{schemaV1}
+const schemaV2 = `
+ALTER TABLE observations ADD COLUMN status TEXT NOT NULL DEFAULT 'active';
+CREATE INDEX idx_obs_status ON observations(status);
+`
+
+var migrations = []string{schemaV1, schemaV2}
 
 // Open opens (creating if needed) the memory database at dbPath, its parent
 // directory, a .gitignore next to it, and the schema.
@@ -236,16 +242,17 @@ func clampLimit(n, def, max int) int {
 func (s *Store) Stats() (Stats, error) {
 	st := Stats{ByType: map[string]int{}}
 	row := s.db.QueryRow(`SELECT
-		(SELECT count(*) FROM observations WHERE deleted_at IS NULL),
-		(SELECT count(*) FROM observations WHERE deleted_at IS NOT NULL),
+		(SELECT count(*) FROM observations WHERE deleted_at IS NULL AND status = 'active'),
+		(SELECT count(*) FROM observations WHERE deleted_at IS NOT NULL AND status = 'active'),
 		(SELECT count(*) FROM sessions),
 		(SELECT count(*) FROM sessions WHERE ended_at IS NULL),
 		(SELECT count(*) FROM relations WHERE status = 'pending'),
-		(SELECT count(*) FROM prompts)`)
-	if err := row.Scan(&st.Observations, &st.Deleted, &st.Sessions, &st.OpenSessions, &st.PendingRelations, &st.Prompts); err != nil {
+		(SELECT count(*) FROM prompts),
+		(SELECT count(*) FROM observations WHERE deleted_at IS NULL AND status = 'proposed')`)
+	if err := row.Scan(&st.Observations, &st.Deleted, &st.Sessions, &st.OpenSessions, &st.PendingRelations, &st.Prompts, &st.Proposed); err != nil {
 		return st, err
 	}
-	rows, err := s.db.Query(`SELECT type, count(*) FROM observations WHERE deleted_at IS NULL GROUP BY type`)
+	rows, err := s.db.Query(`SELECT type, count(*) FROM observations WHERE deleted_at IS NULL AND status = 'active' GROUP BY type`)
 	if err != nil {
 		return st, err
 	}
