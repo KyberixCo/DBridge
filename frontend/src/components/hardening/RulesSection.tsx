@@ -19,12 +19,14 @@ export const SeverityBadge: React.FC<{ severity: string }> = ({ severity }) => (
 interface Props {
   workspaces: hardening.Workspace[];
   reloadKey: number;
+  /** Show only the rules of this project (project page). */
+  fixedWorkspaceId?: string;
 }
 
-export const RulesSection: React.FC<Props> = ({ workspaces, reloadKey }) => {
+export const RulesSection: React.FC<Props> = ({ workspaces, reloadKey, fixedWorkspaceId }) => {
   const { t } = useI18n();
-  const [scope, setScope] = useState('');
-  const [workspaceId, setWorkspaceId] = useState('');
+  const [scope, setScope] = useState(fixedWorkspaceId ? 'workspace' : '');
+  const [workspaceId, setWorkspaceId] = useState(fixedWorkspaceId || '');
   const [query, setQuery] = useState('');
   const [includeDisabled, setIncludeDisabled] = useState(true);
   const [rules, setRules] = useState<hardening.Rule[]>([]);
@@ -82,18 +84,22 @@ export const RulesSection: React.FC<Props> = ({ workspaces, reloadKey }) => {
         </TacticalButton>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <select className={`${inputClass} !w-auto`} value={scope} onChange={(e) => setScope(e.target.value)}>
-          <option value="">{t.hardening.filterScope}</option>
-          <option value="global">{t.hardening.scopeGlobal}</option>
-          <option value="workspace">{t.hardening.scopeWorkspace}</option>
-          <option value="path">{t.hardening.scopePath}</option>
-        </select>
-        <select className={`${inputClass} !w-auto`} value={workspaceId} onChange={(e) => setWorkspaceId(e.target.value)}>
-          <option value="">{t.hardening.filterWorkspace}</option>
-          {workspaces.map((w) => (
-            <option key={w.id} value={w.id}>{w.name}</option>
-          ))}
-        </select>
+        {!fixedWorkspaceId && (
+          <>
+            <select className={`${inputClass} !w-auto`} value={scope} onChange={(e) => setScope(e.target.value)}>
+              <option value="">{t.hardening.filterScope}</option>
+              <option value="global">{t.hardening.scopeGlobal}</option>
+              <option value="workspace">{t.hardening.scopeWorkspace}</option>
+              <option value="path">{t.hardening.scopePath}</option>
+            </select>
+            <select className={`${inputClass} !w-auto`} value={workspaceId} onChange={(e) => setWorkspaceId(e.target.value)}>
+              <option value="">{t.hardening.filterWorkspace}</option>
+              {workspaces.map((w) => (
+                <option key={w.id} value={w.id}>{w.name}</option>
+              ))}
+            </select>
+          </>
+        )}
         <input
           className={`${inputClass} !w-64`}
           placeholder={t.hardening.filterQuery}
@@ -146,7 +152,7 @@ export const RulesSection: React.FC<Props> = ({ workspaces, reloadKey }) => {
         </table>
         {rules.length === 0 && <p className="p-4 text-xs font-mono text-[#a7a49c]">{t.hardening.noRules}</p>}
       </div>
-      {modal && <RuleModal initial={modal.rule} workspaces={workspaces} onClose={() => setModal(null)} onSaved={load} />}
+      {modal && <RuleModal initial={modal.rule} workspaces={workspaces} defaultWorkspaceId={fixedWorkspaceId} onClose={() => setModal(null)} onSaved={load} />}
       {dialog}
     </section>
   );

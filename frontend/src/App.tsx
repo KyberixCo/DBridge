@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { models } from '../wailsjs/go/models';
+import { hardening, models } from '../wailsjs/go/models';
 import {
   GetConnections,
   GetActiveConnection,
@@ -14,11 +14,18 @@ import {
   GetSSHProfiles,
   SaveSSHProfile,
   DeleteSSHProfile,
+  HardeningListWorkspaces,
+  SetConnectionGlobal,
+  SetSSHGlobal,
 } from '../wailsjs/go/main/App';
+import { useI18n } from './i18n/LanguageContext';
 import { EventsOn } from '../wailsjs/runtime/runtime';
 
 import { Header } from './components/Header';
 import { Sidebar } from './components/shell/Sidebar';
+import { ContextSelector } from './components/shell/ContextSelector';
+import { ProjectsPage } from './components/projects/ProjectsPage';
+import { agentConnection, isSshVisible, readStoredContext, storeContext } from './components/projects/visibility';
 import { PageId, POLICIES_REVIEWED_KEY } from './components/shell/nav';
 import { OverviewPage } from './components/overview/OverviewPage';
 import { DatabasesPage } from './components/databases/DatabasesPage';
@@ -39,6 +46,7 @@ const readPoliciesReviewed = () => {
 };
 
 export const App: React.FC = () => {
+  const { t } = useI18n();
   const [currentPage, setCurrentPage] = useState<PageId>('overview');
   // Pages stay mounted once visited so their local state survives navigation.
   const [visited, setVisited] = useState<Set<PageId>>(new Set<PageId>(['overview']));
@@ -51,6 +59,44 @@ export const App: React.FC = () => {
   const [serverStatus, setServerStatus] = useState<models.MCPServerStatus | null>(null);
   const [auditLogs, setAuditLogs] = useState<models.AuditLogEntry[]>([]);
   const [sshProfiles, setSshProfiles] = useState<models.SSHProfile[]>([]);
+
+  // Context: '' = Global, otherwise a project id (persisted).
+  const [projects, setProjects] = useState<hardening.Workspace[]>([]);
+  const [projectsLoaded, setProjectsLoaded] = useState(false);
+  const [contextId, setContextId] = useState<string>(readStoredContext);
+  const [projectWizardOpen, setProjectWizardOpen] = useState(false);
+  const [projectFocus, setProjectFocus] = useState('');
+
+  const contextProject = projects.find((p) => p.id === contextId) || null;
+  const selectContext = (id: string) => {
+    setContextId(id);
+    storeContext(id);
+  };
+
+  const refreshProjects = async () => {
+    try {
+      setProjects((await HardeningListWorkspaces()) || []);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setProjectsLoaded(true);
+    }
+  };
+
+  // A stored project that no longer exists falls back to Global.
+  useEffect(() => {
+    if (projectsLoaded && contextId && !projects.some((p) => p.id === contextId)) selectContext('');
+  }, [projectsLoaded, projects, contextId]);
+
+  const openProject = (id: string) => {
+    setProjectFocus(id);
+    navigate('projects');
+  };
+
+  const openNewProject = () => {
+    setProjectWizardOpen(true);
+    navigate('projects');
+  };
 
   const navigate = (page: PageId) => {
     setVisited((prev) => (prev.has(page) ? prev : new Set(prev).add(page)));
@@ -65,6 +111,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     loadAllData();
+    refreshProjects();
 
     // Listen to real-time incoming MCP calls via Wails event bus
     const unbind = EventsOn('mcp:audit', (entry: any) => {
@@ -146,6 +193,16 @@ export const App: React.FC = () => {
     await refreshSsh();
   };
 
+  const handleSetConnectionGlobal = async (id: string, value: boolean) => {
+    await SetConnectionGlobal(id, value);
+    await loadAllData();
+  };
+
+  const handleSetSshGlobal = async (id: string, value: boolean) => {
+    await SetSSHGlobal(id, value);
+    await refreshSsh();
+  };
+
   // Security Policy Handlers
   const handleSavePolicy = async (newPolicy: models.SecurityPolicy) => {
     await SaveSecurityPolicy(newPolicy);
@@ -168,15 +225,21 @@ export const App: React.FC = () => {
   return (
     <div className="h-screen w-screen flex flex-col bg-[#05090C] text-[#E0E6ED] overflow-hidden select-none font-sans">
       <Header
-        activeConnection={activeConnection}
-        sshExposedCount={sshProfiles.filter((p) => p.mcpEnabled).length}
+        contextName={contextProject ? contextProject.name : t.shell.ctx.pill.global}
+        agentConnection={agentConnection(connections, activeConnection, contextProject)}
+        sshExposedCount={sshProfiles.filter((p) => isSshVisible(p, contextProject)).length}
         securityPolicy={securityPolicy}
         onOpenOverview={() => navigate('overview')}
       />
 
       <div className="flex-1 flex min-h-0">
-        {/* contextSlot: reserved for the future context selector (Global / projects). */}
-        <Sidebar current={currentPage} onNavigate={navigate} />
+        <Sidebar
+          current={currentPage}
+          onNavigate={navigate}
+          contextSlot={
+            <ContextSelector projects={projects} value={contextId} onChange={selectContext} onNewProject={openNewProject} />
+          }
+        />
 
         <main className="flex-1 overflow-hidden relative">
           {page(
@@ -186,6 +249,11 @@ export const App: React.FC = () => {
               status={serverStatus}
               activeConnection={activeConnection}
               connectionCount={connections.length}
+              connections={connections}
+              projects={projects}
+              contextProject={contextProject}
+              onOpenProject={openProject}
+              onNewProject={openNewProject}
               sshProfiles={sshProfiles}
               securityPolicy={securityPolicy}
               auditLogs={auditLogs}
@@ -202,6 +270,10 @@ export const App: React.FC = () => {
               onSave={handleSaveConnection}
               onDelete={handleDeleteConnection}
               onOpenInQuery={handleOpenInQuery}
+              projects={projects}
+              contextProject={contextProject}
+              onSetGlobal={handleSetConnectionGlobal}
+              onOpenProject={openProject}
             />
           )}
           {page(
@@ -222,10 +294,31 @@ export const App: React.FC = () => {
               onDelete={handleDeleteSsh}
               onChanged={refreshSsh}
               onOpenActivity={() => navigate('activity')}
+              projects={projects}
+              contextProject={contextProject}
+              onSetGlobal={handleSetSshGlobal}
+              onOpenProject={openProject}
             />
           )}
-          {page('memory', <MemoryTab />)}
-          {page('rules', <HardeningTab />)}
+          {page(
+            'projects',
+            <ProjectsPage
+              projects={projects}
+              connections={connections}
+              sshProfiles={sshProfiles}
+              activeConnection={activeConnection}
+              securityPolicy={securityPolicy}
+              contextId={contextId}
+              focusId={projectFocus}
+              wizardOpen={projectWizardOpen}
+              onOpenWizard={() => setProjectWizardOpen(true)}
+              onCloseWizard={() => setProjectWizardOpen(false)}
+              onUseContext={selectContext}
+              onChanged={refreshProjects}
+            />
+          )}
+          {page('memory', <MemoryTab project={contextProject} projects={projects} active={currentPage === 'memory'} />)}
+          {page('rules', <HardeningTab onWorkspacesChanged={refreshProjects} />)}
           {page('policies', <SecurityTab policy={securityPolicy} onSavePolicy={handleSavePolicy} />)}
           {page('activity', <AuditTab logs={auditLogs} onClearLogs={handleClearLogs} />)}
           {page('settings', <SettingsPage status={serverStatus} onRefreshStatus={refreshServerStatus} />)}

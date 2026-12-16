@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { Server, Plus } from 'lucide-react';
-import { models } from '../../../wailsjs/go/models';
+import { hardening, models } from '../../../wailsjs/go/models';
 import { PageHeader } from '../ui/PageHeader';
 import { Button } from '../ui/Button';
 import { EmptyState } from '../ui/EmptyState';
 import { useI18n } from '../../i18n/LanguageContext';
 import { SshDetail } from './SshDetail';
 import { SshWizard } from './SshWizard';
+import { VisibilityChip } from '../projects/VisibilityChip';
+import { isSshVisible, projectsLinking } from '../projects/visibility';
 
 interface Props {
   profiles: models.SSHProfile[];
@@ -15,9 +17,13 @@ interface Props {
   onDelete: (id: string) => Promise<void>;
   onChanged: () => Promise<void>;
   onOpenActivity: () => void;
+  projects: hardening.Workspace[];
+  contextProject: hardening.Workspace | null;
+  onSetGlobal: (id: string, value: boolean) => Promise<void>;
+  onOpenProject: (id: string) => void;
 }
 
-export const SshPage: React.FC<Props> = ({ profiles, auditLogs, onSave, onDelete, onChanged, onOpenActivity }) => {
+export const SshPage: React.FC<Props> = ({ profiles, auditLogs, onSave, onDelete, onChanged, onOpenActivity, projects, contextProject, onSetGlobal, onOpenProject }) => {
   const { t } = useI18n();
   const [selectedId, setSelectedId] = useState('');
   const [wizardOpen, setWizardOpen] = useState(false);
@@ -73,6 +79,14 @@ export const SshPage: React.FC<Props> = ({ profiles, auditLogs, onSave, onDelete
                 <div className="text-[10px] font-mono text-[#706e68] truncate pl-3.5 mt-0.5">
                   {p.username}@{p.host}
                 </div>
+                <div className="pl-3.5 mt-0.5">
+                  <VisibilityChip
+                    global={!!p.global}
+                    linkedCount={projectsLinking(projects, 'ssh', p.id).length}
+                    contextProject={contextProject}
+                    visibleHere={isSshVisible(p, contextProject)}
+                  />
+                </div>
               </button>
             ))}
           </div>
@@ -87,6 +101,9 @@ export const SshPage: React.FC<Props> = ({ profiles, auditLogs, onSave, onDelete
                 onDelete={onDelete}
                 onChanged={onChanged}
                 onOpenActivity={onOpenActivity}
+                linkedProjects={projectsLinking(projects, 'ssh', selected.id)}
+                onSetGlobal={onSetGlobal}
+                onOpenProject={onOpenProject}
               />
             )}
           </div>

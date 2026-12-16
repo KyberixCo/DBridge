@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Search, Plus, Pin } from 'lucide-react';
 import { memory } from '../../../wailsjs/go/models';
-import { MemoryList } from '../../../wailsjs/go/main/App';
+import { MemoryApi, MemoryRow } from './api';
 import { BracketBadge } from '../atoms/BracketBadge';
 import { TacticalButton } from '../atoms/TacticalButton';
 import { useI18n } from '../../i18n/LanguageContext';
@@ -10,45 +10,56 @@ import { MEMORY_TYPES, ObservationForm } from './ObservationForm';
 import { ObservationDetail } from './ObservationDetail';
 
 interface Props {
-  projectRoot: string;
+  api: MemoryApi;
+  /** Hide the "new" button (read-only aggregate views). */
+  canCreate?: boolean;
   onChanged: () => void;
 }
 
-export const ObservationsView: React.FC<Props> = ({ projectRoot, onChanged }) => {
+export const ObservationsView: React.FC<Props> = ({ api, canCreate = true, onChanged }) => {
   const { t } = useI18n();
   const [query, setQuery] = useState('');
   const [type, setType] = useState('');
   const [scope, setScope] = useState('');
   const [includeDeleted, setIncludeDeleted] = useState(false);
-  const [items, setItems] = useState<memory.Observation[]>([]);
+  const [items, setItems] = useState<MemoryRow[]>([]);
   const [error, setError] = useState('');
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [selected, setSelected] = useState<{ id: number; layer: string } | null>(null);
   const [formOpen, setFormOpen] = useState(false);
-  const [editing, setEditing] = useState<memory.Observation | null>(null);
+  const [editing, setEditing] = useState<{ row: memory.Observation; api: MemoryApi; layer: string } | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
+  const generation = useRef(0);
   const load = useCallback(async () => {
+    const request = ++generation.current;
     try {
-      const res = await MemoryList(
-        projectRoot,
+      const res = await api.list(
         memory.ListInput.createFrom({ query: query.trim(), type, scope, includeDeleted, limit: 200, offset: 0 })
       );
+      if (request !== generation.current) return;
       setItems(res || []);
       setError('');
     } catch (err) {
+      if (request !== generation.current) return;
       setError(errorMessage(err));
       setItems([]);
     }
-  }, [projectRoot, query, type, scope, includeDeleted]);
+  }, [api.key, query, type, scope, includeDeleted]);
 
   useEffect(() => {
     const h = setTimeout(load, 200);
-    return () => clearTimeout(h);
+    return () => {
+      clearTimeout(h);
+      generation.current++;
+    };
   }, [load]);
 
   useEffect(() => {
-    setSelectedId(null);
-  }, [projectRoot]);
+    setSelected(null);
+  }, [api.key]);
+
+  const layerLabel = (l?: string) =>
+    l === 'global' ? t.shell.ctx.memory.layerGlobal : l === 'project' ? t.shell.ctx.memory.layerProject : t.shell.ctx.memory.layerRepo;
 
   const changed = () => {
     setRefreshKey((k) => k + 1);
@@ -75,31 +86,36 @@ export const ObservationsView: React.FC<Props> = ({ projectRoot, onChanged }) =>
               <option key={x} value={x}>{x}</option>
             ))}
           </select>
-          <select className={`${inputClass} !w-auto`} value={scope} onChange={(e) => setScope(e.target.value)}>
-            <option value="">{t.memory.allScopes}</option>
-            <option value="project">{t.memory.scopeProject}</option>
-            <option value="personal">{t.memory.scopePersonal}</option>
-          </select>
+          {api.showScope && (
+            <select className={`${inputClass} !w-auto`} value={scope} onChange={(e) => setScope(e.target.value)}>
+              <option value="">{t.memory.allScopes}</option>
+              <option value="project">{t.memory.scopeProject}</option>
+              <option value="personal">{t.memory.scopePersonal}</option>
+            </select>
+          )}
           <label className="flex items-center gap-1.5 text-[11px] font-mono text-[#a7a49c] cursor-pointer">
             <input type="checkbox" checked={includeDeleted} onChange={(e) => setIncludeDeleted(e.target.checked)} />
             {t.memory.includeDeleted}
           </label>
-          <TacticalButton
-            size="sm"
-            icon={<Plus className="w-3.5 h-3.5" />}
-            onClick={() => {
-              setEditing(null);
-              setFormOpen(true);
-            }}
-          >
-            {t.memory.newMemory}
-          </TacticalButton>
+          {canCreate && (
+            <TacticalButton
+              size="sm"
+              icon={<Plus className="w-3.5 h-3.5" />}
+              onClick={() => {
+                setEditing(null);
+                setFormOpen(true);
+              }}
+            >
+              {t.memory.newMemory}
+            </TacticalButton>
+          )}
         </div>
         {error && <div className="p-3"><InlineError message={error} /></div>}
         <div className="flex-1 overflow-y-auto">
           <table className="w-full text-xs font-mono">
             <thead className="sticky top-0 bg-[#050505] text-[10px] text-[#a7a49c] uppercase tracking-wider">
               <tr className="border-b border-[#2e2e2e]">
+                {api.inherited && <th className="text-left px-3 py-2">{t.shell.ctx.memory.layerBadge}</th>}
                 <th className="text-left px-3 py-2">{t.memory.colType}</th>
                 <th className="text-left px-3 py-2">{t.memory.colTitle}</th>
                 <th className="text-left px-3 py-2">{t.memory.colTopicKey}</th>
@@ -110,19 +126,31 @@ export const ObservationsView: React.FC<Props> = ({ projectRoot, onChanged }) =>
             <tbody>
               {items.map((o) => (
                 <tr
-                  key={o.id}
-                  onClick={() => setSelectedId(o.id)}
-                  className={`border-b border-[#1e1e1e] cursor-pointer hover:bg-[#141414] ${
-                    selectedId === o.id ? 'bg-[#141414]' : ''
-                  } ${o.deletedAt ? 'opacity-50' : ''}`}
+                  key={`${o.layer || ''}:${o.id}`}
+                  onClick={api.inherited ? undefined : () => setSelected({ id: o.id, layer: o.layer || 'repo' })}
+                  className={`border-b border-[#1e1e1e] ${api.inherited ? '' : 'cursor-pointer'} hover:bg-[#141414] ${
+                    selected?.id === o.id && selected.layer === (o.layer || 'repo') ? 'bg-[#141414]' : ''
+                  } ${o.deletedAt ? 'opacity-50' : api.inherited && o.layer !== 'repo' ? 'opacity-60' : ''}`}
                 >
+                  {api.inherited && (
+                    <td className="px-3 py-2">
+                      <BracketBadge label={layerLabel(o.layer).toUpperCase()} variant={o.layer === 'global' ? 'purple' : o.layer === 'project' ? 'amber' : 'acid'} />
+                    </td>
+                  )}
                   <td className="px-3 py-2"><BracketBadge label={o.type} variant="cyan" /></td>
                   <td className="px-3 py-2 text-[#f2efe6]">
-                    <span className="inline-flex items-center gap-1.5">
-                      {o.pinned && <Pin className="w-3 h-3 text-[#d9ff3f]" />}
-                      {o.title}
-                      {o.deletedAt && <BracketBadge label={t.memory.deleted} variant="danger" />}
-                    </span>
+                    {api.inherited ? (
+                      <details>
+                        <summary className="cursor-pointer">{o.title}</summary>
+                        <div className="mt-2 max-w-xl whitespace-pre-wrap break-words select-text">{o.content}</div>
+                      </details>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5">
+                        {o.pinned && <Pin className="w-3 h-3 text-[#d9ff3f]" />}
+                        {o.title}
+                        {o.deletedAt && <BracketBadge label={t.memory.deleted} variant="danger" />}
+                      </span>
+                    )}
                   </td>
                   <td className="px-3 py-2 text-[#a7a49c]">{o.topicKey || '—'}</td>
                   <td className="px-3 py-2 text-[#a7a49c]">{o.revisionCount}</td>
@@ -137,28 +165,29 @@ export const ObservationsView: React.FC<Props> = ({ projectRoot, onChanged }) =>
         </div>
       </div>
 
-      {selectedId !== null && (
+      {!api.inherited && selected !== null && (
         <ObservationDetail
-          projectRoot={projectRoot}
-          id={selectedId}
+          key={JSON.stringify([api.key, selected.id])}
+          api={api}
+          id={selected.id}
           refreshKey={refreshKey}
-          onClose={() => setSelectedId(null)}
+          onClose={() => setSelected(null)}
           onEdit={(o) => {
-            setEditing(o);
+            setEditing({ row: o, api, layer: selected.layer });
             setFormOpen(true);
           }}
           onChanged={changed}
         />
       )}
 
-      {formOpen && (
+      {!api.inherited && formOpen && (
         <ObservationForm
-          projectRoot={projectRoot}
-          editing={editing}
+          api={editing?.api ?? api}
+          editing={editing?.row ?? null}
           onClose={() => setFormOpen(false)}
           onSaved={(o) => {
             changed();
-            if (editing) setSelectedId(o.id);
+            if (editing) setSelected({ id: o.id, layer: editing.layer });
           }}
         />
       )}

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { memory } from '../../../wailsjs/go/models';
-import { MemorySave, MemoryUpdate } from '../../../wailsjs/go/main/App';
+import { MemoryApi } from './api';
 import { TacticalButton } from '../atoms/TacticalButton';
 import { useI18n } from '../../i18n/LanguageContext';
 import { Field, InlineError, InlineNotice, Modal, errorMessage, inputClass } from './ui';
@@ -8,13 +8,13 @@ import { Field, InlineError, InlineNotice, Modal, errorMessage, inputClass } fro
 export const MEMORY_TYPES = ['decision', 'architecture', 'bugfix', 'pattern', 'config', 'discovery', 'learning'];
 
 interface Props {
-  projectRoot: string;
+  api: MemoryApi;
   editing: memory.Observation | null;
   onClose: () => void;
   onSaved: (obs: memory.Observation) => void;
 }
 
-export const ObservationForm: React.FC<Props> = ({ projectRoot, editing, onClose, onSaved }) => {
+export const ObservationForm: React.FC<Props> = ({ api, editing, onClose, onSaved }) => {
   const { t } = useI18n();
   const [type, setType] = useState(editing?.type || 'decision');
   const [title, setTitle] = useState(editing?.title || '');
@@ -31,16 +31,14 @@ export const ObservationForm: React.FC<Props> = ({ projectRoot, editing, onClose
     setError('');
     try {
       if (editing) {
-        const obs = await MemoryUpdate(
-          projectRoot,
+        const obs = await api.update(
           editing.id,
           memory.UpdateInput.createFrom({ title, content, type, topicKey })
         );
         onSaved(obs);
         onClose();
       } else {
-        const res = await MemorySave(
-          projectRoot,
+        const res = await api.save(
           memory.SaveInput.createFrom({ sessionId: '', type, title, content, scope, topicKey })
         );
         setResult(res);
@@ -96,7 +94,7 @@ export const ObservationForm: React.FC<Props> = ({ projectRoot, editing, onClose
                 ))}
               </select>
             </Field>
-            {!editing && (
+            {!editing && api.showScope && (
               <Field label={t.memory.fieldScope}>
                 <select value={scope} onChange={(e) => setScope(e.target.value)} className={inputClass}>
                   <option value="project">{t.memory.scopeProject}</option>

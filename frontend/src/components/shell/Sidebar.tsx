@@ -6,6 +6,7 @@ import {
   Server,
   Brain,
   ScrollText,
+  FolderGit2,
   ShieldCheck,
   Activity,
   Settings,
@@ -16,11 +17,7 @@ import { PageId } from './nav';
 interface SidebarProps {
   current: PageId;
   onNavigate: (page: PageId) => void;
-  /**
-   * Slot reserved for the context selector (Global / projects), rendered at
-   * the very top of the sidebar. Intentionally empty until the Projects task
-   * plugs its selector in.
-   */
+  /** Context selector (Global / projects), rendered at the very top of the sidebar. */
   contextSlot?: React.ReactNode;
 }
 
@@ -47,14 +44,15 @@ export const Sidebar: React.FC<SidebarProps> = ({ current, onNavigate, contextSl
     {
       label: t.shell.nav.context,
       items: [
+        { id: 'projects', label: t.shell.ctx.nav.projects, icon: <FolderGit2 className={icon} /> },
         { id: 'memory', label: t.shell.nav.memory, icon: <Brain className={icon} /> },
-        { id: 'rules', label: t.shell.nav.rules, icon: <ScrollText className={icon} /> },
       ],
     },
     {
       label: t.shell.nav.governance,
       items: [
         { id: 'policies', label: t.shell.nav.policies, icon: <ShieldCheck className={icon} /> },
+        { id: 'rules', label: t.shell.nav.rules, icon: <ScrollText className={icon} /> },
         { id: 'activity', label: t.shell.nav.activity, icon: <Activity className={icon} /> },
       ],
     },
@@ -81,7 +79,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ current, onNavigate, contextSl
 
   return (
     <nav className="w-52 shrink-0 border-r border-[#1f1f1f] bg-[#080808] flex flex-col select-none">
-      {/* Context selector slot (reserved, renders nothing until a context selector is provided) */}
+      {/* Context selector slot  */}
       {contextSlot && <div data-slot="context-selector" className="p-3 border-b border-[#1f1f1f]">{contextSlot}</div>}
 
       <div className="flex-1 overflow-y-auto py-3 space-y-4">

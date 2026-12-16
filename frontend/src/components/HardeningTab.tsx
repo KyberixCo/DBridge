@@ -6,11 +6,10 @@ import { TacticalButton } from './atoms/TacticalButton';
 import { useI18n } from '../i18n/LanguageContext';
 import { PageHeader } from './ui/PageHeader';
 import { InlineError, InlineNotice, Modal, errorMessage } from './memory/ui';
-import { WorkspacesSection } from './hardening/WorkspacesSection';
 import { RulesSection } from './hardening/RulesSection';
 import { PreviewSection } from './hardening/PreviewSection';
 
-export const HardeningTab: React.FC = () => {
+export const HardeningTab: React.FC<{ onWorkspacesChanged?: () => void }> = ({ onWorkspacesChanged }) => {
   const { t } = useI18n();
   const [workspaces, setWorkspaces] = useState<hardening.Workspace[]>([]);
   const [reloadKey, setReloadKey] = useState(0);
@@ -32,6 +31,7 @@ export const HardeningTab: React.FC = () => {
 
   const refreshAll = () => {
     loadWorkspaces();
+    onWorkspacesChanged?.();
     setReloadKey((k) => k + 1);
   };
 
@@ -86,7 +86,6 @@ export const HardeningTab: React.FC = () => {
       </div>
 
       <div className="px-8 pb-8 mt-4 space-y-8">
-        <WorkspacesSection workspaces={workspaces} onChanged={refreshAll} onError={setError} />
         <RulesSection workspaces={workspaces} reloadKey={reloadKey} />
         <PreviewSection />
       </div>

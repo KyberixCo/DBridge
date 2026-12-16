@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Loader2, ShieldCheck, TerminalSquare, Trash2, Check } from 'lucide-react';
-import { models } from '../../../wailsjs/go/models';
+import { hardening, models } from '../../../wailsjs/go/models';
 import { TestConnection } from '../../../wailsjs/go/main/App';
 import { Tabs } from '../ui/Tabs';
 import { Button } from '../ui/Button';
@@ -10,6 +10,7 @@ import { useConfirm } from '../ui/ConfirmDialog';
 import { useI18n } from '../../i18n/LanguageContext';
 import { ConnectionFields, patchConnection } from './ConnectionFields';
 import { TestBanner, failedTest } from './TestBanner';
+import { VisibilityBlock } from '../projects/VisibilityBlock';
 
 interface Props {
   connection: models.ConnectionProfile;
@@ -20,6 +21,9 @@ interface Props {
   onOpenInQuery: (id: string) => Promise<void>;
   onSave: (profile: models.ConnectionProfile) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
+  linkedProjects: hardening.Workspace[];
+  onSetGlobal: (id: string, value: boolean) => Promise<void>;
+  onOpenProject: (id: string) => void;
 }
 
 type DetailTab = 'overview' | 'settings';
@@ -33,6 +37,9 @@ export const DatabaseDetail: React.FC<Props> = ({
   onOpenInQuery,
   onSave,
   onDelete,
+  linkedProjects,
+  onSetGlobal,
+  onOpenProject,
 }) => {
   const { t } = useI18n();
   const { confirm, dialog } = useConfirm();
@@ -148,6 +155,12 @@ export const DatabaseDetail: React.FC<Props> = ({
               <InfoRow label={t.connections.encryption}>{connection.ssl ? 'SSL/TLS' : t.shell.databases.noEncryption}</InfoRow>
             </div>
           </div>
+          <VisibilityBlock
+            global={!!connection.global}
+            linkedProjects={linkedProjects}
+            onToggleGlobal={(v) => onSetGlobal(connection.id, v)}
+            onOpenProject={onOpenProject}
+          />
           <div className="space-y-3">
             {testButton(connection)}
             {testResult && <TestBanner result={testResult} />}

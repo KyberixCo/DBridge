@@ -6,13 +6,16 @@ import { StatusPill } from './ui/StatusPill';
 import { useI18n } from '../i18n/LanguageContext';
 
 interface HeaderProps {
-  activeConnection: models.ConnectionProfile | null;
+  /** Context shown in the pill: 'Global' or the project name. */
+  contextName: string;
+  /** Database an agent uses in the selected context. */
+  agentConnection: models.ConnectionProfile | null;
   sshExposedCount: number;
   securityPolicy: models.SecurityPolicy | null;
   onOpenOverview: () => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ activeConnection, sshExposedCount, securityPolicy, onOpenOverview }) => {
+export const Header: React.FC<HeaderProps> = ({ contextName, agentConnection, sshExposedCount, securityPolicy, onOpenOverview }) => {
   const [platform, setPlatform] = useState<PlatformType>('darwin');
   const { t } = useI18n();
 
@@ -28,7 +31,8 @@ export const Header: React.FC<HeaderProps> = ({ activeConnection, sshExposedCoun
 
   const readOnly = securityPolicy?.mode === 'read_only';
   const summary = [
-    `${t.shell.status.agent}: ${activeConnection ? activeConnection.name : t.shell.status.noDb}`,
+    contextName,
+    `${t.shell.status.agent}: ${agentConnection ? agentConnection.name : t.shell.status.noDb}`,
     t.shell.status.sshCount(sshExposedCount),
     readOnly ? t.header.secReadOnly : t.header.secPermissive,
   ].join(' · ');
@@ -49,9 +53,9 @@ export const Header: React.FC<HeaderProps> = ({ activeConnection, sshExposedCoun
       <div className="flex items-center h-full shrink-0">
         <div style={{ '--wails-draggable': 'no-drag' } as React.CSSProperties} className="pr-3">
           <StatusPill
-            tone={!activeConnection ? 'warn' : readOnly ? 'ok' : 'danger'}
+            tone={!agentConnection ? 'warn' : readOnly ? 'ok' : 'danger'}
             onClick={onOpenOverview}
-            title={t.shell.status.tooltip}
+            title={t.shell.ctx.pill.tooltip}
           >
             {summary}
           </StatusPill>

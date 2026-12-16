@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { Database, Plus } from 'lucide-react';
-import { models } from '../../../wailsjs/go/models';
+import { hardening, models } from '../../../wailsjs/go/models';
 import { PageHeader } from '../ui/PageHeader';
 import { Button } from '../ui/Button';
 import { EmptyState } from '../ui/EmptyState';
 import { useI18n } from '../../i18n/LanguageContext';
 import { DatabaseDetail } from './DatabaseDetail';
 import { DatabaseWizard } from './DatabaseWizard';
+import { VisibilityChip } from '../projects/VisibilityChip';
+import { isConnectionVisible, projectsLinking } from '../projects/visibility';
 
 interface Props {
   connections: models.ConnectionProfile[];
@@ -15,9 +17,13 @@ interface Props {
   onSave: (profile: models.ConnectionProfile) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
   onOpenInQuery: (id: string) => Promise<void>;
+  projects: hardening.Workspace[];
+  contextProject: hardening.Workspace | null;
+  onSetGlobal: (id: string, value: boolean) => Promise<void>;
+  onOpenProject: (id: string) => void;
 }
 
-export const DatabasesPage: React.FC<Props> = ({ connections, activeConnectionId, onSetActive, onSave, onDelete, onOpenInQuery }) => {
+export const DatabasesPage: React.FC<Props> = ({ connections, activeConnectionId, onSetActive, onSave, onDelete, onOpenInQuery, projects, contextProject, onSetGlobal, onOpenProject }) => {
   const { t } = useI18n();
   const [selectedId, setSelectedId] = useState('');
   const [wizardOpen, setWizardOpen] = useState(false);
@@ -75,6 +81,14 @@ export const DatabasesPage: React.FC<Props> = ({ connections, activeConnectionId
                   <div className="text-[10px] font-mono text-[#706e68] truncate pl-3.5 mt-0.5">
                     {c.host}:{c.port} · {c.isSid ? c.sid : c.serviceName}
                   </div>
+                  <div className="pl-3.5 mt-0.5">
+                    <VisibilityChip
+                      global={!!c.global}
+                      linkedCount={projectsLinking(projects, 'db', c.id).length}
+                      contextProject={contextProject}
+                      visibleHere={isConnectionVisible(c, contextProject)}
+                    />
+                  </div>
                 </button>
               );
             })}
@@ -91,6 +105,9 @@ export const DatabasesPage: React.FC<Props> = ({ connections, activeConnectionId
                 onOpenInQuery={onOpenInQuery}
                 onSave={onSave}
                 onDelete={onDelete}
+                linkedProjects={projectsLinking(projects, 'db', selected.id)}
+                onSetGlobal={onSetGlobal}
+                onOpenProject={onOpenProject}
               />
             )}
           </div>

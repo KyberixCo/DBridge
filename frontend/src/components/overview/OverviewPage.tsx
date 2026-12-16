@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { models } from '../../../wailsjs/go/models';
+import { hardening, models } from '../../../wailsjs/go/models';
 import { DetectMCPClients } from '../../../wailsjs/go/main/App';
 import { PageHeader } from '../ui/PageHeader';
 import { StatusPill } from '../ui/StatusPill';
@@ -8,12 +8,19 @@ import { useI18n } from '../../i18n/LanguageContext';
 import { formatDate } from '../memory/ui';
 import { PageId } from '../shell/nav';
 import { Checklist } from './Checklist';
+import { agentConnection, isSshVisible } from '../projects/visibility';
 
 interface Props {
   active: boolean;
   status: models.MCPServerStatus | null;
   activeConnection: models.ConnectionProfile | null;
   connectionCount: number;
+  connections: models.ConnectionProfile[];
+  projects: hardening.Workspace[];
+  /** Selected context: null = Global. */
+  contextProject: hardening.Workspace | null;
+  onOpenProject: (id: string) => void;
+  onNewProject: () => void;
   sshProfiles: models.SSHProfile[];
   securityPolicy: models.SecurityPolicy | null;
   auditLogs: models.AuditLogEntry[];
@@ -44,6 +51,11 @@ export const OverviewPage: React.FC<Props> = ({
   status,
   activeConnection,
   connectionCount,
+  connections,
+  projects,
+  contextProject,
+  onOpenProject,
+  onNewProject,
   sshProfiles,
   securityPolicy,
   auditLogs,
@@ -61,7 +73,9 @@ export const OverviewPage: React.FC<Props> = ({
       .catch(() => {});
   }, [active]);
 
-  const exposed = sshProfiles.filter((p) => p.mcpEnabled);
+  const exposed = sshProfiles.filter((p) => isSshVisible(p, contextProject));
+  const agentDb = agentConnection(connections, activeConnection, contextProject);
+  const contextName = contextProject ? contextProject.name : t.shell.ctx.selector.global;
   const readOnly = securityPolicy?.mode === 'read_only';
   const recent = auditLogs.slice(0, 8);
   const hasResource = connectionCount > 0 || sshProfiles.length > 0;
@@ -91,8 +105,17 @@ export const OverviewPage: React.FC<Props> = ({
       actionLabel: t.shell.overview.stepPolicyAction,
       onAction: () => onNavigate('policies'),
     },
+    {
+      id: 'project',
+      label: t.shell.ctx.overview.stepProject,
+      hint: t.shell.ctx.overview.stepProjectHint,
+      done: projects.length > 0,
+      optional: true,
+      actionLabel: t.shell.ctx.overview.stepProjectAction,
+      onAction: onNewProject,
+    },
   ];
-  const incomplete = items.some((i) => !i.done);
+  const incomplete = items.some((i) => !i.done && !i.optional);
 
   return (
     <div className="h-full flex flex-col overflow-hidden">
@@ -100,6 +123,17 @@ export const OverviewPage: React.FC<Props> = ({
       <div className="flex-1 overflow-y-auto border-t border-[#1f1f1f]">
         <div className="max-w-5xl px-8 py-6 space-y-6">
           {incomplete && <Checklist title={t.shell.overview.checklistTitle} items={items} />}
+
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-[10px] font-mono font-black uppercase tracking-[0.14em] text-[#a7a49c]">
+              {t.shell.ctx.overview.contextTitle(contextName)}
+            </h3>
+            {contextProject && (
+              <button onClick={() => onOpenProject(contextProject.id)} className="text-[10px] font-mono text-[#d9ff3f] hover:underline cursor-pointer">
+                {t.shell.ctx.overview.switchTo}
+              </button>
+            )}
+          </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <Card title={t.shell.overview.mcpServer} action={{ label: t.shell.nav.settings, onClick: () => onNavigate('settings') }}>
@@ -114,11 +148,11 @@ export const OverviewPage: React.FC<Props> = ({
             </Card>
 
             <Card title={t.shell.overview.activeDb} action={{ label: t.shell.nav.databases, onClick: () => onNavigate('databases') }}>
-              {activeConnection ? (
+              {agentDb ? (
                 <div>
-                  <div className="text-sm font-mono font-bold text-[#f2efe6]">{activeConnection.name}</div>
+                  <div className="text-sm font-mono font-bold text-[#f2efe6]">{agentDb.name}</div>
                   <div className="text-xs font-mono text-[#706e68]">
-                    {activeConnection.username}@{activeConnection.host}:{activeConnection.port}
+                    {agentDb.username}@{agentDb.host}:{agentDb.port}
                   </div>
                 </div>
               ) : (
