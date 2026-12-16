@@ -11,6 +11,9 @@ import {
   GetMCPServerStatus,
   GetAuditLogs,
   ClearAuditLogs,
+  GetSSHProfiles,
+  SaveSSHProfile,
+  DeleteSSHProfile,
 } from '../wailsjs/go/main/App';
 import { EventsOn } from '../wailsjs/runtime/runtime';
 
@@ -19,8 +22,12 @@ import { ConnectionsTab } from './components/ConnectionsTab';
 import { QueryStudioTab } from './components/QueryStudioTab';
 import { SecurityTab } from './components/SecurityTab';
 import { AuditTab } from './components/AuditTab';
+import { MemoryTab } from './components/MemoryTab';
+import { HardeningTab } from './components/HardeningTab';
 import { ConnectionModal } from './components/ConnectionModal';
 import { McpConfigModal } from './components/McpConfigModal';
+import { SshTab } from './components/SshTab';
+import { SshModal } from './components/SshModal';
 import { useI18n } from './i18n/LanguageContext';
 
 export const App: React.FC = () => {
@@ -39,6 +46,9 @@ export const App: React.FC = () => {
   const [isConnModalOpen, setIsConnModalOpen] = useState(false);
   const [editingProfile, setEditingProfile] = useState<models.ConnectionProfile | null>(null);
   const [isMcpModalOpen, setIsMcpModalOpen] = useState(false);
+  const [sshProfiles, setSshProfiles] = useState<models.SSHProfile[]>([]);
+  const [isSshModalOpen, setIsSshModalOpen] = useState(false);
+  const [editingSsh, setEditingSsh] = useState<models.SSHProfile | null>(null);
 
   // Initialize and load data
   useEffect(() => {
@@ -59,13 +69,15 @@ export const App: React.FC = () => {
 
   const loadAllData = async () => {
     try {
-      const [conns, active, policy, status, logs] = await Promise.all([
+      const [conns, active, policy, status, logs, ssh] = await Promise.all([
         GetConnections(),
         GetActiveConnection(),
         GetSecurityPolicy(),
         GetMCPServerStatus(),
         GetAuditLogs(),
+        GetSSHProfiles(),
       ]);
+      setSshProfiles(ssh || []);
 
       setConnections(conns || []);
       setActiveConnection(active || null);
@@ -118,6 +130,24 @@ export const App: React.FC = () => {
     setIsConnModalOpen(true);
   };
 
+  // SSH Handlers
+  const refreshSsh = async () => {
+    setSshProfiles((await GetSSHProfiles()) || []);
+    await refreshServerStatus();
+  };
+
+  const handleSaveSsh = async (profile: models.SSHProfile) => {
+    await SaveSSHProfile(profile);
+    await refreshSsh();
+  };
+
+  const handleDeleteSsh = async (id: string) => {
+    if (confirm(t.ssh.confirmDelete)) {
+      await DeleteSSHProfile(id);
+      await refreshSsh();
+    }
+  };
+
   // Security Policy Handlers
   const handleSavePolicy = async (newPolicy: models.SecurityPolicy) => {
     await SaveSecurityPolicy(newPolicy);
@@ -156,6 +186,22 @@ export const App: React.FC = () => {
           />
         )}
 
+        {activeTab === 'ssh' && (
+          <SshTab
+            profiles={sshProfiles}
+            onNew={() => {
+              setEditingSsh(null);
+              setIsSshModalOpen(true);
+            }}
+            onEdit={(p) => {
+              setEditingSsh(p);
+              setIsSshModalOpen(true);
+            }}
+            onDelete={handleDeleteSsh}
+            onChanged={refreshSsh}
+          />
+        )}
+
         {activeTab === 'queries' && (
           <QueryStudioTab activeConnection={activeConnection} />
         )}
@@ -173,6 +219,10 @@ export const App: React.FC = () => {
             onClearLogs={handleClearLogs}
           />
         )}
+
+        {activeTab === 'memory' && <MemoryTab />}
+
+        {activeTab === 'hardening' && <HardeningTab />}
       </main>
 
       {/* Connection Create/Edit Modal */}
@@ -181,6 +231,13 @@ export const App: React.FC = () => {
         onClose={() => setIsConnModalOpen(false)}
         onSave={handleSaveConnection}
         initialProfile={editingProfile}
+      />
+
+      <SshModal
+        isOpen={isSshModalOpen}
+        initialProfile={editingSsh}
+        onClose={() => setIsSshModalOpen(false)}
+        onSave={handleSaveSsh}
       />
 
       {/* MCP Configuration & Client Setup Modal */}

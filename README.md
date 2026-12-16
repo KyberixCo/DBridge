@@ -60,24 +60,33 @@
 - **Context Protection Window**: Configurable maximum row count threshold to avoid flooding LLM token context windows.
 - **Interactive Policy Simulator**: Test and validate how security policies evaluate arbitrary SQL queries in real-time.
 
-### 3. Dual-Transport MCP Server
-- **HTTP / Server-Sent Events (SSE)**: Configurable port (default `:8085`):
-  - `GET /sse`: Persistent Server-Sent Events stream.
-  - `POST /message?sessionId=...`: Standard JSON-RPC 2.0 message receiver.
-  - `POST /mcp`: Direct synchronous HTTP JSON-RPC endpoint.
-- **Headless CLI Stdio Transport**:
-  - Run directly from command line or automated scripts: `./dbridge --mcp` or `./dbridge stdio`.
+### 3. Hardened MCP Transports
+- **STDIO (recommended)**: `dbridge --mcp` — launched by the IDE, no network surface.
+- **Local HTTP** (default port `8085`, bound to `127.0.0.1` only):
+  - `POST /mcp`: Streamable-HTTP request/response endpoint (202 for notifications).
+  - `GET /sse` + `POST /message?sessionId=...`: legacy SSE transport.
+  - Every endpoint requires `Authorization: Bearer <token>` (token kept in the OS keychain, rotatable from the UI). Non-loopback `Host` and foreign `Origin` headers are rejected (DNS-rebinding / drive-by protection); bodies are capped at 4 MiB; SSE session IDs are random.
+- Protocol negotiation: `2025-06-18`, `2025-03-26`, `2024-11-05`.
 
-### 4. Assisted 1-Click AI Integrations
-- **Claude Desktop**: One-click configuration writing to `claude_desktop_config.json`.
-- **VS Code / GitHub Copilot**: One-click configuration generator for `.vscode/mcp.json`.
-- **Cursor IDE**: One-click setup for `~/.cursor/mcp.json`.
-- **IntelliJ IDEA / JetBrains**: Step-by-step assisted guide for native Model Context Protocol SSE setup.
+### 4. IDE & Agent Discovery (1-click)
+The **MCP** dialog detects installed clients and registers dbridge (entry name `dbridge`; legacy `dbridge-oracle` entries are migrated):
 
-### 5. Real-Time Telemetry & Audit Logs
-- Captures every AI tool invocation with precise microsecond timing, tool name, client identifier, status (ALLOWED / BLOCKED), and full parameter payloads.
-- Streamed in real-time to the frontend via the Wails event bus (`mcp:audit`).
-- Detailed tactical inspection drawer with reason codes for blocked attempts.
+| Client | File |
+| :--- | :--- |
+| VS Code / Insiders · GitHub Copilot | user `mcp.json` (`servers`) or workspace `.vscode/mcp.json` |
+| IntelliJ / JetBrains · GitHub Copilot | `~/.config/github-copilot/intellij/mcp.json` (Windows: `%LOCALAPPDATA%\github-copilot\intellij\mcp.json`) |
+| IntelliJ / JetBrains · Junie | `~/.junie/mcp/mcp.json` |
+| OpenAI Codex (CLI + IDE extensions) | `~/.codex/config.toml` (`[mcp_servers.dbridge]`, honours `CODEX_HOME`) |
+| GitHub Copilot CLI | `~/.copilot/mcp-config.json` |
+| Claude Desktop, Cursor, Windsurf | their `mcpServers` files |
+
+Files are merged (other servers untouched), written atomically, and the original is kept once as `*.dbridge.bak`. HTTP configs that embed the token are written with mode `0600`; workspace files never contain the token (VS Code prompts for it via `${input:dbridge-token}`). JetBrains AI Assistant is configured in its settings UI with the JSON shown in the dialog.
+
+### 5. Persistent, Tamper-Evident Audit
+- Every tool call (Oracle and SSH) and every operator change (SSH profile saved/deleted, host key trusted, MCP access toggled, token rotated) is appended to `~/.oramcp/audit/audit-YYYY-MM.jsonl` (`0600`).
+- Each process keeps a SHA-256 hash chain (`sessionId`, `seq`, `prevHash`, `hash`); **Verify integrity** in the Audit tab detects modified, removed or reordered entries.
+- SSH entries record target, command, exit code, output size and output SHA-256 — not the output itself. Credentials in commands (`IDENTIFIED BY`, `--password=`, `token=`, `Authorization:`, `user:pass@`) are redacted.
+- Activity from IDE-launched STDIO processes appears live in the desktop UI. *Clear* only hides entries; evidence files are never deleted by the app.
 
 ### 6. SQL & PL/SQL Studio
 - Interactive schema tree (Tables, Views, Stored Procedures, and Packages).
@@ -86,6 +95,18 @@
 - Retro CRT-style PL/SQL console capturing `DBMS_OUTPUT.PUT_LINE` output in real time.
 
 ---
+
+### 7. Project Memory (Engram-inspired)
+- Per-repository knowledge base shared across agent sessions, stored in `<repo>/.dbridge/memory.db` (SQLite, pure Go, no CGO). A `.dbridge/.gitignore` keeps the database out of Git.
+- The project is resolved from `project_path` (or the stdio process working directory): the nearest folder containing `.dbridge/` or `.git`. The home directory and filesystem roots are refused.
+- Agent-curated memories (`decision`, `architecture`, `bugfix`, `pattern`, `config`, `discovery`, `learning`) with accent-insensitive FTS5 search, `topic_key` upserts with version history, exact-duplicate deduplication, `<private>...</private>` redaction, conflict candidates judged by the agent, sessions with atomic summaries, and a size-bounded context digest (16 KiB by default).
+- **MEMORY** tab: register project folders, browse, search, create, edit, pin, delete/restore memories, review sessions and judge relations.
+
+### 8. Hardening Rules Repository
+- Central rules store at `~/.oramcp/hardening.db`, managed **only** from the app. Agents can read rules but never change them.
+- Three scopes: **global** (every project), **workspace** (a named group of root folders; applies to any repository under one of its roots) and **path** (a repository or folder and everything below it).
+- Severity (`must`, `should`, `info`), priority, category, tags and enable toggle. A more specific rule replaces generic rules that share its `key` (e.g. a repository `tests` rule overrides the global `tests` rule).
+- **HARDENING** tab: workspace and rule management, effective-rules preview for any folder, JSON export/import (merge or replace).
 
 ## MCP Tools
 
@@ -99,112 +120,135 @@ dbridge exposes the following Model Context Protocol tools to connected AI model
 | `oracle_describe_table`| Fetches table metadata: column names, types, nullable status, and PKs. | `table_name` (string, required) |
 | `oracle_list_connections` | Lists configured database connection profiles and indicates active target. | *none* |
 | `oracle_switch_connection` | Hot-switches the active database target used by MCP calls. | `connection_id` (string, required) |
+| `ssh_list_hosts` | Lists SSH hosts the operator exposed to MCP and their policy (no credentials). | *none* |
+| `ssh_exec` | Runs one non-interactive command on an enabled host; returns exit code, stdout, stderr. | `command` (string, required), `host` (string, optional if one host) |
+| `ssh_read_file` | Reads the beginning of a remote text file. | `path` (string, required), `max_bytes`, `host` |
+| `ssh_list_dir` / `ssh_stat` | Lists a remote directory / returns metadata over SFTP. | `path` (required), `max_entries`, `host` |
+| `ssh_write_file` | Atomically writes text (≤1 MiB) to a remote file. | `path`, `content` (required), `overwrite`, `host` |
+| `ssh_mkdir` / `ssh_rename` / `ssh_delete` | Creates directories, moves paths, deletes files or empty dirs (recursive only in `full` mode). | `path` / `from`, `to`; `parents`, `overwrite`, `recursive`, `host` |
+| `ssh_download` / `ssh_upload` | Transfers a file between the remote host and the agent's local project (never outside it, never credential files). | `remote_path`, `local_path` (required), `overwrite`, `project_path`, `host` |
+
+A `dbridge://capabilities` resource describes the tools, Oracle policy and enabled SSH hosts.
+
+## SSH Bridge
+
+Add machines in the **SSH** tab. An agent can then operate on them through MCP **without ever knowing the credentials**: dbridge authenticates on its behalf.
+
+**Credentials.** Password or private key — OpenSSH, PEM (PKCS#1/#8/SEC1) and **PuTTY `.ppk` v2/v3** (RSA, Ed25519, ECDSA; encrypted keys with Argon2id/Argon2i or v2 SHA-1 KDF, MAC verified). The key file is read by the backend (it never round-trips through the UI) and stored, chunked, in the OS keychain together with the passphrase; the original file can be deleted. Nothing secret is written to `config.json`.
+
+**Host key pinning.** *Test* connects and aborts the handshake **before sending credentials** if the host key is not pinned, showing its SHA256 fingerprint (and whether it matches `~/.ssh/known_hosts`). You confirm it once; afterwards any different key is refused as a possible MITM. Changing host/port revokes trust and MCP access.
+
+**Explicit exposure.** A host is hidden from MCP until you enable it (requires a pinned key and stored credentials). Disabling it takes effect on the next tool call, also in already-running IDE STDIO processes (the config is reloaded when it changes).
+
+**Per-host policy** (enforced server-side, never by the model):
+
+| Mode | What the agent may run |
+| :--- | :--- |
+| `read_only` (default) | Curated inspection commands (`ls`, `cat`, `df`, `ps`, `systemctl status`, `journalctl`, `docker ps/logs`, `kubectl get` …) with dangerous flags blocked (`tail -f`, `find -exec/-delete`, `sort -o`, `journalctl --vacuum` …). No pipes, redirection, `$()`, backticks or newlines. Credential paths (`.ssh/`, `shadow`, `*.pem`, `.env`, `.aws/` …) refused. |
+| `allowlist` | Only the command prefixes you list (e.g. `systemctl restart myapp`). No shell syntax. |
+| `full` | Any command, including pipes and writes. |
+
+Denied patterns (regex, defaults block `rm -rf /`, `mkfs`, `dd of=/dev/…`, shutdown/reboot, fork bombs, `curl | sh` …) apply in every mode; an invalid pattern fails closed. Each host also has a command timeout (the remote process is killed), an output cap per stream, and a commands-per-minute rate limit.
+
+**Session hardening and resilience.** No PTY, no stdin, no environment, agent or port forwarding; keyboard-interactive only answers a single hidden password prompt. Connections are pooled per host with keepalives, idle eviction, a bound on concurrent sessions, and a single reconnect when a stale connection cannot open a session (a command that may have started is never retried).
+
+**File manager (SFTP).** Files are managed over SFTP on the same pinned, pooled connection. Each host's policy adds file permissions, all **off by default** except reads: `allowFileRead` (list, stat, read, download), `allowFileWrite` (write, mkdir, rename, delete, upload), `allowFileTransfer` (download/upload between the host and the agent's local project — which must be inside the folder the MCP server was started in or inside a Hardening workspace root, never a folder the agent merely names; `.git/` and credential files are refused), `remoteRoots` (confine every remote path to these directories; checked on the canonical path after resolving symlinks, so `..` and symlinks cannot escape), `maxTransferMb` (default 50) and `transferTimeoutSeconds` (default 300). Credential paths are refused unless the host is in `full` mode. Writes and uploads go to a temporary name and are renamed into place; nothing is overwritten unless requested. The desktop app exposes the same operations to the operator (not limited by the agent policy, but audited as `sftp_*`). Raw SCP is not used: SFTP provides listing, metadata, rename and delete, and is WinSCP's default protocol.
+
+Use a dedicated least-privilege account on each host: the policy limits what dbridge forwards, the remote OS permissions are the final boundary.
+
+
+### Direct STDIO and Copilot inspection mode
+
+The same binary opens the GUI without arguments and runs MCP with `--mcp` or `stdio`. No Python or shell wrapper is required. Auto-configuration writes `type: "stdio"` and the absolute executable path. The **Inspection** checkbox adds `--inspect` (which also hides SSH tools); **Hide SSH tools** adds `--no-ssh`.
+
+Example `.vscode/mcp.json` (replace the path and profile ID):
+
+```json
+{
+  "servers": {
+    "dbridge": {
+      "type": "stdio",
+      "command": "/absolute/path/dbridge",
+      "args": ["--mcp", "--inspect", "--connection", "PROFILE_ID", "--timeout", "30s"]
+    }
+  }
+}
+```
+
+On Windows, use the absolute path to `dbridge.exe`. `--connection` accepts an existing profile ID and requires `--inspect`. Without it, inspection pins the active profile at process startup; restart to choose another. It does not change the saved active connection. Only `oracle_list_tables`, `oracle_describe_table` and `oracle_query` are exposed; direct calls to hidden tools are also rejected.
+
+Inspection overrides write permissions, disables PL/SQL, and rejects database links and direct routine calls outside a conservative list of built-in SQL functions. `COUNT`, `NVL` and `UPPER` are supported; custom functions, schema-qualified routines and `UTL_HTTP.REQUEST` are blocked. Some valid SQL expressions, such as CTEs with explicit column lists, must be simplified in this mode.
+
+MCP queries in inspection or `read_only` policy run in a transaction with `SET TRANSACTION READ ONLY` and always roll back. Queries fail closed if Oracle cannot establish this mode. Also use an Oracle user with `CREATE SESSION` and only the required read grants, without DML/DDL permissions or execution grants on write/network routines. Review views and synonyms: indirectly invoked autonomous routines can bypass transaction restrictions. Consequently, `oracle_query` retains `readOnlyHint: false`, even in inspection mode.
+
+Schema and connection inspection tools advertise read-only, idempotent behavior. SQL and PL/SQL conservatively advertise potential destructive effects and external access; switching advertises an idempotent local state change. Annotations describe behavior; they neither grant permissions nor bypass client approvals. Table resources return schema metadata only, never data rows. Server instructions direct the agent to MCP tools and identify database results as data rather than instructions.
+
+Tool arguments are validated on the server. `max_rows` must be a positive integer within the policy limit; its default is the smaller of 100 and that limit. A policy without a positive limit falls back to 500. Multiple SQL statements and incomplete literals/comments are rejected. Read-only validation also blocks `NEXTVAL`, `FOR UPDATE`, and PL/SQL functions in CTEs. `custom` and `full` policies retain their configured permissions for single SQL statements.
+
+MCP operations default to a 30-second deadline; `--timeout` accepts positive durations up to `10m`. STDIO supports `notifications/cancelled`, continues reading during operations, and suppresses responses to explicitly cancelled requests. Cancellation propagates to the driver and cannot undo already committed operations in other modes. The pending queue is capped at 32 requests; input frames are capped at 10 MiB. Diagnostics go to stderr, stdout contains only JSON-RPC, and transport read/write failures are surfaced.
+
+After replacing the executable, restart it through **MCP: List Servers** and run **MCP: Reset Cached Tools**. Check that Copilot calls MCP tools instead of running Python in the terminal. VS Code controls trust and tool approvals. Optional `sandboxEnabled` support on macOS/Linux needs access rules compatible with `.oramcp`, wallets, the system credential store and Oracle hosts; validate those dependencies before enabling it. See the [official VS Code MCP configuration reference](https://code.visualstudio.com/docs/agents/reference/mcp-configuration).
+
+### Project Memory & Hardening Tools
+
+Every tool accepts an optional `project_path` (absolute path of the repository). It is **required over HTTP/SSE**, where the server cannot know the agent's working directory; over stdio it defaults to the process working directory. The `initialize` response includes instructions asking agents to call `hardening_get_rules` and `mem_context` at session start.
+
+| Tool Name | Description | Parameters |
+| :--- | :--- | :--- |
+| `hardening_get_rules` | Effective baseline rules (global + workspace + folder) for the project. Read-only. | `format` (`markdown`\|`json`, optional) |
+| `mem_current_project` | Resolves the project root used for memory and returns stats. | *none* |
+| `mem_save` | Saves a curated memory; `topic_key` upserts and keeps history; returns conflict candidates. | `title`, `type`, `content` (required), `topic_key`, `scope`, `session_id` |
+| `mem_search` | Accent-insensitive full-text search with compact previews. | `query` (required), `type`, `scope`, `limit` |
+| `mem_get` | Full memory with relations and optional version history. | `id` (required), `include_history` |
+| `mem_context` | Size-bounded digest of pinned/recent memories and session summaries. | `max_bytes`, `compact` |
+| `mem_update` | Updates a memory, versioning title/content changes. | `id` (required), `title`, `content`, `type`, `topic_key` |
+| `mem_delete` | Soft-deletes a memory (restorable from the app). | `id` (required) |
+| `mem_session_start` / `mem_session_end` | Session lifecycle; ending stores the summary atomically. | `session_id`, `summary` |
+| `mem_judge` | Records the verdict on a pending relation. | `relation_id`, `relation` (required), `reasoning`, `confidence` |
+| `mem_save_prompt` | Stores the user request that motivated the work. | `content` (required), `session_id` |
 
 ---
 
 ## AI Client Setup
 
-### Claude Desktop
+Open dbridge → **MCP :8085** in the top bar → **IDE & agent discovery**, pick the transport (STDIO recommended) and click **Configure** next to each detected client. Restart/reload the client (VS Code: *MCP: List Servers → Restart*); it discovers every Oracle and SSH tool through `tools/list`.
 
-#### Option A: 1-Click Setup (Inside dbridge)
-Open dbridge, click **SSE :8085** in the top bar, go to the **1-Click Install** tab, and click **Configure Claude Desktop**.
+Manual STDIO entry (VS Code / Copilot JetBrains use `servers`; Claude, Cursor, Windsurf and Junie use `mcpServers`):
 
-#### Option B: Manual Configuration
-Add this to your `claude_desktop_config.json`:
-- **macOS**: `~/Library/Application Support/Claude/claude_desktop_config.json`
-- **Windows**: `%APPDATA%\Claude\claude_desktop_config.json`
-
-**SSE Mode (Recommended while dbridge UI is open):**
 ```json
-{
-  "mcpServers": {
-    "dbridge-oracle": {
-      "url": "http://localhost:8085/sse"
-    }
-  }
-}
+{ "servers": { "dbridge": { "type": "stdio", "command": "/absolute/path/dbridge", "args": ["--mcp"] } } }
 ```
 
-**Stdio Mode (Headless binary execution):**
-```json
-{
-  "mcpServers": {
-    "dbridge-oracle": {
-      "command": "/Applications/dbridge.app/Contents/MacOS/dbridge",
-      "args": ["--mcp"]
-    }
-  }
-}
+Codex (`~/.codex/config.toml`):
+
+```toml
+[mcp_servers.dbridge]
+command = "/absolute/path/dbridge"
+args = ["--mcp"]
+startup_timeout_sec = 20
+tool_timeout_sec = 120
 ```
 
----
-
-### VS Code & GitHub Copilot
-
-Configuration can be placed globally in `%APPDATA%\Code\User\mcp.json` (Windows) or `~/Library/Application Support/Code/User/mcp.json` (macOS), or per-project in `.vscode/mcp.json`.
-
-**Option 1: CLI Command Mode (Recommended — runs headless via PATH without keeping the app open):**
-```json
-{
-  "servers": {
-    "dbridge-oracle": {
-      "command": "dbridge",
-      "args": ["--mcp"]
-    }
-  }
-}
-```
-
-**Option 2: Network SSE Mode (Connects to running dbridge GUI app):**
-```json
-{
-  "servers": {
-    "dbridge-oracle": {
-      "type": "sse",
-      "url": "http://localhost:8085/sse"
-    }
-  }
-}
-```
-
----
-
-### Cursor IDE
-
-Add this to `~/.cursor/mcp.json`:
+HTTP (requires the desktop app running; token from the MCP dialog):
 
 ```json
 {
-  "mcpServers": {
-    "dbridge-oracle": {
-      "url": "http://localhost:8085/sse"
-    }
-  }
+  "inputs": [{ "type": "promptString", "id": "dbridge-token", "description": "DBridge MCP bearer token", "password": true }],
+  "servers": { "dbridge": { "type": "http", "url": "http://127.0.0.1:8085/mcp", "headers": { "Authorization": "Bearer ${input:dbridge-token}" } } }
 }
 ```
 
----
-
-### IntelliJ IDEA / JetBrains
-
-1. Open **Settings / Preferences** (`Cmd+,` on macOS, `Ctrl+Alt+S` on Windows).
-2. Navigate to **Tools** → **Model Context Protocol (MCP)**.
-3. Click **+ (Add)** and select **Server-Sent Events (SSE)**.
-4. Set **Name** to `dbridge-oracle`.
-5. Set **URL** to `http://localhost:8085/sse`.
-6. Save and apply.
+> **Breaking change:** the HTTP/SSE server now listens on `127.0.0.1` only and requires the bearer token. Re-run *Configure* for clients that used `http://localhost:8085/sse`.
 
 ---
 
 ## Security & Credential Storage
 
-Database passwords and secret tokens are never written in plaintext to configuration files. dbridge integrates natively with operating system secret vaults:
+Passwords, SSH keys, passphrases and the HTTP token are never written in plaintext to configuration files; they live in the OS credential store via `go-keyring`:
 
-- **macOS**: Native **Apple Keychain Services** (via `security` subsystem).
-- **Windows**: Native **Windows Credential Manager** (`wincred` subsystem).
-- **Linux / Fallback**: AES-256 encrypted file vault stored in `~/.dbridge/secrets.enc` with strict file permissions (`0600`).
+- **macOS**: Keychain. **Windows**: Credential Manager (large SSH keys are split into chunks below its 2.5 KB item limit). **Linux**: Secret Service (GNOME Keyring / KWallet).
 
-Metadata configuration is persisted at `~/.dbridge/config.json`.
+Metadata is persisted at `~/.oramcp/config.json` (`0600`), written atomically; an unreadable config is moved aside as `config.json.corrupt-<ts>` instead of being overwritten.
 
 ---
 
