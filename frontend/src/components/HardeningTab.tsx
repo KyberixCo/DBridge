@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Download, Upload } from 'lucide-react';
+import { Download, Upload } from '../icons';
 import { hardening } from '../../wailsjs/go/models';
 import { HardeningListWorkspaces, HardeningExport, HardeningImport } from '../../wailsjs/go/main/App';
 import { TacticalButton } from './atoms/TacticalButton';

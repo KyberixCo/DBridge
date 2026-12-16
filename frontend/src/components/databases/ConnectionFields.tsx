@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff } from '../../icons';
 import { models } from '../../../wailsjs/go/models';
 import { Field, Checkbox, SectionLabel, inputClass } from '../ui/form';
 import { Collapsible } from '../ui/Collapsible';

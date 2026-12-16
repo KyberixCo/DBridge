@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Loader2, ShieldCheck, PencilLine, FileText, Boxes } from 'lucide-react';
+import { Loader2, ShieldCheck, PencilLine, FileText, Boxes } from '../../icons';
 import { models } from '../../../wailsjs/go/models';
 import { TestConnection } from '../../../wailsjs/go/main/App';
 import { Modal } from '../ui/Modal';

@@ -3,8 +3,9 @@
  * Leak gate.
  *
  * Fails when a color literal or a Tailwind palette class appears outside the token
- * layer. The token layer is the `:root` block of src/style.css. `.scanlines` is a
- * declared design-essence exception and is masked before scanning.
+ * layer, or when a component imports the icon library directly instead of the icon
+ * set boundary (src/icons.ts). The token layer is the `:root` block of src/style.css.
+ * `.scanlines` is a declared design-essence exception and is masked before scanning.
  *
  * Usage: node scripts/check-leaks.mjs
  */
@@ -19,6 +20,7 @@ const HEX = /#[0-9a-fA-F]{3,8}\b/g;
 const FUNC = /\b(?:rgba?|hsla?)\s*\(/g;
 const PALETTE =
   /\b(?:bg|text|border|ring|outline|shadow|from|to|via|fill|stroke|divide|placeholder|caret|accent|decoration)-(?:white|black|slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)(?:-\d{2,3})?(?:\/\d{1,3})?\b/g;
+const ICON_IMPORT = /from\s+['"]lucide-react['"]/g;
 
 function walk(dir) {
   const out = [];
@@ -47,11 +49,14 @@ for (const file of walk(srcDir)) {
   let text = readFileSync(file, 'utf8');
   if (rel.endsWith('.css')) text = maskCss(text);
 
-  for (const [regex, kind] of [
+  const patterns = [
     [HEX, 'hex'],
     [FUNC, 'color-function'],
     [PALETTE, 'palette-class'],
-  ]) {
+  ];
+  if (!rel.endsWith('src/icons.ts')) patterns.push([ICON_IMPORT, 'icon-import']);
+
+  for (const [regex, kind] of patterns) {
     for (const match of text.matchAll(regex)) {
       const line = text.slice(0, match.index).split('\n').length;
       findings.push({ file: rel, line, kind, value: match[0] });

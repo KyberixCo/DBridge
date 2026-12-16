@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CheckCircle2, XCircle, Plus, X, RotateCcw, Save, Lock } from 'lucide-react';
+import { CheckCircle2, XCircle, Plus, X, RotateCcw, Save, Lock } from '../icons';
 import { PageHeader } from './ui/PageHeader';
 import { Button } from './ui/Button';
 import { Collapsible } from './ui/Collapsible';

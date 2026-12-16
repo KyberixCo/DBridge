@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Search, Plus, Pin } from 'lucide-react';
+import { Search, Plus, Pin } from '../../icons';
 import { memory } from '../../../wailsjs/go/models';
 import { MemoryApi, MemoryRow } from './api';
 import { BracketBadge } from '../atoms/BracketBadge';

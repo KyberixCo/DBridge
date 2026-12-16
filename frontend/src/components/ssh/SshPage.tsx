@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Server, Plus } from 'lucide-react';
+import { Server, Plus } from '../../icons';
 import { hardening, models } from '../../../wailsjs/go/models';
 import { PageHeader } from '../ui/PageHeader';
 import { Button } from '../ui/Button';

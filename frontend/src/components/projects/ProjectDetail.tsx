@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus } from '../../icons';
 import { hardening, models } from '../../../wailsjs/go/models';
 import { HardeningDeleteWorkspace } from '../../../wailsjs/go/main/App';
 import { Tabs } from '../ui/Tabs';

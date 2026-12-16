@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { RefreshCw, FolderOpen } from 'lucide-react';
+import { RefreshCw, FolderOpen } from '../../icons';
 import { models } from '../../../wailsjs/go/models';
 import { DetectMCPClients, ConfigureMCPClient, SelectWorkspaceFolder } from '../../../wailsjs/go/main/App';
 import { Button } from '../ui/Button';

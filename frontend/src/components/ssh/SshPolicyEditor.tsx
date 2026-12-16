@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ShieldAlert } from 'lucide-react';
+import { ShieldAlert } from '../../icons';
 import { models } from '../../../wailsjs/go/models';
 import { Field, Checkbox, SectionLabel, inputClass, textareaClass } from '../ui/form';
 import { Collapsible } from '../ui/Collapsible';

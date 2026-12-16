@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Activity, RefreshCw, ShieldCheck } from 'lucide-react';
+import { Activity, RefreshCw, ShieldCheck } from '../icons';
 import { ListTraces, VerifyTraces } from '../../wailsjs/go/main/App';
 import { models } from '../../wailsjs/go/models';
 import { useI18n } from '../i18n/LanguageContext';

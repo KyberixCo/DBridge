@@ -334,7 +334,7 @@ La UI está preparada para skins: todo color debe provenir de un token declarado
 ```bash
 cd frontend
 
-# Sin hex, rgba() ni clases de paleta de Tailwind fuera de la capa de tokens
+# Sin literales de color ni clases de paleta fuera de la capa de tokens, y sin imports directos de la librería de iconos
 npm run check:leaks
 
 # Cada clase de utilidad de color resuelve a un token declarado

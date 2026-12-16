@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { X, ArrowUpFromLine, Pin, PinOff, Pencil, Trash2, RotateCcw, Flame } from 'lucide-react';
+import { X, ArrowUpFromLine, Pin, PinOff, Pencil, Trash2, RotateCcw, Flame } from '../../icons';
 import { memory } from '../../../wailsjs/go/models';
 import { MemoryPromote } from '../../../wailsjs/go/main/App';
 import { MemoryApi } from './api';

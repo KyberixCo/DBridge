@@ -1,5 +1,5 @@
 import React from 'react';
-import { CheckCircle2, AlertTriangle } from 'lucide-react';
+import { CheckCircle2, AlertTriangle } from '../../icons';
 import { models } from '../../../wailsjs/go/models';
 import { useI18n } from '../../i18n/LanguageContext';
 

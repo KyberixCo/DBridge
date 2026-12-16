@@ -1,5 +1,5 @@
 import React from 'react';
-import { KeyRound, FileKey } from 'lucide-react';
+import { KeyRound, FileKey } from '../../icons';
 import { models } from '../../../wailsjs/go/models';
 import { StageSSHKeyFile } from '../../../wailsjs/go/main/App';
 import { Field, SectionLabel, inputClass, textareaClass } from '../ui/form';

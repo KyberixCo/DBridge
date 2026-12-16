@@ -1,5 +1,5 @@
 import React from 'react';
-import { CheckCircle2, Circle } from 'lucide-react';
+import { CheckCircle2, Circle } from '../../icons';
 import { Button } from '../ui/Button';
 
 export interface ChecklistItem {

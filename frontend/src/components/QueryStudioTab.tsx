@@ -20,7 +20,7 @@ import {
   Maximize2,
   Minimize2,
   Trash2,
-} from 'lucide-react';
+} from '../icons';
 import { models } from '../../wailsjs/go/models';
 import {
   ExecuteQuery,
