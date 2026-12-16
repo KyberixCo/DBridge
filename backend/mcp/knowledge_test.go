@@ -264,9 +264,10 @@ func TestKnowledgeToolsUnavailableWithoutServices(t *testing.T) {
 
 func TestUnknownKnowledgeToolDoesNotCreateMemory(t *testing.T) {
 	f := newKnowledgeFixture(t)
-	text, isErr := f.call(t, "mem_bogus", map[string]interface{}{"project_path": f.project})
-	if !isErr || !strings.Contains(text, "Unknown tool") {
-		t.Fatalf("expected unknown tool error, got %s", text)
+	payload := []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"mem_bogus","arguments":{"project_path":"` + f.project + `"}}}`)
+	raw := string(f.server.ProcessJSONRPC(context.Background(), payload, "test"))
+	if !strings.Contains(raw, "unknown or unavailable tool") {
+		t.Fatalf("expected unknown tool error, got %s", raw)
 	}
 	if _, err := os.Stat(filepath.Join(f.project, ".dbridge")); !os.IsNotExist(err) {
 		t.Fatal("unknown tool must not create .dbridge")
