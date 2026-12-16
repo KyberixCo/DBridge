@@ -57,6 +57,9 @@ func (s *Store) ImportJSON(data []byte, replace bool) (ImportResult, error) {
 		}
 		t := now()
 		for i, ws := range doc.Workspaces {
+			if ws.ID != "" && !validWorkspaceID(ws.ID) {
+				return fmt.Errorf("workspace #%d: invalid workspace id %q (letters, digits, '-' and '_' only)", i+1, ws.ID)
+			}
 			n, err := normalizeWorkspace(ws)
 			if err != nil {
 				return fmt.Errorf("workspace #%d: %w", i+1, err)
@@ -100,4 +103,15 @@ func stamp(id string, created, updated, t time.Time) (string, time.Time, time.Ti
 		updated = t
 	}
 	return id, created.UTC(), updated.UTC()
+}
+
+// validWorkspaceID reports whether id is safe to use as a project key (it
+// names the project's memory database file).
+func validWorkspaceID(id string) bool {
+	for _, r := range id {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_') {
+			return false
+		}
+	}
+	return id != ""
 }

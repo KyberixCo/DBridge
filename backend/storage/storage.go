@@ -37,6 +37,9 @@ type ConfigManager struct {
 	config    AppConfig
 	secretMgr *SecretManager
 
+	// loaded is true once a configuration file has been read successfully.
+	loaded bool
+
 	// Last observed on-disk state, used to pick up edits made by another dbridge process.
 	modTime time.Time
 	size    int64
@@ -140,18 +143,31 @@ func (cm *ConfigManager) load() error {
 
 	// Context migration: resources created before projects existed were visible
 	// to every agent, so they become global to keep that behavior.
+	// A file without the version that appears after this process already ran
+	// the current model was rewritten by an older dbridge binary: keep the known
+	// visibility and leave unknown resources project-only instead of widening
+	// access to everything.
 	if cfg.ContextModelVersion < currentContextModel {
+		downgraded := cm.loaded && cm.config.ContextModelVersion >= currentContextModel
+		connGlobal, sshGlobal := map[string]bool{}, map[string]bool{}
+		for _, c := range cm.config.Connections {
+			connGlobal[c.ID] = c.Global
+		}
+		for _, p := range cm.config.SSHProfiles {
+			sshGlobal[p.ID] = p.Global
+		}
 		for i := range cfg.Connections {
-			cfg.Connections[i].Global = true
+			cfg.Connections[i].Global = !downgraded || connGlobal[cfg.Connections[i].ID]
 		}
 		for i := range cfg.SSHProfiles {
-			cfg.SSHProfiles[i].Global = true
+			cfg.SSHProfiles[i].Global = !downgraded || sshGlobal[cfg.SSHProfiles[i].ID]
 		}
 		cfg.ContextModelVersion = currentContextModel
 		migrated = true
 	}
 
 	cm.config = cfg
+	cm.loaded = true
 
 	if migrated {
 		_ = cm.save()
