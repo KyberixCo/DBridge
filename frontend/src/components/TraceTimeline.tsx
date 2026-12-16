@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronRight } from '../icons';
 import { GetTrace } from '../../wailsjs/go/main/App';
 import { models } from '../../wailsjs/go/models';
 import { useI18n } from '../i18n/LanguageContext';

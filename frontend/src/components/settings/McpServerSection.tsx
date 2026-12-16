@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { RefreshCw, KeyRound, Eye, EyeOff } from 'lucide-react';
+import { RefreshCw, KeyRound, Eye, EyeOff } from '../../icons';
 import { models } from '../../../wailsjs/go/models';
 import { RestartMCPServer, GetMCPHTTPToken, RotateMCPHTTPToken } from '../../../wailsjs/go/main/App';
 import { Button } from '../ui/Button';

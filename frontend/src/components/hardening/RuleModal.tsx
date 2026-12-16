@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FolderOpen } from 'lucide-react';
+import { FolderOpen } from '../../icons';
 import { hardening } from '../../../wailsjs/go/models';
 import { HardeningSaveRule, HardeningSelectFolder } from '../../../wailsjs/go/main/App';
 import { TacticalButton } from '../atoms/TacticalButton';

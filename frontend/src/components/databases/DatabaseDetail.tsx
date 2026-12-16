@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Loader2, ShieldCheck, TerminalSquare, Trash2, Check } from 'lucide-react';
+import { Loader2, ShieldCheck, TerminalSquare, Trash2, Check } from '../../icons';
 import { hardening, models } from '../../../wailsjs/go/models';
 import { TestConnection } from '../../../wailsjs/go/main/App';
 import { Tabs } from '../ui/Tabs';

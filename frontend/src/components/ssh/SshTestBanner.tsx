@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShieldCheck, ShieldAlert } from 'lucide-react';
+import { ShieldCheck, ShieldAlert } from '../../icons';
 import { models } from '../../../wailsjs/go/models';
 import { Button } from '../ui/Button';
 import { useI18n } from '../../i18n/LanguageContext';

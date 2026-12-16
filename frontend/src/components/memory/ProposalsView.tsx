@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, X } from 'lucide-react';
+import { Check, X } from '../../icons';
 import { memory } from '../../../wailsjs/go/models';
 import { MemoryApproveProposal, MemoryRejectProposal } from '../../../wailsjs/go/main/App';
 import { useI18n } from '../../i18n/LanguageContext';

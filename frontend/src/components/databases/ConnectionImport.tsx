@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { FolderOpen, Check } from 'lucide-react';
+import { FolderOpen, Check } from '../../icons';
 import { models } from '../../../wailsjs/go/models';
 import {
   SelectTNSFile,

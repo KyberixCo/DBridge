@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Activity, Trash2, X, ShieldCheck } from 'lucide-react';
+import { Activity, Trash2, X, ShieldCheck } from '../icons';
 import { PageHeader } from './ui/PageHeader';
 import { Button } from './ui/Button';
 import { Segmented } from './ui/Segmented';

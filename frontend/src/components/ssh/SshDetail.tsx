@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Loader2, ShieldCheck, Trash2, Fingerprint, KeyRound, Lock } from 'lucide-react';
+import { Loader2, ShieldCheck, Trash2, Fingerprint, KeyRound, Lock } from '../../icons';
 import { hardening, models } from '../../../wailsjs/go/models';
 import { TestSSHProfile, TrustSSHHostKey, SetSSHProfileMCPEnabled } from '../../../wailsjs/go/main/App';
 import { Tabs } from '../ui/Tabs';

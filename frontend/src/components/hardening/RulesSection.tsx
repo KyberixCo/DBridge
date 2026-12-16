@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Plus, Pencil, Trash2 } from 'lucide-react';
+import { Plus, Pencil, Trash2 } from '../../icons';
 import { hardening } from '../../../wailsjs/go/models';
 import { HardeningListRules, HardeningSetRuleEnabled, HardeningDeleteRule } from '../../../wailsjs/go/main/App';
 import { BracketBadge } from '../atoms/BracketBadge';

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FolderOpen, Eye } from 'lucide-react';
+import { FolderOpen, Eye } from '../../icons';
 import { hardening } from '../../../wailsjs/go/models';
 import { HardeningPreview, HardeningSelectFolder } from '../../../wailsjs/go/main/App';
 import { BracketBadge } from '../atoms/BracketBadge';

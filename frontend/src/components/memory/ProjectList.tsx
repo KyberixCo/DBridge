@@ -1,5 +1,5 @@
 import React from 'react';
-import { FolderPlus, Trash2, FolderGit2 } from 'lucide-react';
+import { FolderPlus, Trash2, FolderGit2 } from '../../icons';
 import { memory } from '../../../wailsjs/go/models';
 import { BracketBadge } from '../atoms/BracketBadge';
 import { TacticalButton } from '../atoms/TacticalButton';

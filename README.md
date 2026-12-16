@@ -333,7 +333,7 @@ The UI is skin-ready: every color must come from a token declared in `frontend/s
 ```bash
 cd frontend
 
-# No hex, rgba() or Tailwind palette classes outside the token layer
+# No color literals or palette classes outside the token layer, and no direct icon-library imports
 npm run check:leaks
 
 # Every color utility class resolves to a declared token

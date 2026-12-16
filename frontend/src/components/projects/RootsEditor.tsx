@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FolderOpen, X } from 'lucide-react';
+import { FolderOpen, X } from '../../icons';
 import { HardeningSelectFolder } from '../../../wailsjs/go/main/App';
 import { Button } from '../ui/Button';
 import { inputClass } from '../ui/form';
