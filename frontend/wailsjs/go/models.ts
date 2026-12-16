@@ -97,6 +97,9 @@ export namespace hardening {
 	    name: string;
 	    description: string;
 	    roots: string[];
+	    connectionIds: string[];
+	    sshProfileIds: string[];
+	    defaultConnectionId: string;
 	    // Go type: time
 	    createdAt: any;
 	    // Go type: time
@@ -112,6 +115,9 @@ export namespace hardening {
 	        this.name = source["name"];
 	        this.description = source["description"];
 	        this.roots = source["roots"];
+	        this.connectionIds = source["connectionIds"];
+	        this.sshProfileIds = source["sshProfileIds"];
+	        this.defaultConnectionId = source["defaultConnectionId"];
 	        this.createdAt = this.convertValues(source["createdAt"], null);
 	        this.updatedAt = this.convertValues(source["updatedAt"], null);
 	    }
@@ -212,6 +218,133 @@ export namespace hardening {
 
 }
 
+export namespace main {
+	
+	export class MemoryChainInfo {
+	    path: string;
+	    // Go type: memory
+	    repo?: any;
+	    project?: hardening.Workspace;
+	    levels: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new MemoryChainInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.repo = this.convertValues(source["repo"], null);
+	        this.project = this.convertValues(source["project"], hardening.Workspace);
+	        this.levels = source["levels"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class MemoryLayerRef {
+	    level: string;
+	    path: string;
+	    projectId: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new MemoryLayerRef(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.level = source["level"];
+	        this.path = source["path"];
+	        this.projectId = source["projectId"];
+	    }
+	}
+
+}
+
+export namespace memlayers {
+	
+	export class Item {
+	    id: number;
+	    sessionId: string;
+	    type: string;
+	    title: string;
+	    content: string;
+	    scope: string;
+	    status: string;
+	    topicKey: string;
+	    revisionCount: number;
+	    duplicateCount: number;
+	    pinned: boolean;
+	    // Go type: time
+	    createdAt: any;
+	    // Go type: time
+	    updatedAt: any;
+	    // Go type: time
+	    lastSeenAt: any;
+	    // Go type: time
+	    deletedAt?: any;
+	    layer: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Item(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.sessionId = source["sessionId"];
+	        this.type = source["type"];
+	        this.title = source["title"];
+	        this.content = source["content"];
+	        this.scope = source["scope"];
+	        this.status = source["status"];
+	        this.topicKey = source["topicKey"];
+	        this.revisionCount = source["revisionCount"];
+	        this.duplicateCount = source["duplicateCount"];
+	        this.pinned = source["pinned"];
+	        this.createdAt = this.convertValues(source["createdAt"], null);
+	        this.updatedAt = this.convertValues(source["updatedAt"], null);
+	        this.lastSeenAt = this.convertValues(source["lastSeenAt"], null);
+	        this.deletedAt = this.convertValues(source["deletedAt"], null);
+	        this.layer = source["layer"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
 export namespace memory {
 	
 	export class Candidate {
@@ -239,6 +372,7 @@ export namespace memory {
 	    type: string;
 	    scope: string;
 	    includeDeleted: boolean;
+	    status: string;
 	    limit: number;
 	    offset: number;
 	
@@ -252,6 +386,7 @@ export namespace memory {
 	        this.type = source["type"];
 	        this.scope = source["scope"];
 	        this.includeDeleted = source["includeDeleted"];
+	        this.status = source["status"];
 	        this.limit = source["limit"];
 	        this.offset = source["offset"];
 	    }
@@ -263,6 +398,7 @@ export namespace memory {
 	    title: string;
 	    content: string;
 	    scope: string;
+	    status: string;
 	    topicKey: string;
 	    revisionCount: number;
 	    duplicateCount: number;
@@ -288,6 +424,7 @@ export namespace memory {
 	        this.title = source["title"];
 	        this.content = source["content"];
 	        this.scope = source["scope"];
+	        this.status = source["status"];
 	        this.topicKey = source["topicKey"];
 	        this.revisionCount = source["revisionCount"];
 	        this.duplicateCount = source["duplicateCount"];
@@ -486,6 +623,7 @@ export namespace memory {
 	    content: string;
 	    scope: string;
 	    topicKey: string;
+	    proposed: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new SaveInput(source);
@@ -499,6 +637,7 @@ export namespace memory {
 	        this.content = source["content"];
 	        this.scope = source["scope"];
 	        this.topicKey = source["topicKey"];
+	        this.proposed = source["proposed"];
 	    }
 	}
 	export class SaveResult {
@@ -581,6 +720,7 @@ export namespace memory {
 	}
 	export class Stats {
 	    observations: number;
+	    proposed: number;
 	    deleted: number;
 	    sessions: number;
 	    openSessions: number;
@@ -595,6 +735,7 @@ export namespace memory {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.observations = source["observations"];
+	        this.proposed = source["proposed"];
 	        this.deleted = source["deleted"];
 	        this.sessions = source["sessions"];
 	        this.openSessions = source["openSessions"];
@@ -764,6 +905,7 @@ export namespace models {
 	    password: string;
 	    ssl: boolean;
 	    walletPath: string;
+	    global: boolean;
 	    // Go type: time
 	    createdAt: any;
 	    // Go type: time
@@ -786,6 +928,7 @@ export namespace models {
 	        this.password = source["password"];
 	        this.ssl = source["ssl"];
 	        this.walletPath = source["walletPath"];
+	        this.global = source["global"];
 	        this.createdAt = this.convertValues(source["createdAt"], null);
 	        this.updatedAt = this.convertValues(source["updatedAt"], null);
 	    }
@@ -982,6 +1125,7 @@ export namespace models {
 	    // Go type: time
 	    hostKeyTrustedAt?: any;
 	    mcpEnabled: boolean;
+	    global: boolean;
 	    description: string;
 	    policy: SSHPolicy;
 	    // Go type: time
@@ -1017,6 +1161,7 @@ export namespace models {
 	        this.hostKeyAlgorithm = source["hostKeyAlgorithm"];
 	        this.hostKeyTrustedAt = this.convertValues(source["hostKeyTrustedAt"], null);
 	        this.mcpEnabled = source["mcpEnabled"];
+	        this.global = source["global"];
 	        this.description = source["description"];
 	        this.policy = this.convertValues(source["policy"], SSHPolicy);
 	        this.createdAt = this.convertValues(source["createdAt"], null);

@@ -3,6 +3,8 @@
 import {models} from '../models';
 import {hardening} from '../models';
 import {memory} from '../models';
+import {main} from '../models';
+import {memlayers} from '../models';
 import {sshbridge} from '../models';
 
 export function ClearAuditLogs():Promise<void>;
@@ -69,6 +71,10 @@ export function HardeningSelectFolder():Promise<string>;
 
 export function HardeningSetRuleEnabled(arg1:string,arg2:boolean):Promise<void>;
 
+export function MemoryApproveProposal(arg1:number):Promise<memory.Observation>;
+
+export function MemoryContextChain(arg1:string):Promise<main.MemoryChainInfo>;
+
 export function MemoryDelete(arg1:string,arg2:number,arg3:boolean):Promise<void>;
 
 export function MemoryForgetProject(arg1:string):Promise<void>;
@@ -77,11 +83,35 @@ export function MemoryGet(arg1:string,arg2:number):Promise<memory.ObservationDet
 
 export function MemoryJudge(arg1:string,arg2:string,arg3:string,arg4:string):Promise<void>;
 
+export function MemoryLayerDelete(arg1:main.MemoryLayerRef,arg2:number,arg3:boolean):Promise<void>;
+
+export function MemoryLayerGet(arg1:main.MemoryLayerRef,arg2:number):Promise<memory.ObservationDetail>;
+
+export function MemoryLayerList(arg1:main.MemoryLayerRef,arg2:memory.ListInput):Promise<Array<memory.Observation>>;
+
+export function MemoryLayerRestore(arg1:main.MemoryLayerRef,arg2:number):Promise<void>;
+
+export function MemoryLayerSave(arg1:main.MemoryLayerRef,arg2:memory.SaveInput):Promise<memory.SaveResult>;
+
+export function MemoryLayerSetPinned(arg1:main.MemoryLayerRef,arg2:number,arg3:boolean):Promise<void>;
+
+export function MemoryLayerStats(arg1:main.MemoryLayerRef):Promise<memory.Stats>;
+
+export function MemoryLayerUpdate(arg1:main.MemoryLayerRef,arg2:number,arg3:memory.UpdateInput):Promise<memory.Observation>;
+
 export function MemoryList(arg1:string,arg2:memory.ListInput):Promise<Array<memory.Observation>>;
+
+export function MemoryListInherited(arg1:string,arg2:memory.ListInput):Promise<Array<memlayers.Item>>;
 
 export function MemoryListProjects():Promise<Array<memory.ProjectInfo>>;
 
 export function MemoryOpenProject(arg1:string):Promise<memory.ProjectInfo>;
+
+export function MemoryPromote(arg1:main.MemoryLayerRef,arg2:number):Promise<memory.Observation>;
+
+export function MemoryProposals():Promise<Array<memory.Observation>>;
+
+export function MemoryRejectProposal(arg1:number):Promise<void>;
 
 export function MemoryRelations(arg1:string,arg2:string,arg3:number):Promise<Array<memory.Relation>>;
 
@@ -142,6 +172,10 @@ export function SelectTNSFile():Promise<string>;
 export function SelectWorkspaceFolder():Promise<string>;
 
 export function SetActiveConnection(arg1:string):Promise<void>;
+
+export function SetConnectionGlobal(arg1:string,arg2:boolean):Promise<void>;
+
+export function SetSSHGlobal(arg1:string,arg2:boolean):Promise<void>;
 
 export function SetSSHProfileMCPEnabled(arg1:string,arg2:boolean):Promise<models.SSHProfile>;
 
