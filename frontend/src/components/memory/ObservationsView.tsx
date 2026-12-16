@@ -70,9 +70,9 @@ export const ObservationsView: React.FC<Props> = ({ api, canCreate = true, onCha
   return (
     <div className="flex-1 flex min-h-0">
       <div className="flex-1 flex flex-col min-w-0 min-h-0">
-        <div className="p-3 border-b border-[#2e2e2e] flex flex-wrap items-center gap-2">
+        <div className="p-3 border-b border-border flex flex-wrap items-center gap-2">
           <div className="relative flex-1 min-w-[12rem]">
-            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[#a7a49c]" />
+            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-fg-muted" />
             <input
               className={`${inputClass} pl-8`}
               placeholder={t.memory.searchPlaceholder}
@@ -93,7 +93,7 @@ export const ObservationsView: React.FC<Props> = ({ api, canCreate = true, onCha
               <option value="personal">{t.memory.scopePersonal}</option>
             </select>
           )}
-          <label className="flex items-center gap-1.5 text-[11px] font-mono text-[#a7a49c] cursor-pointer">
+          <label className="flex items-center gap-1.5 text-[11px] font-mono text-fg-muted cursor-pointer">
             <input type="checkbox" checked={includeDeleted} onChange={(e) => setIncludeDeleted(e.target.checked)} />
             {t.memory.includeDeleted}
           </label>
@@ -113,8 +113,8 @@ export const ObservationsView: React.FC<Props> = ({ api, canCreate = true, onCha
         {error && <div className="p-3"><InlineError message={error} /></div>}
         <div className="flex-1 overflow-y-auto">
           <table className="w-full text-xs font-mono">
-            <thead className="sticky top-0 bg-[#050505] text-[10px] text-[#a7a49c] uppercase tracking-wider">
-              <tr className="border-b border-[#2e2e2e]">
+            <thead className="sticky top-0 bg-bg text-[10px] text-fg-muted uppercase tracking-wider">
+              <tr className="border-b border-border">
                 {api.inherited && <th className="text-left px-3 py-2">{t.shell.ctx.memory.layerBadge}</th>}
                 <th className="text-left px-3 py-2">{t.memory.colType}</th>
                 <th className="text-left px-3 py-2">{t.memory.colTitle}</th>
@@ -128,8 +128,8 @@ export const ObservationsView: React.FC<Props> = ({ api, canCreate = true, onCha
                 <tr
                   key={`${o.layer || ''}:${o.id}`}
                   onClick={api.inherited ? undefined : () => setSelected({ id: o.id, layer: o.layer || 'repo' })}
-                  className={`border-b border-[#1e1e1e] ${api.inherited ? '' : 'cursor-pointer'} hover:bg-[#141414] ${
-                    selected?.id === o.id && selected.layer === (o.layer || 'repo') ? 'bg-[#141414]' : ''
+                  className={`border-b border-border-subtle ${api.inherited ? '' : 'cursor-pointer'} hover:bg-surface-3 ${
+                    selected?.id === o.id && selected.layer === (o.layer || 'repo') ? 'bg-surface-3' : ''
                   } ${o.deletedAt ? 'opacity-50' : api.inherited && o.layer !== 'repo' ? 'opacity-60' : ''}`}
                 >
                   {api.inherited && (
@@ -138,7 +138,7 @@ export const ObservationsView: React.FC<Props> = ({ api, canCreate = true, onCha
                     </td>
                   )}
                   <td className="px-3 py-2"><BracketBadge label={o.type} variant="cyan" /></td>
-                  <td className="px-3 py-2 text-[#f2efe6]">
+                  <td className="px-3 py-2 text-fg">
                     {api.inherited ? (
                       <details>
                         <summary className="cursor-pointer">{o.title}</summary>
@@ -146,21 +146,21 @@ export const ObservationsView: React.FC<Props> = ({ api, canCreate = true, onCha
                       </details>
                     ) : (
                       <span className="inline-flex items-center gap-1.5">
-                        {o.pinned && <Pin className="w-3 h-3 text-[#d9ff3f]" />}
+                        {o.pinned && <Pin className="w-3 h-3 text-accent" />}
                         {o.title}
                         {o.deletedAt && <BracketBadge label={t.memory.deleted} variant="danger" />}
                       </span>
                     )}
                   </td>
-                  <td className="px-3 py-2 text-[#a7a49c]">{o.topicKey || '—'}</td>
-                  <td className="px-3 py-2 text-[#a7a49c]">{o.revisionCount}</td>
-                  <td className="px-3 py-2 text-[#a7a49c] whitespace-nowrap">{formatDate(o.updatedAt)}</td>
+                  <td className="px-3 py-2 text-fg-muted">{o.topicKey || '—'}</td>
+                  <td className="px-3 py-2 text-fg-muted">{o.revisionCount}</td>
+                  <td className="px-3 py-2 text-fg-muted whitespace-nowrap">{formatDate(o.updatedAt)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
           {items.length === 0 && !error && (
-            <p className="p-4 text-xs font-mono text-[#a7a49c]">{t.memory.noObservations}</p>
+            <p className="p-4 text-xs font-mono text-fg-muted">{t.memory.noObservations}</p>
           )}
         </div>
       </div>

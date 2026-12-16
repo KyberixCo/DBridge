@@ -76,8 +76,8 @@ export const ClientsSection: React.FC<Props> = ({ inspectionMode, noSsh, onInspe
     <section className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          {!embedded && <h3 className="text-sm font-mono font-black text-[#f2efe6]">{t.clients.title}</h3>}
-          <p className="text-xs font-mono text-[#a7a49c] mt-1 max-w-2xl leading-relaxed">{embedded ? t.shell.ctx.projects.agentDesc : t.clients.desc}</p>
+          {!embedded && <h3 className="text-sm font-mono font-black text-fg">{t.clients.title}</h3>}
+          <p className="text-xs font-mono text-fg-muted mt-1 max-w-2xl leading-relaxed">{embedded ? t.shell.ctx.projects.agentDesc : t.clients.desc}</p>
         </div>
         <Button variant="ghost" size="sm" onClick={refresh} icon={<RefreshCw className="w-3.5 h-3.5" />}>
           {t.shell.common.refresh}
@@ -85,7 +85,7 @@ export const ClientsSection: React.FC<Props> = ({ inspectionMode, noSsh, onInspe
       </div>
 
       {roots.length > 0 && (
-        <label className="flex items-center gap-2 text-[11px] font-mono text-[#a7a49c]">
+        <label className="flex items-center gap-2 text-[11px] font-mono text-fg-muted">
           {roots.length > 1 ? t.shell.ctx.projects.agentPickRoot : t.shell.ctx.projects.agentFolder('')}
           {roots.length > 1 ? (
             <select className={`${inputClass} !w-auto max-w-md`} value={chosenRoot} onChange={(e) => setRootChoice(e.target.value)}>
@@ -95,13 +95,13 @@ export const ClientsSection: React.FC<Props> = ({ inspectionMode, noSsh, onInspe
               <option value={PICK}>{t.shell.ctx.projects.agentOtherFolder}</option>
             </select>
           ) : (
-            <span className="text-[#f2efe6] break-all">{roots[0]}</span>
+            <span className="text-fg break-all">{roots[0]}</span>
           )}
         </label>
       )}
 
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <div className="flex items-center gap-2 text-[11px] font-mono text-[#a7a49c]">
+        <div className="flex items-center gap-2 text-[11px] font-mono text-fg-muted">
           {t.clients.transport}
           <Segmented
             size="sm"
@@ -117,17 +117,17 @@ export const ClientsSection: React.FC<Props> = ({ inspectionMode, noSsh, onInspe
         <Checkbox checked={noSsh || inspectionMode} disabled={inspectionMode} onChange={onNoSshChange} label={t.clients.noSsh} />
       </div>
 
-      <div className="divide-y divide-[#1a1a1a] border border-[#1f1f1f]">
+      <div className="divide-y divide-border-subtle border border-border-subtle">
         {clients.map((c) => (
           <div key={c.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="text-xs font-mono font-bold text-[#f2efe6] truncate">{c.name}</span>
+                <span className="text-xs font-mono font-bold text-fg truncate">{c.name}</span>
                 <StatusPill tone={c.configured ? 'ok' : c.detected ? 'info' : 'neutral'}>
                   {c.configured ? t.clients.configured : c.detected ? t.clients.detected : t.clients.notDetected}
                 </StatusPill>
               </div>
-              <div className="text-[10px] font-mono text-[#706e68] truncate" title={c.configPath || c.description}>
+              <div className="text-[10px] font-mono text-fg-subtle truncate" title={c.configPath || c.description}>
                 {c.configPath || c.description}
               </div>
             </div>

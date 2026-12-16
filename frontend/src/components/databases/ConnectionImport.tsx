@@ -22,7 +22,7 @@ interface Props {
 }
 
 const selectClass =
-  'w-full bg-[#0f0f0f] border border-[#d9ff3f]/60 px-2.5 py-1.5 text-[#f2efe6] text-xs font-mono focus:outline-none cursor-pointer';
+  'w-full bg-surface-1 border border-accent/60 px-2.5 py-1.5 text-fg text-xs font-mono focus:outline-none cursor-pointer';
 
 /** TNS / DBeaver import, extracted from the old connection modal. */
 export const ConnectionImport: React.FC<Props> = ({ source, onApply }) => {
@@ -105,7 +105,7 @@ export const ConnectionImport: React.FC<Props> = ({ source, onApply }) => {
             type="button"
             onClick={() => loadPath(detected[0])}
             title={detected[0]}
-            className="text-[11px] font-mono text-[#d9ff3f] hover:underline cursor-pointer truncate max-w-[280px]"
+            className="text-[11px] font-mono text-accent hover:underline cursor-pointer truncate max-w-[280px]"
           >
             {source === 'tns' ? `${t.modal.tnsDetectedLabel} ${detected[0].split('/').pop()}` : `${t.modal.dbeaverDetectedLabel} ${t.shell.databases.autoDetect}`}
           </button>
@@ -148,9 +148,9 @@ export const ConnectionImport: React.FC<Props> = ({ source, onApply }) => {
         </select>
       )}
 
-      <p className="text-[10px] font-mono text-[#706e68]">{source === 'tns' ? t.modal.tnsNotice : t.modal.dbeaverNotice}</p>
+      <p className="text-[10px] font-mono text-fg-subtle">{source === 'tns' ? t.modal.tnsNotice : t.modal.dbeaverNotice}</p>
       {notice && (
-        <div className="flex items-center gap-1.5 text-[11px] text-[#d9ff3f] font-mono">
+        <div className="flex items-center gap-1.5 text-[11px] text-accent font-mono">
           <Check className="w-3 h-3 shrink-0" />
           <span>{notice}</span>
         </div>

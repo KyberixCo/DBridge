@@ -34,15 +34,15 @@ export const RootsEditor: React.FC<Props> = ({ roots, onChange, onError }) => {
 
   return (
     <div className="space-y-2">
-      {roots.length === 0 && <p className="text-[11px] font-mono text-[#706e68]">{t.shell.ctx.projects.noRepos}</p>}
+      {roots.length === 0 && <p className="text-[11px] font-mono text-fg-subtle">{t.shell.ctx.projects.noRepos}</p>}
       {roots.map((r) => (
-        <div key={r} className="flex items-center justify-between gap-2 px-2.5 py-1.5 bg-[#080808] border border-[#1f1f1f] text-xs font-mono">
-          <span className="break-all text-[#f2efe6]">{r}</span>
+        <div key={r} className="flex items-center justify-between gap-2 px-2.5 py-1.5 bg-surface-1 border border-border-subtle text-xs font-mono">
+          <span className="break-all text-fg">{r}</span>
           <button
             type="button"
             title={t.shell.ctx.projects.removeRepo}
             onClick={() => onChange(roots.filter((x) => x !== r))}
-            className="text-[#a7a49c] hover:text-[#fb7185] cursor-pointer shrink-0"
+            className="text-fg-muted hover:text-danger-soft cursor-pointer shrink-0"
           >
             <X className="w-3.5 h-3.5" />
           </button>

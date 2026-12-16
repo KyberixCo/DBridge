@@ -67,12 +67,12 @@ export const ProjectOverviewTab: React.FC<Props> = ({ project, connections, sshP
       </div>
       <div className="space-y-2">
         <SectionLabel>{c.repos}</SectionLabel>
-        <p className="text-[10px] font-mono text-[#706e68]">{c.reposHint}</p>
+        <p className="text-[10px] font-mono text-fg-subtle">{c.reposHint}</p>
         <RootsEditor roots={roots} onChange={setRoots} onError={setError} />
       </div>
       <InlineError message={error} />
       <InlineNotice message={notice} />
-      <div className="flex items-center justify-between pt-3 border-t border-[#1f1f1f]">
+      <div className="flex items-center justify-between pt-3 border-t border-border-subtle">
         <Button variant="danger" onClick={onDelete}>{c.delete}</Button>
         <Button variant="primary" disabled={busy || !dirty} onClick={save}>{busy ? c.saving : c.save}</Button>
       </div>

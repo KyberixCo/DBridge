@@ -13,8 +13,8 @@ export const BracketBadge: React.FC<BracketBadgeProps> = ({
 }) => {
   if (variant === 'solid-acid') {
     return (
-      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 font-mono text-[10px] font-black uppercase bg-[#d9ff3f] text-[#050505]">
-        {pulse && <span className="w-1.5 h-1.5 bg-[#050505] animate-ping shrink-0" />}
+      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 font-mono text-[10px] font-black uppercase bg-accent text-fg-on-accent">
+        {pulse && <span className="w-1.5 h-1.5 bg-bg animate-ping shrink-0" />}
         <span>{label}</span>
       </span>
     )
@@ -22,22 +22,22 @@ export const BracketBadge: React.FC<BracketBadgeProps> = ({
 
   if (variant === 'solid-crimson') {
     return (
-      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 font-mono text-[10px] font-black uppercase bg-[#e11d48] text-white">
-        {pulse && <span className="w-1.5 h-1.5 bg-white animate-ping shrink-0" />}
+      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 font-mono text-[10px] font-black uppercase bg-danger text-fg-on-danger">
+        {pulse && <span className="w-1.5 h-1.5 bg-fg-on-danger animate-ping shrink-0" />}
         <span>{label}</span>
       </span>
     )
   }
 
   const colorClasses = {
-    acid: "text-[#d9ff3f] border-[#383838] bg-[#0c0c0c]",
-    mint: "text-[#00ea8d] border-[#383838] bg-[#0c0c0c]",
-    purple: "text-[#a855f7] border-[#383838] bg-[#0c0c0c]",
-    amber: "text-[#fbbf24] border-[#383838] bg-[#0c0c0c]",
-    cyan: "text-[#38bdf8] border-[#383838] bg-[#0c0c0c]",
-    danger: "text-[#f87171] border-[#383838] bg-[#0c0c0c]",
-    dim: "text-[#a7a49c] border-[#262626] bg-[#0c0c0c]",
-  }[variant] || "text-[#d9ff3f] border-[#383838] bg-[#0c0c0c]"
+    acid: "text-accent border-border-strong bg-surface-1",
+    mint: "text-success border-border-strong bg-surface-1",
+    purple: "text-accent-2 border-border-strong bg-surface-1",
+    amber: "text-warn border-border-strong bg-surface-1",
+    cyan: "text-info border-border-strong bg-surface-1",
+    danger: "text-danger-soft border-border-strong bg-surface-1",
+    dim: "text-fg-muted border-border bg-surface-1",
+  }[variant] || "text-accent border-border-strong bg-surface-1"
 
   return (
     <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 font-mono text-[10px] font-extrabold uppercase border ${colorClasses}`}>

@@ -110,10 +110,10 @@ export const DatabaseDetail: React.FC<Props> = ({
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <h3 className="text-base font-black font-mono text-[#f2efe6] truncate">{connection.name}</h3>
+            <h3 className="text-base font-black font-mono text-fg truncate">{connection.name}</h3>
             {isActive && <StatusPill tone="ok">{t.common.active}</StatusPill>}
           </div>
-          <p className="text-xs font-mono text-[#706e68] mt-0.5">
+          <p className="text-xs font-mono text-fg-subtle mt-0.5">
             {connection.username}@{connection.host}:{connection.port}
           </p>
         </div>
@@ -172,7 +172,7 @@ export const DatabaseDetail: React.FC<Props> = ({
         <div className="space-y-5 max-w-xl">
           <ConnectionFields value={draft} onChange={(patch) => setDraft((prev) => patchConnection(prev, patch))} />
           <InlineError message={error} />
-          <div className="flex items-center justify-between pt-4 border-t border-[#1f1f1f]">
+          <div className="flex items-center justify-between pt-4 border-t border-border-subtle">
             <Button variant="danger" icon={<Trash2 className="w-3.5 h-3.5" />} onClick={handleDelete}>
               {t.common.delete}
             </Button>

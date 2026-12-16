@@ -51,14 +51,14 @@ export const ManualConfigSection: React.FC<Props> = ({ status, inspectionMode, n
       />
       {tab === 'vscode' && (
         <div className="space-y-3 pt-2">
-          <p className="text-xs font-mono text-[#a7a49c]">{t.mcpModal.vscodeGuideStep1}</p>
+          <p className="text-xs font-mono text-fg-muted">{t.mcpModal.vscodeGuideStep1}</p>
           <CodeBlock label={t.mcpModal.vscodeModeCommand} code={json(vsCodeCommand)} />
           <CodeBlock label={t.mcpModal.vscodeModeSse} code={json(vsCodeHttp)} />
         </div>
       )}
       {tab === 'intellij' && (
         <div className="space-y-3 pt-2">
-          <ol className="list-decimal pl-4 space-y-1 text-xs font-mono text-[#a7a49c]">
+          <ol className="list-decimal pl-4 space-y-1 text-xs font-mono text-fg-muted">
             <li>{t.mcpModal.intellijStep1}</li>
             <li>{t.mcpModal.intellijStep2}</li>
             <li>{t.mcpModal.intellijStep3}</li>
@@ -68,7 +68,7 @@ export const ManualConfigSection: React.FC<Props> = ({ status, inspectionMode, n
       )}
       {tab === 'claude' && (
         <div className="space-y-3 pt-2">
-          <p className="text-xs font-mono text-[#a7a49c]">{t.mcpModal.claudeGuideDesc}</p>
+          <p className="text-xs font-mono text-fg-muted">{t.mcpModal.claudeGuideDesc}</p>
           <CodeBlock code={json(stdioServers)} />
           <CodeBlock label="OpenAI Codex · ~/.codex/config.toml" code={codexToml} />
         </div>

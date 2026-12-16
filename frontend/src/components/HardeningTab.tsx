@@ -92,8 +92,8 @@ export const HardeningTab: React.FC<{ onWorkspacesChanged?: () => void }> = ({ o
 
       {importOpen && (
         <Modal title={t.hardening.importTitle} onClose={() => setImportOpen(false)}>
-          <p className="text-[#a7a49c]">{t.hardening.importDesc}</p>
-          <p className="text-[#fbbf24]">{t.hardening.importReplaceWarn}</p>
+          <p className="text-fg-muted">{t.hardening.importDesc}</p>
+          <p className="text-warn">{t.hardening.importReplaceWarn}</p>
           <div className="flex justify-end gap-2">
             <TacticalButton size="sm" variant="ghost" onClick={() => setImportOpen(false)}>{t.hardening.cancelBtn}</TacticalButton>
             <TacticalButton size="sm" variant="crimson" onClick={() => doImport(true)}>{t.hardening.importReplace}</TacticalButton>

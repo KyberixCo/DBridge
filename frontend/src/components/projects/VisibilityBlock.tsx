@@ -33,13 +33,13 @@ export const VisibilityBlock: React.FC<Props> = ({ global, linkedProjects, onTog
   return (
     <div className="space-y-3">
       <SectionLabel>{v.title}</SectionLabel>
-      <div className="p-3 border border-[#1f1f1f]">
+      <div className="p-3 border border-border-subtle">
         <Checkbox checked={global} disabled={busy} onChange={toggle} label={v.globalToggle} hint={v.globalHint} />
       </div>
       <div className="space-y-1.5">
-        <span className="text-[10px] font-mono text-[#706e68]">{v.linkedIn}</span>
+        <span className="text-[10px] font-mono text-fg-subtle">{v.linkedIn}</span>
         {linkedProjects.length === 0 ? (
-          <p className="text-xs font-mono text-[#706e68]">{v.notLinked}</p>
+          <p className="text-xs font-mono text-fg-subtle">{v.notLinked}</p>
         ) : (
           <ul className="flex flex-wrap gap-2">
             {linkedProjects.map((p) => (
@@ -47,7 +47,7 @@ export const VisibilityBlock: React.FC<Props> = ({ global, linkedProjects, onTog
                 <button
                   onClick={() => onOpenProject(p.id)}
                   title={v.openProject}
-                  className="px-2 py-0.5 border border-[#262626] text-[11px] font-mono text-[#d9ff3f] hover:border-[#d9ff3f] cursor-pointer"
+                  className="px-2 py-0.5 border border-border text-[11px] font-mono text-accent hover:border-accent cursor-pointer"
                 >
                   {p.name}
                 </button>

@@ -128,7 +128,7 @@ export const SshDetail: React.FC<Props> = ({ profile, auditLogs, autoTest, onSav
   const hostLogs = auditLogs.filter((l) => auditMatchesHost(l, profile)).slice(0, 50);
 
   const saveBar = (
-    <div className="flex items-center justify-between pt-4 border-t border-[#1f1f1f]">
+    <div className="flex items-center justify-between pt-4 border-t border-border-subtle">
       <Button variant="danger" icon={<Trash2 className="w-3.5 h-3.5" />} onClick={remove}>
         {t.common.delete}
       </Button>
@@ -143,13 +143,13 @@ export const SshDetail: React.FC<Props> = ({ profile, auditLogs, autoTest, onSav
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <h3 className="text-base font-black font-mono text-[#f2efe6] truncate">{profile.name}</h3>
+            <h3 className="text-base font-black font-mono text-fg truncate">{profile.name}</h3>
             <StatusPill tone={mode === 'full' ? 'danger' : mode === 'allowlist' ? 'info' : 'ok'}>{modeLabel}</StatusPill>
           </div>
-          <p className="text-xs font-mono text-[#706e68] mt-0.5">
+          <p className="text-xs font-mono text-fg-subtle mt-0.5">
             {profile.username}@{profile.host}:{profile.port || 22}
           </p>
-          {profile.description && <p className="text-xs font-mono text-[#a7a49c] mt-1">{profile.description}</p>}
+          {profile.description && <p className="text-xs font-mono text-fg-muted mt-1">{profile.description}</p>}
         </div>
       </div>
 
@@ -166,7 +166,7 @@ export const SshDetail: React.FC<Props> = ({ profile, auditLogs, autoTest, onSav
 
       {tab === 'overview' && (
         <div className="space-y-5 max-w-xl">
-          <div className="p-3 border border-[#1f1f1f]">
+          <div className="p-3 border border-border-subtle">
             <Checkbox
               checked={profile.mcpEnabled}
               onChange={toggleExpose}
@@ -190,18 +190,18 @@ export const SshDetail: React.FC<Props> = ({ profile, auditLogs, autoTest, onSav
               </InfoRow>
               <InfoRow label={t.ssh.auth}>
                 <span className="inline-flex items-center gap-1">
-                  {profile.authMethod === 'key' ? <KeyRound className="w-3 h-3 text-[#d9ff3f]" /> : <Lock className="w-3 h-3 text-[#a7a49c]" />}
+                  {profile.authMethod === 'key' ? <KeyRound className="w-3 h-3 text-accent" /> : <Lock className="w-3 h-3 text-fg-muted" />}
                   {profile.authMethod === 'key' ? `${t.ssh.authKey}${profile.keyType || profile.keyFormat ? ` · ${profile.keyType || profile.keyFormat}` : ''}` : t.ssh.authPassword}
                 </span>
               </InfoRow>
               <InfoRow label={t.ssh.hostKey}>
                 {trusted ? (
-                  <span className="inline-flex items-center gap-1 text-[#d9ff3f]" title={profile.hostKeyFingerprint}>
+                  <span className="inline-flex items-center gap-1 text-accent" title={profile.hostKeyFingerprint}>
                     <Fingerprint className="w-3 h-3" />
                     {t.ssh.hostKeyTrusted} {profile.hostKeyFingerprint.slice(7, 19)}…
                   </span>
                 ) : (
-                  <span className="text-[#fbbf24]">{t.ssh.hostKeyMissing}</span>
+                  <span className="text-warn">{t.ssh.hostKeyMissing}</span>
                 )}
               </InfoRow>
               {trusted && <InfoRow label={t.shell.ssh.trustedAt}>{formatDate(profile.hostKeyTrustedAt)}</InfoRow>}
@@ -238,20 +238,20 @@ export const SshDetail: React.FC<Props> = ({ profile, auditLogs, autoTest, onSav
       {tab === 'activity' && (
         <div className="max-w-3xl">
           {hostLogs.length === 0 ? (
-            <p className="text-xs font-mono text-[#706e68] py-6">{t.shell.ssh.noActivity}</p>
+            <p className="text-xs font-mono text-fg-subtle py-6">{t.shell.ssh.noActivity}</p>
           ) : (
-            <div className="divide-y divide-[#1a1a1a]">
+            <div className="divide-y divide-border-subtle">
               {hostLogs.map((l) => (
                 <div key={l.id} className="py-2 flex items-center gap-3 text-xs font-mono">
-                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${l.allowed ? 'bg-[#d9ff3f]' : 'bg-[#e11d48]'}`} />
-                  <span className="text-[#38bdf8] shrink-0">{l.toolName}</span>
-                  <span className="text-[#a7a49c] truncate flex-1">{l.query}</span>
-                  <span className="text-[10px] text-[#5a5a5a] shrink-0">{formatDate(l.timestamp)}</span>
+                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${l.allowed ? 'bg-accent' : 'bg-danger'}`} />
+                  <span className="text-info shrink-0">{l.toolName}</span>
+                  <span className="text-fg-muted truncate flex-1">{l.query}</span>
+                  <span className="text-[10px] text-fg-disabled shrink-0">{formatDate(l.timestamp)}</span>
                 </div>
               ))}
             </div>
           )}
-          <button onClick={onOpenActivity} className="mt-3 text-[11px] font-mono text-[#d9ff3f] hover:underline cursor-pointer">
+          <button onClick={onOpenActivity} className="mt-3 text-[11px] font-mono text-accent hover:underline cursor-pointer">
             {t.shell.common.viewAllActivity}
           </button>
         </div>

@@ -106,16 +106,16 @@ export const RulesSection: React.FC<Props> = ({ workspaces, reloadKey, fixedWork
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <label className="flex items-center gap-1.5 text-[11px] font-mono text-[#a7a49c] cursor-pointer">
+        <label className="flex items-center gap-1.5 text-[11px] font-mono text-fg-muted cursor-pointer">
           <input type="checkbox" checked={includeDisabled} onChange={(e) => setIncludeDisabled(e.target.checked)} />
           {t.hardening.filterDisabled}
         </label>
       </div>
       <InlineError message={error} />
-      <div className="border border-[#2e2e2e] overflow-x-auto">
+      <div className="border border-border overflow-x-auto">
         <table className="w-full text-xs font-mono">
-          <thead className="bg-[#050505] text-[10px] text-[#a7a49c] uppercase tracking-wider">
-            <tr className="border-b border-[#2e2e2e]">
+          <thead className="bg-bg text-[10px] text-fg-muted uppercase tracking-wider">
+            <tr className="border-b border-border">
               <th className="text-left px-3 py-2">{t.hardening.colSeverity}</th>
               <th className="text-left px-3 py-2">{t.hardening.colTitle}</th>
               <th className="text-left px-3 py-2">{t.hardening.colScope}</th>
@@ -128,21 +128,21 @@ export const RulesSection: React.FC<Props> = ({ workspaces, reloadKey, fixedWork
           </thead>
           <tbody>
             {rules.map((r) => (
-              <tr key={r.id} className={`border-b border-[#1e1e1e] hover:bg-[#141414] ${r.enabled ? '' : 'opacity-50'}`}>
+              <tr key={r.id} className={`border-b border-border-subtle hover:bg-surface-3 ${r.enabled ? '' : 'opacity-50'}`}>
                 <td className="px-3 py-2"><SeverityBadge severity={r.severity} /></td>
-                <td className="px-3 py-2 text-[#f2efe6]">{r.title}</td>
-                <td className="px-3 py-2 text-[#a7a49c] break-all">{source(r)}</td>
-                <td className="px-3 py-2 text-[#a7a49c]">{r.category || '—'}</td>
-                <td className="px-3 py-2 text-[#a7a49c]">{r.key || '—'}</td>
-                <td className="px-3 py-2 text-[#a7a49c]">{r.priority}</td>
+                <td className="px-3 py-2 text-fg">{r.title}</td>
+                <td className="px-3 py-2 text-fg-muted break-all">{source(r)}</td>
+                <td className="px-3 py-2 text-fg-muted">{r.category || '—'}</td>
+                <td className="px-3 py-2 text-fg-muted">{r.key || '—'}</td>
+                <td className="px-3 py-2 text-fg-muted">{r.priority}</td>
                 <td className="px-3 py-2">
                   <input type="checkbox" checked={r.enabled} onChange={() => toggle(r)} className="cursor-pointer" />
                 </td>
                 <td className="px-3 py-2 whitespace-nowrap text-right">
-                  <button title={t.hardening.editBtn} onClick={() => setModal({ rule: r })} className="text-[#a7a49c] hover:text-[#d9ff3f] cursor-pointer mr-2">
+                  <button title={t.hardening.editBtn} onClick={() => setModal({ rule: r })} className="text-fg-muted hover:text-accent cursor-pointer mr-2">
                     <Pencil className="w-3.5 h-3.5" />
                   </button>
-                  <button title={t.hardening.deleteBtn} onClick={() => remove(r)} className="text-[#a7a49c] hover:text-[#f87171] cursor-pointer">
+                  <button title={t.hardening.deleteBtn} onClick={() => remove(r)} className="text-fg-muted hover:text-danger-soft cursor-pointer">
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </td>
@@ -150,7 +150,7 @@ export const RulesSection: React.FC<Props> = ({ workspaces, reloadKey, fixedWork
             ))}
           </tbody>
         </table>
-        {rules.length === 0 && <p className="p-4 text-xs font-mono text-[#a7a49c]">{t.hardening.noRules}</p>}
+        {rules.length === 0 && <p className="p-4 text-xs font-mono text-fg-muted">{t.hardening.noRules}</p>}
       </div>
       {modal && <RuleModal initial={modal.rule} workspaces={workspaces} defaultWorkspaceId={fixedWorkspaceId} onClose={() => setModal(null)} onSaved={load} />}
       {dialog}

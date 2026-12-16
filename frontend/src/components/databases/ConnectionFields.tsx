@@ -62,7 +62,7 @@ export const ConnectionFields: React.FC<ConnectionFieldsProps> = ({ value, onCha
         </div>
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
-            <span className="text-[10px] text-[#a7a49c] font-bold uppercase tracking-wider font-mono">{t.modal.idTypeLabel}</span>
+            <span className="text-[10px] text-fg-muted font-bold uppercase tracking-wider font-mono">{t.modal.idTypeLabel}</span>
             <Segmented
               size="sm"
               value={value.isSid ? 'sid' : 'service'}
@@ -100,14 +100,14 @@ export const ConnectionFields: React.FC<ConnectionFieldsProps> = ({ value, onCha
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-2 top-2 text-[#a7a49c] hover:text-white cursor-pointer"
+                className="absolute right-2 top-2 text-fg-muted hover:text-fg cursor-pointer"
               >
                 {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
               </button>
             </div>
           </Field>
         </div>
-        <p className="text-[10px] font-mono text-[#706e68]">{t.modal.passwordVaultNotice}</p>
+        <p className="text-[10px] font-mono text-fg-subtle">{t.modal.passwordVaultNotice}</p>
       </section>
 
       <Collapsible title={t.shell.common.advanced} description={t.shell.databases.advancedHint}>

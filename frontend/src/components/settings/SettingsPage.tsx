@@ -21,7 +21,7 @@ export const SettingsPage: React.FC<Props> = ({ status, onRefreshStatus }) => {
   return (
     <div className="h-full flex flex-col overflow-hidden">
       <PageHeader title={t.shell.nav.settings} description={t.shell.settings.description} />
-      <div className="flex-1 overflow-y-auto border-t border-[#1f1f1f]">
+      <div className="flex-1 overflow-y-auto border-t border-border-subtle">
         <div className="max-w-3xl px-8 py-6 space-y-8">
           <McpServerSection status={status} onRefreshStatus={onRefreshStatus} />
           <ClientsSection

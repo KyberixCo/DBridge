@@ -30,7 +30,7 @@ const MenuList: React.FC<{ items: MenuItem[]; onPick: () => void; align?: 'left'
   align = 'right',
 }) => (
   <div
-    className={`absolute top-full mt-1 z-40 min-w-[210px] bg-[#0c0c0c] border border-[#2e2e2e] shadow-xl py-1 ${
+    className={`absolute top-full mt-1 z-40 min-w-[210px] bg-surface-1 border border-border shadow-xl py-1 ${
       align === 'right' ? 'right-0' : 'left-0'
     }`}
   >
@@ -42,11 +42,11 @@ const MenuList: React.FC<{ items: MenuItem[]; onPick: () => void; align?: 'left'
           onPick();
           item.onSelect();
         }}
-        className="w-full flex items-center gap-2 px-3 py-1.5 text-left text-xs font-mono text-[#f2efe6] hover:bg-[#161616] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+        className="w-full flex items-center gap-2 px-3 py-1.5 text-left text-xs font-mono text-fg hover:bg-surface-3 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
       >
-        {item.icon && <span className="shrink-0 text-[#a7a49c]">{item.icon}</span>}
+        {item.icon && <span className="shrink-0 text-fg-muted">{item.icon}</span>}
         <span className="flex-1">{item.label}</span>
-        {item.hint && <span className="text-[10px] text-[#706e68]">{item.hint}</span>}
+        {item.hint && <span className="text-[10px] text-fg-subtle">{item.hint}</span>}
       </button>
     ))}
   </div>
@@ -94,7 +94,7 @@ export const SplitButton: React.FC<{
           type="button"
           disabled={disabled}
           onClick={() => setOpen(!open)}
-          className={`${buttonClass('primary', 'md')} px-1.5 border-l border-[#050505]/30`}
+          className={`${buttonClass('primary', 'md')} px-1.5 border-l border-fg-on-accent/30`}
           aria-label={moreLabel}
         >
           <ChevronDown className="w-3.5 h-3.5" />

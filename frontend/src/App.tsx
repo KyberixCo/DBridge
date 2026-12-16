@@ -223,7 +223,7 @@ export const App: React.FC = () => {
     ) : null;
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-[#05090C] text-[#E0E6ED] overflow-hidden select-none font-sans">
+    <div className="h-screen w-screen flex flex-col bg-bg text-fg overflow-hidden select-none font-sans">
       <Header
         contextName={contextProject ? contextProject.name : t.shell.ctx.pill.global}
         agentConnection={agentConnection(connections, activeConnection, contextProject)}

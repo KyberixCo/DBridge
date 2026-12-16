@@ -71,7 +71,10 @@ const used = new Set();
 for (const file of files) {
   const rel = relative(root, file);
   const text = readFileSync(file, 'utf8');
-  for (const match of text.matchAll(CLASS)) {
+  // Mask CSS var references (e.g. var(--border-strong) inside an arbitrary shadow
+  // value) so the prefix regex does not mistake the variable name for a class.
+  const scan = text.replace(/var\(--[a-z0-9-]+\)/g, (m) => ' '.repeat(m.length));
+  for (const match of scan.matchAll(CLASS)) {
     const [, prefix, name] = match;
     if (NON_COLOR[prefix]?.test(name)) continue;
     if (tokens.has(name)) {

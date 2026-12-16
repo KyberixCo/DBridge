@@ -97,10 +97,10 @@ export const SecurityTab: React.FC<SecurityTabProps> = ({ policy, onSavePolicy }
     <button
       type="button"
       onClick={() => setCurrentPolicy((p) => models.SecurityPolicy.createFrom({ ...p, mode: id }))}
-      className={`text-left p-3.5 border cursor-pointer transition-colors ${active ? tone : 'border-[#262626] hover:border-[#383838]'}`}
+      className={`text-left p-3.5 border cursor-pointer transition-colors ${active ? tone : 'border-border hover:border-border-strong'}`}
     >
-      <div className="font-mono text-xs font-bold text-[#f2efe6]">{label}</div>
-      <p className="text-[11px] font-mono text-[#706e68] leading-relaxed mt-1">{desc}</p>
+      <div className="font-mono text-xs font-bold text-fg">{label}</div>
+      <p className="text-[11px] font-mono text-fg-subtle leading-relaxed mt-1">{desc}</p>
     </button>
   );
 
@@ -121,10 +121,10 @@ export const SecurityTab: React.FC<SecurityTabProps> = ({ policy, onSavePolicy }
         }
       />
 
-      <div className="flex-1 overflow-y-auto border-t border-[#1f1f1f]">
+      <div className="flex-1 overflow-y-auto border-t border-border-subtle">
         <div className="max-w-3xl px-8 py-6 space-y-8">
           {saveSuccess && (
-            <div className="p-2.5 bg-[#d9ff3f]/10 border border-[#d9ff3f]/50 text-[#d9ff3f] font-mono text-xs flex items-center gap-2">
+            <div className="p-2.5 bg-accent/10 border border-accent/50 text-accent font-mono text-xs flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4" />
               <span className="font-bold">{t.security.savedSuccess}</span>
             </div>
@@ -132,14 +132,14 @@ export const SecurityTab: React.FC<SecurityTabProps> = ({ policy, onSavePolicy }
 
           <section className="space-y-3">
             <SectionLabel>{t.security.policyModeTitle}</SectionLabel>
-            <p className="text-xs font-mono text-[#a7a49c]">{t.security.policyModeDesc}</p>
+            <p className="text-xs font-mono text-fg-muted">{t.security.policyModeDesc}</p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {modeCard('read_only', t.security.modeReadOnly, t.security.modeReadOnlyDesc, 'border-[#d9ff3f] bg-[#d9ff3f]/5', currentPolicy.mode === 'read_only')}
+              {modeCard('read_only', t.security.modeReadOnly, t.security.modeReadOnlyDesc, 'border-accent bg-accent/5', currentPolicy.mode === 'read_only')}
               {modeCard(
                 'permissive',
                 t.security.modePermissive,
                 t.security.modePermissiveDesc,
-                'border-[#e11d48] bg-[#e11d48]/5',
+                'border-danger bg-danger/5',
                 currentPolicy.mode === 'permissive' || currentPolicy.mode === 'full'
               )}
             </div>
@@ -148,18 +148,18 @@ export const SecurityTab: React.FC<SecurityTabProps> = ({ policy, onSavePolicy }
           <section className="space-y-3">
             <div className="flex items-center justify-between">
               <SectionLabel>{t.security.blockedKeywordsTitle}</SectionLabel>
-              <span className="text-[10px] font-mono text-[#706e68]">{currentPolicy.blockedKeywords.length}</span>
+              <span className="text-[10px] font-mono text-fg-subtle">{currentPolicy.blockedKeywords.length}</span>
             </div>
-            <p className="text-xs font-mono text-[#a7a49c]">{t.security.blockedKeywordsDesc}</p>
+            <p className="text-xs font-mono text-fg-muted">{t.security.blockedKeywordsDesc}</p>
             <div className="flex flex-wrap gap-2 min-h-[44px]">
               {currentPolicy.blockedKeywords.map((kw) => (
                 <span
                   key={kw}
-                  className="inline-flex items-center gap-1.5 px-2 py-1 text-xs font-mono font-bold bg-[#121212] text-[#fb7185] border border-[#e11d48]/30"
+                  className="inline-flex items-center gap-1.5 px-2 py-1 text-xs font-mono font-bold bg-surface-2 text-danger-soft border border-danger/30"
                 >
-                  <Lock className="w-2.5 h-2.5 text-[#e11d48]" />
+                  <Lock className="w-2.5 h-2.5 text-danger" />
                   <span>{kw}</span>
-                  <button onClick={() => handleRemoveKeyword(kw)} className="hover:text-white transition-colors cursor-pointer ml-1" title={t.common.delete}>
+                  <button onClick={() => handleRemoveKeyword(kw)} className="hover:text-fg transition-colors cursor-pointer ml-1" title={t.common.delete}>
                     <X className="w-3 h-3" />
                   </button>
                 </span>
@@ -189,7 +189,7 @@ export const SecurityTab: React.FC<SecurityTabProps> = ({ policy, onSavePolicy }
               hint={t.security.plsqlSwitchDesc}
             />
             <label className="block space-y-1 max-w-xs">
-              <span className="text-xs font-mono font-bold text-[#f2efe6]">{t.security.maxRowsTitle}</span>
+              <span className="text-xs font-mono font-bold text-fg">{t.security.maxRowsTitle}</span>
               <input
                 type="number"
                 value={currentPolicy.maxRows}
@@ -198,7 +198,7 @@ export const SecurityTab: React.FC<SecurityTabProps> = ({ policy, onSavePolicy }
                 max={5000}
                 className={inputClass}
               />
-              <span className="block text-[10px] font-mono text-[#706e68]">{t.security.maxRowsDesc}</span>
+              <span className="block text-[10px] font-mono text-fg-subtle">{t.security.maxRowsDesc}</span>
             </label>
           </section>
 
@@ -212,10 +212,10 @@ export const SecurityTab: React.FC<SecurityTabProps> = ({ policy, onSavePolicy }
             />
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3 text-[11px] font-mono">
-                <button type="button" onClick={() => setTestQuery('DELETE FROM EMPLOYEES WHERE ID = 10')} className="text-[#fb7185] hover:underline cursor-pointer">
+                <button type="button" onClick={() => setTestQuery('DELETE FROM EMPLOYEES WHERE ID = 10')} className="text-danger-soft hover:underline cursor-pointer">
                   {t.shell.policies.sampleDelete}
                 </button>
-                <button type="button" onClick={() => setTestQuery('SELECT * FROM DUAL')} className="text-[#d9ff3f] hover:underline cursor-pointer">
+                <button type="button" onClick={() => setTestQuery('SELECT * FROM DUAL')} className="text-accent hover:underline cursor-pointer">
                   {t.shell.policies.sampleSelect}
                 </button>
               </div>
@@ -224,7 +224,7 @@ export const SecurityTab: React.FC<SecurityTabProps> = ({ policy, onSavePolicy }
             {testResult && (
               <div
                 className={`p-3 border font-mono text-xs ${
-                  testResult.allowed ? 'border-[#d9ff3f]/50 bg-[#d9ff3f]/5 text-[#d9ff3f]' : 'border-[#e11d48]/60 bg-[#e11d48]/10 text-[#fb7185]'
+                  testResult.allowed ? 'border-accent/50 bg-accent/5 text-accent' : 'border-danger/60 bg-danger/10 text-danger-soft'
                 }`}
               >
                 <div className="flex items-center gap-1.5 font-bold">

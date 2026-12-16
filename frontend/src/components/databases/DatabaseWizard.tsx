@@ -85,7 +85,7 @@ export const DatabaseWizard: React.FC<Props> = ({ onClose, onSave }) => {
       onClose={onClose}
       footer={
         <div className="flex items-center justify-between">
-          <span className="text-[10px] font-mono text-[#706e68]">
+          <span className="text-[10px] font-mono text-fg-subtle">
             {t.shell.common.stepOf(step, 3)} · {stepTitles[step - 1]}
           </span>
           <div className="flex items-center gap-2">
@@ -102,7 +102,7 @@ export const DatabaseWizard: React.FC<Props> = ({ onClose, onSave }) => {
     >
       {step === 1 && (
         <div className="space-y-4">
-          <p className="text-[#a7a49c]">{t.shell.databases.sourceQuestion}</p>
+          <p className="text-fg-muted">{t.shell.databases.sourceQuestion}</p>
           <div className="grid grid-cols-3 gap-3">
             {sources.map((s) => (
               <button
@@ -110,17 +110,17 @@ export const DatabaseWizard: React.FC<Props> = ({ onClose, onSave }) => {
                 type="button"
                 onClick={() => setSource(s.id)}
                 className={`text-left p-3 border cursor-pointer transition-colors ${
-                  source === s.id ? 'border-[#d9ff3f] bg-[#d9ff3f]/5' : 'border-[#262626] hover:border-[#383838]'
+                  source === s.id ? 'border-accent bg-accent/5' : 'border-border hover:border-border-strong'
                 }`}
               >
-                <div className={source === s.id ? 'text-[#d9ff3f]' : 'text-[#a7a49c]'}>{s.icon}</div>
-                <div className="mt-2 text-xs font-bold text-[#f2efe6]">{s.label}</div>
-                <div className="mt-0.5 text-[10px] text-[#706e68] leading-snug">{s.desc}</div>
+                <div className={source === s.id ? 'text-accent' : 'text-fg-muted'}>{s.icon}</div>
+                <div className="mt-2 text-xs font-bold text-fg">{s.label}</div>
+                <div className="mt-0.5 text-[10px] text-fg-subtle leading-snug">{s.desc}</div>
               </button>
             ))}
           </div>
           {source !== 'manual' && (
-            <div className="pt-3 border-t border-[#1a1a1a]">
+            <div className="pt-3 border-t border-border-subtle">
               <ConnectionImport source={source} onApply={(fn) => setForm((prev) => patchConnection(prev, fn(prev)))} />
             </div>
           )}
@@ -145,7 +145,7 @@ export const DatabaseWizard: React.FC<Props> = ({ onClose, onSave }) => {
             >
               {testing ? t.modal.testingBtn : t.modal.testBtn}
             </Button>
-            <span className="text-[10px] text-[#706e68]">{t.shell.databases.testOptional}</span>
+            <span className="text-[10px] text-fg-subtle">{t.shell.databases.testOptional}</span>
           </div>
           {result && <TestBanner result={result} />}
         </div>

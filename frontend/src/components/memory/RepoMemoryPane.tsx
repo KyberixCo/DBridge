@@ -52,15 +52,15 @@ export const RepoMemoryPane: React.FC<Props> = ({ root, inProject }) => {
   return (
     <div className="flex-1 flex flex-col min-w-0 min-h-0">
       {error && <div className="p-3"><InlineError message={error} /></div>}
-      <div className="grid grid-cols-3 lg:grid-cols-6 gap-px bg-[#2e2e2e] border-b border-[#2e2e2e]">
+      <div className="grid grid-cols-3 lg:grid-cols-6 gap-px bg-border border-b border-border">
         {statItems.map(([label, value]) => (
-          <div key={label as string} className="bg-[#0c0c0c] px-3 py-2">
-            <div className="text-[9px] font-mono font-black text-[#a7a49c] tracking-wider">{label}</div>
-            <div className="text-lg font-mono font-black text-[#d9ff3f]">{value}</div>
+          <div key={label as string} className="bg-surface-1 px-3 py-2">
+            <div className="text-[9px] font-mono font-black text-fg-muted tracking-wider">{label}</div>
+            <div className="text-lg font-mono font-black text-accent">{value}</div>
           </div>
         ))}
       </div>
-      <div className="px-3 py-2 border-b border-[#2e2e2e] flex gap-2">
+      <div className="px-3 py-2 border-b border-border flex gap-2">
         <SubTab active={view === 'observations'} onClick={() => setView('observations')}>{t.memory.viewObservations}</SubTab>
         <SubTab active={view === 'sessions'} onClick={() => setView('sessions')}>{t.memory.viewSessions}</SubTab>
         <SubTab active={view === 'relations'} onClick={() => setView('relations')}>{t.memory.viewRelations}</SubTab>

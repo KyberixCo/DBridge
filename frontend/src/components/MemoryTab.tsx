@@ -51,7 +51,7 @@ export const MemoryTab: React.FC<Props> = ({ project, projects, active }) => {
         description={project ? t.shell.ctx.memory.projectLayerOf(project.name) : t.shell.ctx.memory.globalHint}
       />
       {project ? (
-        <div className="flex-1 flex flex-col min-h-0 border-t border-[#1f1f1f]">
+        <div className="flex-1 flex flex-col min-h-0 border-t border-border-subtle">
           <ProjectMemoryView key={project.id} project={project} />
         </div>
       ) : (

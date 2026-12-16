@@ -75,7 +75,7 @@ export const SshWizard: React.FC<Props> = ({ onClose, onSave, onCreated }) => {
       onClose={onClose}
       footer={
         <div className="flex items-center justify-between">
-          <span className="text-[10px] font-mono text-[#706e68]">
+          <span className="text-[10px] font-mono text-fg-subtle">
             {t.shell.common.stepOf(step, 4)} · {titles[step - 1]}
           </span>
           <div className="flex items-center gap-2">
@@ -108,8 +108,8 @@ export const SshWizard: React.FC<Props> = ({ onClose, onSave, onCreated }) => {
             <InfoRow label={t.ssh.auth}>{form.authMethod === 'key' ? t.ssh.authKey : t.ssh.authPassword}</InfoRow>
             <InfoRow label={t.ssh.mode}>{modeLabel}</InfoRow>
           </div>
-          <p className="text-[#a7a49c] leading-relaxed">{t.shell.ssh.saveAndTestHint}</p>
-          <p className="text-[10px] text-[#706e68]">{t.ssh.securityNote}</p>
+          <p className="text-fg-muted leading-relaxed">{t.shell.ssh.saveAndTestHint}</p>
+          <p className="text-[10px] text-fg-subtle">{t.ssh.securityNote}</p>
         </div>
       )}
       <InlineError message={error} />

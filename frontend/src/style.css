@@ -2,13 +2,12 @@
 
 :root {
   /* Surfaces */
-  --bg: #050505;
+  --bg: #05090c;
   --surface-1: #0c0c0c;
   --surface-2: #121212;
   --surface-3: #171717;
   --accent-surface: #1c2e12;
   --accent-2-surface: #150a1e;
-  --info-surface: #05090c;
 
   /* Borders */
   --border-subtle: #1f1f1f;
@@ -55,7 +54,6 @@
   --color-surface-3: var(--surface-3);
   --color-accent-surface: var(--accent-surface);
   --color-accent-2-surface: var(--accent-2-surface);
-  --color-info-surface: var(--info-surface);
   --color-border-subtle: var(--border-subtle);
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);

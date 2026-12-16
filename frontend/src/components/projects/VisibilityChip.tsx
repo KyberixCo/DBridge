@@ -16,12 +16,12 @@ export const VisibilityChip: React.FC<Props> = ({ global, linkedCount, contextPr
   const { t } = useI18n();
   const c = t.shell.ctx.chips;
   const label = global ? c.global : linkedCount > 0 ? c.projects(linkedCount) : c.none;
-  const tone = global ? 'text-[#38bdf8]' : linkedCount > 0 ? 'text-[#a7a49c]' : 'text-[#fbbf24]';
+  const tone = global ? 'text-info' : linkedCount > 0 ? 'text-fg-muted' : 'text-warn';
   return (
     <span className="inline-flex items-center gap-1.5 flex-wrap">
       <span className={`text-[9px] font-mono font-bold uppercase tracking-wider ${tone}`}>{label}</span>
       {contextProject && (
-        <span className={`text-[9px] font-mono ${visibleHere ? 'text-[#d9ff3f]' : 'text-[#5a5a5a]'}`}>
+        <span className={`text-[9px] font-mono ${visibleHere ? 'text-accent' : 'text-fg-disabled'}`}>
           · {visibleHere ? c.visibleHere : c.hiddenHere}
         </span>
       )}

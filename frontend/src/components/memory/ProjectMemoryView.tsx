@@ -51,9 +51,9 @@ export const ProjectMemoryView: React.FC<{ project: hardening.Workspace }> = ({ 
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
-      <div className="px-4 py-2.5 border-b border-[#2e2e2e] flex flex-wrap items-center gap-3">
+      <div className="px-4 py-2.5 border-b border-border flex flex-wrap items-center gap-3">
         {repos.length > 0 ? (
-          <label className="flex items-center gap-2 text-[11px] font-mono text-[#a7a49c]">
+          <label className="flex items-center gap-2 text-[11px] font-mono text-fg-muted">
             {t.shell.ctx.memory.repoPicker}
             <select className={`${inputClass} !w-auto max-w-xs`} value={repo} onChange={(e) => setRepo(e.target.value)}>
               {repos.map((r) => (
@@ -62,10 +62,10 @@ export const ProjectMemoryView: React.FC<{ project: hardening.Workspace }> = ({ 
             </select>
           </label>
         ) : (
-          <span className="text-[11px] font-mono text-[#fbbf24]">{t.shell.ctx.memory.noRepoInProject}</span>
+          <span className="text-[11px] font-mono text-warn">{t.shell.ctx.memory.noRepoInProject}</span>
         )}
         <Segmented size="sm" items={items} value={layer} onChange={setLayer} />
-        {layer === 'inherited' && <span className="text-[10px] font-mono text-[#706e68]">{t.shell.ctx.memory.inheritedHint}</span>}
+        {layer === 'inherited' && <span className="text-[10px] font-mono text-fg-subtle">{t.shell.ctx.memory.inheritedHint}</span>}
       </div>
       {layer === 'repo' ? (
         <RepoMemoryPane key={repo} root={repo} inProject />

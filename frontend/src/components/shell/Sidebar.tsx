@@ -67,26 +67,26 @@ export const Sidebar: React.FC<SidebarProps> = ({ current, onNavigate, contextSl
         aria-current={active ? 'page' : undefined}
         className={`w-full flex items-center gap-2.5 px-3 py-1.5 text-xs font-mono font-bold text-left border-l-2 transition-colors cursor-pointer ${
           active
-            ? 'border-[#d9ff3f] bg-[#141414] text-[#f2efe6]'
-            : 'border-transparent text-[#a7a49c] hover:text-[#f2efe6] hover:bg-[#0f0f0f]'
+            ? 'border-accent bg-surface-3 text-fg'
+            : 'border-transparent text-fg-muted hover:text-fg hover:bg-surface-1'
         }`}
       >
-        <span className={active ? 'text-[#d9ff3f]' : ''}>{item.icon}</span>
+        <span className={active ? 'text-accent' : ''}>{item.icon}</span>
         <span className="truncate">{item.label}</span>
       </button>
     );
   };
 
   return (
-    <nav className="w-52 shrink-0 border-r border-[#1f1f1f] bg-[#080808] flex flex-col select-none">
+    <nav className="w-52 shrink-0 border-r border-border-subtle bg-surface-1 flex flex-col select-none">
       {/* Context selector slot  */}
-      {contextSlot && <div data-slot="context-selector" className="p-3 border-b border-[#1f1f1f]">{contextSlot}</div>}
+      {contextSlot && <div data-slot="context-selector" className="p-3 border-b border-border-subtle">{contextSlot}</div>}
 
       <div className="flex-1 overflow-y-auto py-3 space-y-4">
         {groups.map((group, i) => (
           <div key={i}>
             {group.label && (
-              <div className="px-4 pb-1 text-[10px] font-mono font-black uppercase tracking-[0.14em] text-[#5a5a5a]">
+              <div className="px-4 pb-1 text-[10px] font-mono font-black uppercase tracking-[0.14em] text-fg-disabled">
                 {group.label}
               </div>
             )}
@@ -95,7 +95,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ current, onNavigate, contextSl
         ))}
       </div>
 
-      <div className="py-2 border-t border-[#1f1f1f]">
+      <div className="py-2 border-t border-border-subtle">
         {renderItem({ id: 'settings', label: t.shell.nav.settings, icon: <Settings className={icon} /> })}
       </div>
     </nav>
