@@ -36,7 +36,7 @@ func (s *Store) Context(in ContextInput) (string, error) {
 	if budget > maxContextBytes {
 		budget = maxContextBytes
 	}
-	rows, err := s.db.Query(`SELECT ` + obsCols + ` FROM observations o WHERE o.deleted_at IS NULL
+	rows, err := s.db.Query(`SELECT ` + obsCols + ` FROM observations o WHERE o.deleted_at IS NULL AND o.status = 'active'
 		ORDER BY o.pinned DESC, o.updated_at DESC, o.id DESC LIMIT 200`)
 	if err != nil {
 		return "", err
@@ -47,6 +47,9 @@ func (s *Store) Context(in ContextInput) (string, error) {
 		if err != nil {
 			rows.Close()
 			return "", err
+		}
+		if in.ExcludeTopics[o.TopicKey] && o.TopicKey != "" {
+			continue
 		}
 		if o.Pinned {
 			pinned = append(pinned, o)
@@ -74,7 +77,11 @@ func (s *Store) Context(in ContextInput) (string, error) {
 		}
 		return l
 	}
-	ok := w.add("# Project memory")
+	header := "# Project memory"
+	if in.Title != "" {
+		header = in.Title
+	}
+	ok := w.add(header)
 	section := func(title string, n int, each func(i int) string) {
 		if !ok || n == 0 {
 			return
@@ -107,7 +114,7 @@ func (s *Store) Context(in ContextInput) (string, error) {
 	})
 	out := w.sb.String()
 	if out == "" {
-		out = truncateBytes("# Project memory\n", budget)
+		out = truncateBytes(header+"\n", budget)
 	}
 	return out, nil
 }
