@@ -344,20 +344,21 @@ npm run check:tokens
 
 A skin changes color, iconography and fonts while keeping every feature and the layout identical. Each skin lives in `frontend/src/skins/<name>/`:
 
-- `tokens.css` — overrides the design tokens declared in `frontend/src/style.css` (`:root` values) and, if it ships font files, declares their `@font-face` rules.
+- `tokens.css` — overrides the design tokens declared in `frontend/src/style.css` (`:root` values), including geometry (`--radius-button`, `--radius-input`, `--radius-card`) and fonts (`--font-ui`, `--font-code`). If it ships font files, it declares their `@font-face` rules.
 - `icons.ts` — exports the same icon names as `frontend/src/skins/default/icons.ts`, mapped to whatever glyphs the skin wants.
+- `skin.json` — the build branding: `appName`, `tagline`, `logoLetter`, `brandUppercase`, `binary`, `mcpServer`, `windowTitle`, `htmlTitle`, `windowBackground`, `theme` (`dark` or `light`).
 
-Select the skin at build time:
+Build the UI or the full desktop app with a skin:
 
 ```bash
 cd frontend
 VITE_SKIN=proof npm run build
 
-# or the full desktop app
-VITE_SKIN=proof wails build -clean
+# full desktop app with the skin branding (binary name, window title, background, theme)
+./scripts/build-skin.sh proof
 ```
 
-`src/skins/default` is used when `VITE_SKIN` is unset. The `proof` skin exists to verify the boundary (blue palette, system typefaces, different glyphs).
+`src/skins/default` is used when `VITE_SKIN` is unset and when `build-skin.sh` gets no argument. The `proof` skin exists to verify the boundary (blue palette, system typefaces, different glyphs).
 
 ---
 

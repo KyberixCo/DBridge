@@ -45,8 +45,8 @@ export const Header: React.FC<HeaderProps> = ({ contextName, agentConnection, ss
       <div className="flex items-center h-full min-w-0">
         {platform === 'darwin' && <WindowControls platform="darwin" />}
         <div className="flex items-center gap-2.5 min-w-0 pl-3">
-          <div className="w-5 h-5 bg-accent text-fg-on-accent font-mono font-black text-xs grid place-items-center shrink-0">K</div>
-          <span className="font-mono font-black text-xs text-fg tracking-tight uppercase">DBridge</span>
+          <div className="w-5 h-5 bg-accent text-fg-on-accent font-mono font-black text-xs grid place-items-center shrink-0">{__APP_LOGO_LETTER__}</div>
+          <span className={`font-mono font-black text-xs text-fg tracking-tight ${__APP_BRAND_UPPERCASE__ ? 'uppercase' : ''}`}>{__APP_NAME__}</span>
         </div>
       </div>
 

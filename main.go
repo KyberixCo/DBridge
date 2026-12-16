@@ -7,6 +7,8 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
 
 	"github.com/wailsapp/wails/v2"
@@ -25,6 +27,57 @@ import (
 //go:embed all:frontend/dist
 var assets embed.FS
 
+// Branding and window presentation. A branded build overrides them at link time:
+//
+//	-ldflags "-X 'main.appTitle=...' -X main.appBackground=#F5F5F5 -X main.appTheme=light"
+var (
+	appTitle      = "KYBERIX // DBRIDGE"
+	appBackground = "#050505"
+	appTheme      = "dark"
+)
+
+func parseHexColor(value string) (options.RGBA, bool) {
+	trimmed := strings.TrimPrefix(strings.TrimSpace(value), "#")
+	if len(trimmed) != 6 {
+		return options.RGBA{}, false
+	}
+	channel := func(start int) (uint8, bool) {
+		parsed, err := strconv.ParseUint(trimmed[start:start+2], 16, 8)
+		if err != nil {
+			return 0, false
+		}
+		return uint8(parsed), true
+	}
+	r, okR := channel(0)
+	g, okG := channel(2)
+	b, okB := channel(4)
+	if !okR || !okG || !okB {
+		return options.RGBA{}, false
+	}
+	return options.RGBA{R: r, G: g, B: b, A: 255}, true
+}
+
+func windowBackground() *options.RGBA {
+	if color, ok := parseHexColor(appBackground); ok {
+		return &color
+	}
+	return &options.RGBA{R: 5, G: 5, B: 5, A: 255}
+}
+
+func windowTheme() windows.Theme {
+	if strings.EqualFold(appTheme, "light") {
+		return windows.Light
+	}
+	return windows.Dark
+}
+
+func macAppearance() mac.AppearanceType {
+	if strings.EqualFold(appTheme, "light") {
+		return mac.NSAppearanceNameAqua
+	}
+	return mac.NSAppearanceNameDarkAqua
+}
+
 func main() {
 	// Check for headless stdio MCP server mode (e.g. `dbridge --mcp` or `dbridge stdio`)
 	if stdioModeIndex(os.Args[1:]) >= 0 {
@@ -41,7 +94,7 @@ func main() {
 
 	// Create application with options matching Crimson-Duck-DM1 frameless architecture
 	err := wails.Run(&options.App{
-		Title:     "KYBERIX // DBRIDGE",
+		Title:     appTitle,
 		Width:     1280,
 		Height:    850,
 		MinWidth:  960,
@@ -50,7 +103,7 @@ func main() {
 		AssetServer: &assetserver.Options{
 			Assets: assets,
 		},
-		BackgroundColour: &options.RGBA{R: 5, G: 5, B: 5, A: 255}, // #050505
+		BackgroundColour: windowBackground(),
 		OnStartup:        app.startup,
 		OnDomReady:       app.domReady,
 		OnShutdown:       app.shutdown,
@@ -60,16 +113,16 @@ func main() {
 		Windows: &windows.Options{
 			WebviewIsTransparent:              false,
 			WindowIsTranslucent:               false,
-			Theme:                             windows.Dark,
+			Theme:                             windowTheme(),
 			DisableFramelessWindowDecorations: false,
 		},
 		Mac: &mac.Options{
 			TitleBar:             nil, // Completely custom window controls rendered in frontend
-			Appearance:           mac.NSAppearanceNameDarkAqua,
+			Appearance:           macAppearance(),
 			WebviewIsTransparent: false,
 			WindowIsTranslucent:  false,
 			About: &mac.AboutInfo{
-				Title:   "KYBERIX // DBRIDGE",
+				Title:   appTitle,
 				Message: "Tactical Oracle Database Model Context Protocol Bridge\nKyberix Corp.",
 			},
 		},
