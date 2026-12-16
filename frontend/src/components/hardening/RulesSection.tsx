@@ -8,6 +8,7 @@ import { useI18n } from '../../i18n/LanguageContext';
 import { InlineError, errorMessage, inputClass } from '../memory/ui';
 import { RuleModal } from './RuleModal';
 import { useConfirm } from '../ui/ConfirmDialog';
+import { Select } from '../ui/Select';
 
 export const SeverityBadge: React.FC<{ severity: string }> = ({ severity }) => (
   <BracketBadge
@@ -86,18 +87,24 @@ export const RulesSection: React.FC<Props> = ({ workspaces, reloadKey, fixedWork
       <div className="flex flex-wrap items-center gap-2">
         {!fixedWorkspaceId && (
           <>
-            <select className={`${inputClass} !w-auto`} value={scope} onChange={(e) => setScope(e.target.value)}>
-              <option value="">{t.hardening.filterScope}</option>
-              <option value="global">{t.hardening.scopeGlobal}</option>
-              <option value="workspace">{t.hardening.scopeWorkspace}</option>
-              <option value="path">{t.hardening.scopePath}</option>
-            </select>
-            <select className={`${inputClass} !w-auto`} value={workspaceId} onChange={(e) => setWorkspaceId(e.target.value)}>
-              <option value="">{t.hardening.filterWorkspace}</option>
-              {workspaces.map((w) => (
-                <option key={w.id} value={w.id}>{w.name}</option>
-              ))}
-            </select>
+            <Select
+              value={scope}
+              onChange={setScope}
+              options={[
+                { value: '', label: t.hardening.filterScope },
+                { value: 'global', label: t.hardening.scopeGlobal },
+                { value: 'workspace', label: t.hardening.scopeWorkspace },
+                { value: 'path', label: t.hardening.scopePath },
+              ]}
+            />
+            <Select
+              value={workspaceId}
+              onChange={setWorkspaceId}
+              options={[
+                { value: '', label: t.hardening.filterWorkspace },
+                ...workspaces.map((w) => ({ value: w.id, label: w.name })),
+              ]}
+            />
           </>
         )}
         <input

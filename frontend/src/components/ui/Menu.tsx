@@ -11,7 +11,7 @@ export interface MenuItem {
   onSelect: () => void;
 }
 
-const useOutsideClose = (open: boolean, close: () => void) => {
+export const useOutsideClose = (open: boolean, close: () => void) => {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;

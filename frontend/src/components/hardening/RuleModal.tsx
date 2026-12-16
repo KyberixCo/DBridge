@@ -5,6 +5,7 @@ import { HardeningSaveRule, HardeningSelectFolder } from '../../../wailsjs/go/ma
 import { TacticalButton } from '../atoms/TacticalButton';
 import { useI18n } from '../../i18n/LanguageContext';
 import { Field, InlineError, Modal, errorMessage, inputClass } from '../memory/ui';
+import { Select } from '../ui/Select';
 
 interface Props {
   initial: hardening.Rule | null;
@@ -42,6 +43,10 @@ export const RuleModal: React.FC<Props> = ({ initial, workspaces, defaultWorkspa
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (scope === 'workspace' && !workspaceId) {
+      setError(t.hardening.ruleSelectWorkspace);
+      return;
+    }
     setBusy(true);
     try {
       await HardeningSaveRule(
@@ -74,28 +79,42 @@ export const RuleModal: React.FC<Props> = ({ initial, workspaces, defaultWorkspa
       <form onSubmit={submit} className="space-y-3">
         <div className="grid grid-cols-2 gap-3">
           <Field label={t.hardening.ruleScope}>
-            <select className={inputClass} value={scope} onChange={(e) => setScope(e.target.value)}>
-              <option value="global">{t.hardening.scopeGlobal}</option>
-              <option value="workspace">{t.hardening.scopeWorkspace}</option>
-              <option value="path">{t.hardening.scopePath}</option>
-            </select>
+            <Select
+              value={scope}
+              onChange={setScope}
+              className="w-full"
+              options={[
+                { value: 'global', label: t.hardening.scopeGlobal },
+                { value: 'workspace', label: t.hardening.scopeWorkspace },
+                { value: 'path', label: t.hardening.scopePath },
+              ]}
+            />
           </Field>
           <Field label={t.hardening.ruleSeverity}>
-            <select className={inputClass} value={severity} onChange={(e) => setSeverity(e.target.value)}>
-              <option value="must">must</option>
-              <option value="should">should</option>
-              <option value="info">info</option>
-            </select>
+            <Select
+              value={severity}
+              onChange={setSeverity}
+              className="w-full"
+              options={[
+                { value: 'must', label: 'must' },
+                { value: 'should', label: 'should' },
+                { value: 'info', label: 'info' },
+              ]}
+            />
           </Field>
         </div>
         {scope === 'workspace' && (
           <Field label={t.hardening.ruleWorkspace}>
-            <select className={inputClass} value={workspaceId} onChange={(e) => setWorkspaceId(e.target.value)} required>
-              <option value="">{t.hardening.ruleSelectWorkspace}</option>
-              {workspaces.map((w) => (
-                <option key={w.id} value={w.id}>{w.name}</option>
-              ))}
-            </select>
+            <Select
+              value={workspaceId}
+              onChange={setWorkspaceId}
+              className="w-full"
+              placeholder={t.hardening.ruleSelectWorkspace}
+              options={[
+                { value: '', label: t.hardening.ruleSelectWorkspace },
+                ...workspaces.map((w) => ({ value: w.id, label: w.name })),
+              ]}
+            />
           </Field>
         )}
         {scope === 'path' && (
