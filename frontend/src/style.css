@@ -1,23 +1,46 @@
 @import "tailwindcss";
 
 :root {
-  --ink: #050505;
-  --panel: #0c0c0c;
-  --panel-card: #121212;
-  --panel-hover: #171717;
-  --paper: #f2efe6;
-  --muted: #a7a49c;
-  --line: #2e2e2e;
-  --line-bright: #4a4a4a;
-  --acid: #d9ff3f;
-  --acid-dark: #536600;
-  --crimson: #e11d48;
-  --crimson-hover: #fb7185;
-  --accent-purple: #a855f7;
-  --cyan: #38bdf8;
-  --amber: #fbbf24;
+  /* Surfaces */
+  --bg: #050505;
+  --surface-1: #0c0c0c;
+  --surface-2: #121212;
+  --surface-3: #171717;
+  --accent-surface: #1c2e12;
+  --accent-2-surface: #150a1e;
+  --info-surface: #05090c;
+
+  /* Borders */
+  --border-subtle: #1f1f1f;
+  --border: #2e2e2e;
+  --border-strong: #383838;
+
+  /* Text */
+  --fg: #f2efe6;
+  --fg-muted: #a7a49c;
+  --fg-subtle: #706e68;
+  --fg-disabled: #5a5a5a;
+  --fg-on-accent: #050505;
+  --fg-on-danger: #ffffff;
+
+  /* Brand */
+  --accent: #d9ff3f;
+  --accent-hover: #e6ff7a;
+  --accent-2: #a855f7;
+
+  /* States */
+  --danger: #e11d48;
+  --danger-soft: #fb7185;
+  --warn: #fbbf24;
+  --info: #38bdf8;
+  --success: #00ea8d;
+
+  /* Overlay */
+  --overlay: rgba(0, 0, 0, 0.75);
+
+  /* Design essence, not part of the skin surface: background grid */
   --grid: rgba(255, 255, 255, 0.045);
-  
+
   --font-jetbrains: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --font-inter: "Inter", "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
@@ -25,20 +48,32 @@
 @theme {
   --font-sans: var(--font-inter), sans-serif;
   --font-mono: var(--font-jetbrains), monospace;
-  
-  --color-ink: var(--ink);
-  --color-panel: var(--panel);
-  --color-panel-card: var(--panel-card);
-  --color-panel-hover: var(--panel-hover);
-  --color-paper: var(--paper);
-  --color-muted: var(--muted);
-  --color-line: var(--line);
-  --color-line-bright: var(--line-bright);
-  --color-acid: var(--acid);
-  --color-crimson: var(--crimson);
-  --color-purple: var(--accent-purple);
-  --color-cyan: var(--cyan);
-  --color-amber: var(--amber);
+
+  --color-bg: var(--bg);
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-accent-surface: var(--accent-surface);
+  --color-accent-2-surface: var(--accent-2-surface);
+  --color-info-surface: var(--info-surface);
+  --color-border-subtle: var(--border-subtle);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-fg-disabled: var(--fg-disabled);
+  --color-fg-on-accent: var(--fg-on-accent);
+  --color-fg-on-danger: var(--fg-on-danger);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-2: var(--accent-2);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warn: var(--warn);
+  --color-info: var(--info);
+  --color-success: var(--success);
+  --color-overlay: var(--overlay);
 }
 
 * {
@@ -48,12 +83,12 @@
 body {
   margin: 0;
   padding: 0;
-  background-color: var(--ink);
+  background-color: var(--bg);
   background-image:
     linear-gradient(var(--grid) 1px, transparent 1px),
     linear-gradient(90deg, var(--grid) 1px, transparent 1px);
   background-size: 32px 32px;
-  color: var(--paper);
+  color: var(--fg);
   font-family: var(--font-sans);
   user-select: none;
   overflow: hidden;
@@ -62,8 +97,8 @@ body {
 }
 
 ::selection {
-  background: var(--acid);
-  color: var(--ink);
+  background: var(--accent);
+  color: var(--fg-on-accent);
 }
 
 a,
@@ -76,9 +111,9 @@ select {
 
 /* Kyberix Brutalist Buttons */
 .brutal-button {
-  border: 1px solid var(--paper);
+  border: 1px solid var(--fg);
   min-height: 38px;
-  color: var(--paper);
+  color: var(--fg);
   font-family: var(--font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -94,9 +129,9 @@ select {
 }
 
 .brutal-button:hover:not(:disabled) {
-  background: var(--paper);
-  color: var(--ink);
-  box-shadow: 3px 3px 0 var(--line-bright);
+  background: var(--fg);
+  color: var(--fg-on-accent);
+  box-shadow: 3px 3px 0 var(--border-strong);
   transform: translate(-2px, -2px);
 }
 
@@ -108,64 +143,63 @@ select {
 .brutal-button:disabled {
   opacity: 0.35;
   cursor: not-allowed;
-  border-color: var(--line);
-  color: var(--muted);
+  border-color: var(--border);
+  color: var(--fg-muted);
 }
 
 .brutal-button--acid {
-  border: 1px solid var(--acid);
-  background: var(--acid);
-  color: var(--ink);
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--fg-on-accent);
 }
 
 .brutal-button--acid:hover:not(:disabled) {
-  background: var(--acid);
-  color: var(--ink);
-  box-shadow: 3px 3px 0 var(--paper);
+  background: var(--accent);
+  color: var(--fg-on-accent);
+  box-shadow: 3px 3px 0 var(--fg);
   transform: translate(-2px, -2px);
 }
 
 .brutal-button--crimson {
-  border: 1px solid var(--crimson);
-  background: var(--crimson);
-  color: #ffffff;
+  border: 1px solid var(--danger);
+  background: var(--danger);
+  color: var(--fg-on-danger);
 }
 
 .brutal-button--crimson:hover:not(:disabled) {
-  background: var(--crimson-hover);
-  color: #050505;
-  box-shadow: 3px 3px 0 var(--paper);
+  background: var(--danger-soft);
+  color: var(--fg-on-accent);
+  box-shadow: 3px 3px 0 var(--fg);
   transform: translate(-2px, -2px);
 }
 
 .brutal-button--ghost {
-  border: 1px solid var(--line);
-  background: var(--panel);
-  color: var(--paper);
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+  color: var(--fg);
 }
 
 .brutal-button--ghost:hover:not(:disabled) {
-  background: #181818;
-  border-color: var(--acid);
-  color: var(--acid);
-  box-shadow: 3px 3px 0 var(--acid);
-  transform: translate(-2px, -2px);
+  background: var(--surface-3);
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: 3px 3px 0 var(--accent);
 }
 
 .brutal-button--purple {
-  border: 1px solid var(--accent-purple);
-  background: var(--accent-purple);
-  color: var(--ink);
+  border: 1px solid var(--accent-2);
+  background: var(--accent-2);
+  color: var(--fg-on-accent);
 }
 
 .brutal-button--purple:hover:not(:disabled) {
-  box-shadow: 3px 3px 0 var(--paper);
+  box-shadow: 3px 3px 0 var(--fg);
   transform: translate(-2px, -2px);
 }
 
 /* Kyberix Eyebrow */
 .eyebrow {
-  color: var(--acid);
+  color: var(--accent);
   font-family: var(--font-mono);
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -175,10 +209,10 @@ select {
 
 /* Kyberix Number Tag */
 .number-tag {
-  background: var(--acid);
+  background: var(--accent);
   min-width: 1.6rem;
   height: 1.6rem;
-  color: var(--ink);
+  color: var(--fg-on-accent);
   font-family: var(--font-mono);
   place-items: center;
   font-size: 0.7rem;
@@ -189,26 +223,26 @@ select {
 
 /* Kyberix Card Brutalism */
 .brutal-card {
-  background: var(--panel);
-  border: 1px solid var(--line);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
   transition: border-color 0.14s, transform 0.14s, box-shadow 0.14s;
   position: relative;
 }
 
 .brutal-card:hover {
-  border-color: var(--acid);
+  border-color: var(--accent);
 }
 
 .brutal-card-selected {
-  border: 1px solid var(--acid) !important;
-  background: #0f1408 !important;
-  box-shadow: 3px 3px 0 var(--acid);
+  border: 1px solid var(--accent) !important;
+  background: var(--accent-surface) !important;
+  box-shadow: 3px 3px 0 var(--accent);
 }
 
 .brutal-card-selected--purple {
-  border: 1px solid var(--accent-purple) !important;
-  background: #150a1e !important;
-  box-shadow: 3px 3px 0 var(--accent-purple);
+  border: 1px solid var(--accent-2) !important;
+  background: var(--accent-2-surface) !important;
+  box-shadow: 3px 3px 0 var(--accent-2);
 }
 
 /* Scanlines overlay */
@@ -223,11 +257,11 @@ select {
   height: 5px;
 }
 ::-webkit-scrollbar-track {
-  background: var(--ink);
+  background: var(--bg);
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--line);
+  background: var(--border);
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--acid);
+  background: var(--accent);
 }

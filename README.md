@@ -326,6 +326,20 @@ wails build -clean
 go test -v ./backend/...
 ```
 
+### Frontend Token Checks
+
+The UI is skin-ready: every color must come from a token declared in `frontend/src/style.css`. Two gates enforce it:
+
+```bash
+cd frontend
+
+# No hex, rgba() or Tailwind palette classes outside the token layer
+npm run check:leaks
+
+# Every color utility class resolves to a declared token
+npm run check:tokens
+```
+
 ---
 
 ## License
