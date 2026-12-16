@@ -4,19 +4,22 @@ import "time"
 
 // ConnectionProfile represents an Oracle DB connection configuration.
 type ConnectionProfile struct {
-	ID          string    `json:"id"`
-	Name        string    `json:"name"`
-	Host        string    `json:"host"`
-	Port        int       `json:"port"`
-	ServiceName string    `json:"serviceName"`
-	SID         string    `json:"sid"`
-	IsSID       bool      `json:"isSid"`
-	Username    string    `json:"username"`
-	Password    string    `json:"password"`
-	SSL         bool      `json:"ssl"`
-	WalletPath  string    `json:"walletPath"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Host        string `json:"host"`
+	Port        int    `json:"port"`
+	ServiceName string `json:"serviceName"`
+	SID         string `json:"sid"`
+	IsSID       bool   `json:"isSid"`
+	Username    string `json:"username"`
+	Password    string `json:"password"`
+	SSL         bool   `json:"ssl"`
+	WalletPath  string `json:"walletPath"`
+	// Global connections are visible to agents in every context; otherwise a
+	// connection is visible only inside the projects that link it.
+	Global    bool      `json:"global"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 // ConnectionTestResult contains the outcome of testing a database connection.
@@ -240,7 +243,10 @@ type SSHProfile struct {
 	HostKeyAlgorithm   string     `json:"hostKeyAlgorithm"`
 	HostKeyTrustedAt   *time.Time `json:"hostKeyTrustedAt,omitempty"`
 
-	MCPEnabled  bool      `json:"mcpEnabled"`
+	MCPEnabled bool `json:"mcpEnabled"`
+	// Global hosts are visible to agents in every context; otherwise a host is
+	// visible only inside the projects that link it.
+	Global      bool      `json:"global"`
 	Description string    `json:"description"`
 	Policy      SSHPolicy `json:"policy"`
 	CreatedAt   time.Time `json:"createdAt"`

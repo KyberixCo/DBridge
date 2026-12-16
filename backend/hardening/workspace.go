@@ -5,31 +5,41 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
 
 // Workspace is a named group of root folders.
 type Workspace struct {
-	ID          string    `json:"id"`
-	Name        string    `json:"name"`
-	Description string    `json:"description"`
-	Roots       []string  `json:"roots"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
+	ID          string   `json:"id"`
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Roots       []string `json:"roots"`
+	// ConnectionIDs and SSHProfileIDs link DB connections and SSH hosts to the
+	// project (references; a resource can be linked to several projects).
+	ConnectionIDs []string `json:"connectionIds"`
+	SSHProfileIDs []string `json:"sshProfileIds"`
+	// DefaultConnectionID is the DB connection agents use inside this project
+	// unless they switch explicitly.
+	DefaultConnectionID string    `json:"defaultConnectionId"`
+	CreatedAt           time.Time `json:"createdAt"`
+	UpdatedAt           time.Time `json:"updatedAt"`
 }
 
 type scanner interface{ Scan(dest ...any) error }
 
-const wsCols = `id, name, description, roots, created_at, updated_at`
+const wsCols = `id, name, description, roots, connection_ids, ssh_profile_ids, default_connection_id, created_at, updated_at`
 
 func scanWorkspace(sc scanner) (Workspace, error) {
 	var ws Workspace
-	var roots, c, u string
-	if err := sc.Scan(&ws.ID, &ws.Name, &ws.Description, &roots, &c, &u); err != nil {
+	var roots, conns, sshs, c, u string
+	if err := sc.Scan(&ws.ID, &ws.Name, &ws.Description, &roots, &conns, &sshs, &ws.DefaultConnectionID, &c, &u); err != nil {
 		return Workspace{}, err
 	}
 	ws.Roots = unmarshalList(roots)
+	ws.ConnectionIDs = unmarshalList(conns)
+	ws.SSHProfileIDs = unmarshalList(sshs)
 	ws.CreatedAt, ws.UpdatedAt = parseTime(c), parseTime(u)
 	return ws, nil
 }
@@ -61,7 +71,51 @@ func normalizeWorkspace(ws Workspace) (Workspace, error) {
 		return ws, errors.New("workspace needs at least one root folder")
 	}
 	ws.Roots = roots
+	ws.ConnectionIDs = cleanIDs(ws.ConnectionIDs)
+	ws.SSHProfileIDs = cleanIDs(ws.SSHProfileIDs)
+	ws.DefaultConnectionID = strings.TrimSpace(ws.DefaultConnectionID)
 	return ws, nil
+}
+
+// cleanIDs trims, drops empty entries and removes duplicates keeping order.
+func cleanIDs(ids []string) []string {
+	out := []string{}
+	seen := map[string]bool{}
+	for _, id := range ids {
+		id = strings.TrimSpace(id)
+		if id != "" && !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// checkRootOverlap rejects a workspace whose roots equal, contain or lie inside
+// a root of another workspace: a repository must resolve to one project.
+func checkRootOverlap(tx *sql.Tx, ws Workspace) error {
+	rows, err := tx.Query(`SELECT id, name, roots FROM workspaces WHERE id <> ?`, ws.ID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	fold := runtime.GOOS == "windows"
+	for rows.Next() {
+		var id, name, roots string
+		if err := rows.Scan(&id, &name, &roots); err != nil {
+			return err
+		}
+		for _, other := range unmarshalList(roots) {
+			o := canon(other)
+			for _, mine := range ws.Roots {
+				m := canon(mine)
+				if within(o, m, fold) || within(m, o, fold) {
+					return fmt.Errorf("root %q overlaps root %q of project %q: a folder can belong to only one project", mine, other, name)
+				}
+			}
+		}
+	}
+	return rows.Err()
 }
 
 // ListWorkspaces returns all workspaces ordered by name.
@@ -135,11 +189,23 @@ func putWorkspace(tx *sql.Tx, ws Workspace) error {
 	if !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	_, err = tx.Exec(`INSERT INTO workspaces (id, name, name_lower, description, roots, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
+	if err := checkRootOverlap(tx, ws); err != nil {
+		return err
+	}
+	return putWorkspaceUnchecked(tx, ws)
+}
+
+// putWorkspaceUnchecked writes the row without the name and overlap checks.
+func putWorkspaceUnchecked(tx *sql.Tx, ws Workspace) error {
+	_, err := tx.Exec(`INSERT INTO workspaces (id, name, name_lower, description, roots,
+		connection_ids, ssh_profile_ids, default_connection_id, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET name=excluded.name, name_lower=excluded.name_lower,
-		description=excluded.description, roots=excluded.roots, updated_at=excluded.updated_at`,
+		description=excluded.description, roots=excluded.roots,
+		connection_ids=excluded.connection_ids, ssh_profile_ids=excluded.ssh_profile_ids,
+		default_connection_id=excluded.default_connection_id, updated_at=excluded.updated_at`,
 		ws.ID, ws.Name, strings.ToLower(ws.Name), ws.Description, marshalList(ws.Roots),
+		marshalList(ws.ConnectionIDs), marshalList(ws.SSHProfileIDs), ws.DefaultConnectionID,
 		fmtTime(ws.CreatedAt), fmtTime(ws.UpdatedAt))
 	return err
 }
