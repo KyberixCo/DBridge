@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Loader2, ShieldCheck, Trash2, Fingerprint, KeyRound, Lock } from 'lucide-react';
-import { models } from '../../../wailsjs/go/models';
+import { hardening, models } from '../../../wailsjs/go/models';
 import { TestSSHProfile, TrustSSHHostKey, SetSSHProfileMCPEnabled } from '../../../wailsjs/go/main/App';
 import { Tabs } from '../ui/Tabs';
 import { Button } from '../ui/Button';
@@ -12,6 +12,7 @@ import { formatDate } from '../memory/ui';
 import { SshConnectionFields, SshAuthFields } from './SshAuthFields';
 import { SshPolicyEditor } from './SshPolicyEditor';
 import { SshTestBanner } from './SshTestBanner';
+import { VisibilityBlock } from '../projects/VisibilityBlock';
 import { auditMatchesHost, patchSsh, sshPayload } from './sshModel';
 
 interface Props {
@@ -22,11 +23,14 @@ interface Props {
   onDelete: (id: string) => Promise<void>;
   onChanged: () => Promise<void>;
   onOpenActivity: () => void;
+  linkedProjects: hardening.Workspace[];
+  onSetGlobal: (id: string, value: boolean) => Promise<void>;
+  onOpenProject: (id: string) => void;
 }
 
 type DetailTab = 'overview' | 'policy' | 'activity' | 'settings';
 
-export const SshDetail: React.FC<Props> = ({ profile, auditLogs, autoTest, onSave, onDelete, onChanged, onOpenActivity }) => {
+export const SshDetail: React.FC<Props> = ({ profile, auditLogs, autoTest, onSave, onDelete, onChanged, onOpenActivity, linkedProjects, onSetGlobal, onOpenProject }) => {
   const { t } = useI18n();
   const { confirm, dialog } = useConfirm();
   const [tab, setTab] = useState<DetailTab>('overview');
@@ -170,6 +174,13 @@ export const SshDetail: React.FC<Props> = ({ profile, auditLogs, autoTest, onSav
               hint={profile.mcpEnabled ? t.shell.ssh.exposedHint : t.shell.ssh.notExposedHint}
             />
           </div>
+
+          <VisibilityBlock
+            global={!!profile.global}
+            linkedProjects={linkedProjects}
+            onToggleGlobal={(v) => onSetGlobal(profile.id, v)}
+            onOpenProject={onOpenProject}
+          />
 
           <div>
             <SectionLabel>{t.shell.ssh.target}</SectionLabel>

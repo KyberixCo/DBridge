@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { X, Pin, PinOff, Pencil, Trash2, RotateCcw, Flame } from 'lucide-react';
+import { X, ArrowUpFromLine, Pin, PinOff, Pencil, Trash2, RotateCcw, Flame } from 'lucide-react';
 import { memory } from '../../../wailsjs/go/models';
-import { MemoryGet, MemorySetPinned, MemoryDelete, MemoryRestore } from '../../../wailsjs/go/main/App';
+import { MemoryPromote } from '../../../wailsjs/go/main/App';
+import { MemoryApi } from './api';
 import { BracketBadge } from '../atoms/BracketBadge';
 import { TacticalButton } from '../atoms/TacticalButton';
 import { useI18n } from '../../i18n/LanguageContext';
@@ -9,7 +10,7 @@ import { InlineError, errorMessage, formatDate } from './ui';
 import { useConfirm } from '../ui/ConfirmDialog';
 
 interface Props {
-  projectRoot: string;
+  api: MemoryApi;
   id: number;
   onClose: () => void;
   onEdit: (obs: memory.Observation) => void;
@@ -17,7 +18,7 @@ interface Props {
   refreshKey: number;
 }
 
-export const ObservationDetail: React.FC<Props> = ({ projectRoot, id, onClose, onEdit, onChanged, refreshKey }) => {
+export const ObservationDetail: React.FC<Props> = ({ api, id, onClose, onEdit, onChanged, refreshKey }) => {
   const { t } = useI18n();
   const [detail, setDetail] = useState<memory.ObservationDetail | null>(null);
   const [error, setError] = useState('');
@@ -25,12 +26,12 @@ export const ObservationDetail: React.FC<Props> = ({ projectRoot, id, onClose, o
 
   const load = useCallback(async () => {
     try {
-      setDetail(await MemoryGet(projectRoot, id));
+      setDetail(await api.get(id));
       setError('');
     } catch (err) {
       setError(errorMessage(err));
     }
-  }, [projectRoot, id]);
+  }, [api.key, id]);
 
   useEffect(() => {
     load();
@@ -92,13 +93,34 @@ export const ObservationDetail: React.FC<Props> = ({ projectRoot, id, onClose, o
                   size="sm"
                   variant="ghost"
                   icon={obs.pinned ? <PinOff className="w-3 h-3" /> : <Pin className="w-3 h-3" />}
-                  onClick={() => run(() => MemorySetPinned(projectRoot, obs.id, !obs.pinned))}
+                  onClick={() => run(() => api.setPinned(obs.id, !obs.pinned))}
                 >
                   {obs.pinned ? t.memory.unpin : t.memory.pin}
                 </TacticalButton>
               )}
+              {!isDeleted && api.promote && (
+                <TacticalButton
+                  size="sm"
+                  variant="ghost"
+                  icon={<ArrowUpFromLine className="w-3 h-3" />}
+                  onClick={async () => {
+                    const toProject = api.promote!.target === 'project';
+                    if (
+                      await confirm({
+                        title: toProject ? t.shell.ctx.memory.promoteProject : t.shell.ctx.memory.promoteGlobal,
+                        message: toProject ? t.shell.ctx.memory.promoteConfirmProject : t.shell.ctx.memory.promoteConfirmGlobal,
+                        confirmLabel: toProject ? t.shell.ctx.memory.promoteProject : t.shell.ctx.memory.promoteGlobal,
+                      })
+                    ) {
+                      run(() => MemoryPromote(api.promote!.ref, obs.id).then(() => undefined), true);
+                    }
+                  }}
+                >
+                  {api.promote.target === 'project' ? t.shell.ctx.memory.promoteProject : t.shell.ctx.memory.promoteGlobal}
+                </TacticalButton>
+              )}
               {isDeleted ? (
-                <TacticalButton size="sm" variant="ghost" icon={<RotateCcw className="w-3 h-3" />} onClick={() => run(() => MemoryRestore(projectRoot, obs.id))}>
+                <TacticalButton size="sm" variant="ghost" icon={<RotateCcw className="w-3 h-3" />} onClick={() => run(() => api.restore(obs.id))}>
                   {t.memory.restore}
                 </TacticalButton>
               ) : (
@@ -108,7 +130,7 @@ export const ObservationDetail: React.FC<Props> = ({ projectRoot, id, onClose, o
                   icon={<Trash2 className="w-3 h-3" />}
                   onClick={async () => {
                     if (await confirm({ title: t.memory.softDelete, message: t.memory.softDeleteConfirm, confirmLabel: t.memory.softDelete })) {
-                      run(() => MemoryDelete(projectRoot, obs.id, false));
+                      run(() => api.remove(obs.id, false));
                     }
                   }}
                 >
@@ -121,7 +143,7 @@ export const ObservationDetail: React.FC<Props> = ({ projectRoot, id, onClose, o
                 icon={<Flame className="w-3 h-3" />}
                 onClick={async () => {
                   if (await confirm({ title: t.memory.hardDelete, message: t.memory.hardDeleteConfirm, confirmLabel: t.memory.hardDelete, tone: 'danger' })) {
-                    run(() => MemoryDelete(projectRoot, obs.id, true), true);
+                    run(() => api.remove(obs.id, true), true);
                   }
                 }}
               >

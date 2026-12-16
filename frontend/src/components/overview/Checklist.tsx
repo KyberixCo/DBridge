@@ -8,6 +8,8 @@ export interface ChecklistItem {
   hint: string;
   done: boolean;
   actionLabel: string;
+  /** Optional steps do not keep the checklist open. */
+  optional?: boolean;
   onAction: () => void;
 }
 

@@ -9,14 +9,16 @@ import { Field, InlineError, Modal, errorMessage, inputClass } from '../memory/u
 interface Props {
   initial: hardening.Rule | null;
   workspaces: hardening.Workspace[];
+  /** Prefill a new rule as scoped to this project. */
+  defaultWorkspaceId?: string;
   onClose: () => void;
   onSaved: () => void;
 }
 
-export const RuleModal: React.FC<Props> = ({ initial, workspaces, onClose, onSaved }) => {
+export const RuleModal: React.FC<Props> = ({ initial, workspaces, defaultWorkspaceId, onClose, onSaved }) => {
   const { t } = useI18n();
-  const [scope, setScope] = useState(initial?.scope || 'global');
-  const [workspaceId, setWorkspaceId] = useState(initial?.workspaceId || '');
+  const [scope, setScope] = useState(initial?.scope || (defaultWorkspaceId ? 'workspace' : 'global'));
+  const [workspaceId, setWorkspaceId] = useState(initial?.workspaceId || defaultWorkspaceId || '');
   const [path, setPath] = useState(initial?.path || '');
   const [title, setTitle] = useState(initial?.title || '');
   const [key, setKey] = useState(initial?.key || '');

@@ -1,133 +1,79 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { memory } from '../../wailsjs/go/models';
-import {
-  MemoryListProjects,
-  MemorySelectProjectFolder,
-  MemoryOpenProject,
-  MemoryForgetProject,
-  MemoryStats,
-} from '../../wailsjs/go/main/App';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { hardening, memory } from '../../wailsjs/go/models';
+import { MemoryProposals } from '../../wailsjs/go/main/App';
 import { useI18n } from '../i18n/LanguageContext';
 import { PageHeader } from './ui/PageHeader';
-import { ProjectList } from './memory/ProjectList';
+import { Tabs } from './ui/Tabs';
 import { ObservationsView } from './memory/ObservationsView';
-import { SessionsView } from './memory/SessionsView';
-import { RelationsView } from './memory/RelationsView';
-import { InlineError, SubTab, errorMessage } from './memory/ui';
+import { RepositoriesBrowser } from './memory/RepositoriesBrowser';
+import { ProposalsView } from './memory/ProposalsView';
+import { ProjectMemoryView } from './memory/ProjectMemoryView';
+import { globalApi } from './memory/api';
 
-type View = 'observations' | 'sessions' | 'relations';
+type GlobalTab = 'global' | 'proposals' | 'repos';
 
-export const MemoryTab: React.FC = () => {
+interface Props {
+  /** Selected context: null = Global. */
+  project: hardening.Workspace | null;
+  projects: hardening.Workspace[];
+  /** Bumped by the shell when memory-related data may have changed. */
+  active: boolean;
+}
+
+export const MemoryTab: React.FC<Props> = ({ project, projects, active }) => {
   const { t } = useI18n();
-  const [projects, setProjects] = useState<memory.ProjectInfo[]>([]);
-  const [selectedRoot, setSelectedRoot] = useState('');
-  const [stats, setStats] = useState<memory.Stats | null>(null);
-  const [view, setView] = useState<View>('observations');
-  const [error, setError] = useState('');
-
-  const loadProjects = useCallback(async () => {
-    try {
-      setProjects((await MemoryListProjects()) || []);
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-  }, []);
-
-  const loadStats = useCallback(async () => {
-    if (!selectedRoot) {
-      setStats(null);
-      return;
-    }
-    try {
-      setStats(await MemoryStats(selectedRoot));
-      setError('');
-    } catch (e) {
-      setStats(null);
-      setError(errorMessage(e));
-    }
-  }, [selectedRoot]);
+  const [tab, setTab] = useState<GlobalTab>('global');
+  const [proposals, setProposals] = useState<memory.Observation[]>([]);
+  const [loadError, setLoadError] = useState('');
+  const [revision, setRevision] = useState(0);
+  const loadProposals = useCallback(() => setRevision((v) => v + 1), []);
+  const api = useMemo(() => globalApi(), []);
 
   useEffect(() => {
-    loadProjects();
-  }, [loadProjects]);
-
-  useEffect(() => {
-    loadStats();
-  }, [loadStats]);
-
-  const handleAdd = async () => {
-    try {
-      const folder = await MemorySelectProjectFolder();
-      if (!folder) return;
-      const info = await MemoryOpenProject(folder);
-      await loadProjects();
-      setSelectedRoot(info.root);
-      setError('');
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-  };
-
-  const handleForget = async (root: string) => {
-    try {
-      await MemoryForgetProject(root);
-      if (root === selectedRoot) setSelectedRoot('');
-      await loadProjects();
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-  };
-
-  const statItems = stats
-    ? [
-        [t.memory.statObservations, stats.observations],
-        [t.memory.statDeleted, stats.deleted],
-        [t.memory.statSessions, stats.sessions],
-        [t.memory.statOpenSessions, stats.openSessions],
-        [t.memory.statPending, stats.pendingRelations],
-        [t.memory.statPrompts, stats.prompts],
-      ]
-    : [];
+    if (!active || project) return;
+    let current = true;
+    MemoryProposals().then((rows) => {
+      if (!current) return;
+      setProposals(rows || []);
+      setLoadError('');
+    }).catch((err) => {
+      if (!current) return;
+      setProposals([]);
+      setLoadError(String(err));
+    });
+    return () => { current = false; };
+  }, [active, project, tab, revision]);
 
   return (
     <div className="h-full flex flex-col">
-      <PageHeader title={t.memory.title} description={t.memory.description} />
-
-      <div className="flex-1 flex min-h-0 border-t border-[#1f1f1f]">
-        <ProjectList
-          projects={projects}
-          selectedRoot={selectedRoot}
-          onSelect={setSelectedRoot}
-          onAdd={handleAdd}
-          onForget={handleForget}
-        />
-
-        <div className="flex-1 flex flex-col min-w-0 min-h-0">
-          {error && <div className="p-3"><InlineError message={error} /></div>}
-          {!selectedRoot ? (
-            <p className="p-6 text-xs font-mono text-[#a7a49c]">{t.memory.selectProject}</p>
-          ) : (
-            <>
-              <div className="grid grid-cols-3 lg:grid-cols-6 gap-px bg-[#2e2e2e] border-b border-[#2e2e2e]">
-                {statItems.map(([label, value]) => (
-                  <div key={label as string} className="bg-[#0c0c0c] px-3 py-2">
-                    <div className="text-[9px] font-mono font-black text-[#a7a49c] tracking-wider">{label}</div>
-                    <div className="text-lg font-mono font-black text-[#d9ff3f]">{value}</div>
-                  </div>
-                ))}
-              </div>
-              <div className="px-3 py-2 border-b border-[#2e2e2e] flex gap-2">
-                <SubTab active={view === 'observations'} onClick={() => setView('observations')}>{t.memory.viewObservations}</SubTab>
-                <SubTab active={view === 'sessions'} onClick={() => setView('sessions')}>{t.memory.viewSessions}</SubTab>
-                <SubTab active={view === 'relations'} onClick={() => setView('relations')}>{t.memory.viewRelations}</SubTab>
-              </div>
-              {view === 'observations' && <ObservationsView projectRoot={selectedRoot} onChanged={loadStats} />}
-              {view === 'sessions' && <SessionsView projectRoot={selectedRoot} />}
-              {view === 'relations' && <RelationsView projectRoot={selectedRoot} onChanged={loadStats} />}
-            </>
-          )}
+      <PageHeader
+        title={t.memory.title}
+        description={project ? t.shell.ctx.memory.projectLayerOf(project.name) : t.shell.ctx.memory.globalHint}
+      />
+      {project ? (
+        <div className="flex-1 flex flex-col min-h-0 border-t border-[#1f1f1f]">
+          <ProjectMemoryView key={project.id} project={project} />
         </div>
-      </div>
+      ) : (
+        <>
+          <div className="px-8">
+            <Tabs
+              value={tab}
+              onChange={setTab}
+              items={[
+                { id: 'global', label: t.shell.ctx.memory.tabGlobal },
+                { id: 'proposals', label: t.shell.ctx.memory.tabProposals(proposals.length) },
+                { id: 'repos', label: t.shell.ctx.memory.tabRepos },
+              ]}
+            />
+          </div>
+          <div className="flex-1 flex flex-col min-h-0">
+            {tab === 'global' && <ObservationsView api={api} onChanged={loadProposals} />}
+            {tab === 'proposals' && <ProposalsView items={proposals} loadError={loadError} onChanged={loadProposals} />}
+            {tab === 'repos' && <RepositoriesBrowser projectRoots={projects.flatMap((p) => p.roots || [])} />}
+          </div>
+        </>
+      )}
     </div>
   );
 };

@@ -3,6 +3,7 @@ export type PageId =
   | 'databases'
   | 'query'
   | 'ssh'
+  | 'projects'
   | 'memory'
   | 'rules'
   | 'policies'
