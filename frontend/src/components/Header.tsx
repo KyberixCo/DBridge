@@ -15,18 +15,34 @@ interface HeaderProps {
   onOpenOverview: () => void;
 }
 
+const detectPlatform = (): PlatformType => {
+  if (typeof navigator === 'undefined') return 'other';
+  const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+  const hint = `${nav.userAgentData?.platform ?? ''} ${nav.platform ?? ''} ${nav.userAgent ?? ''}`;
+  if (/mac/i.test(hint)) return 'darwin';
+  if (/win/i.test(hint)) return 'windows';
+  return 'other';
+};
+
 export const Header: React.FC<HeaderProps> = ({ contextName, agentConnection, sshExposedCount, securityPolicy, onOpenOverview }) => {
-  const [platform, setPlatform] = useState<PlatformType>('darwin');
+  // Start with the platform detected from the webview so Windows renders its
+  // controls on the right on the first paint instead of flashing macOS controls.
+  const [platform, setPlatform] = useState<PlatformType>(detectPlatform);
   const { t } = useI18n();
 
   useEffect(() => {
+    let cancelled = false;
     Environment()
       .then((env) => {
+        if (cancelled) return;
         if (env.platform === 'darwin') setPlatform('darwin');
         else if (env.platform === 'windows') setPlatform('windows');
         else setPlatform('other');
       })
       .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const readOnly = securityPolicy?.mode === 'read_only';

@@ -356,9 +356,13 @@ VITE_SKIN=proof npm run build
 
 # full desktop app with the skin branding (binary name, window title, background, theme)
 ./scripts/build-skin.sh proof
+
+# Windows executable with the skin branding (default or sdevtool)
+./scripts/build-windows.sh sdevtool          # macOS, Linux or Git Bash
+.\scripts\build-windows.ps1 -Skin sdevtool   # Windows PowerShell
 ```
 
-`src/skins/default` is used when `VITE_SKIN` is unset and when `build-skin.sh` gets no argument. The `proof` skin exists to verify the boundary (blue palette, system typefaces, different glyphs).
+`src/skins/default` is used when `VITE_SKIN` is unset and when `build-skin.sh` (or `build-windows.sh`/`build-windows.ps1`) gets no skin argument. `build-windows.sh` and `build-windows.ps1` write `build/bin/<binary>.exe` and accept `--arch amd64|arm64` (`-Arch amd64|arm64` in PowerShell) and `--nsis`/`-Installer` to generate the NSIS installer. The Windows build renders the custom window controls on the right side of the header. The `proof` skin exists to verify the boundary (blue palette, system typefaces, different glyphs).
 
 ---
 
