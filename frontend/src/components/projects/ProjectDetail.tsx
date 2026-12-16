@@ -76,10 +76,10 @@ export const ProjectDetail: React.FC<Props> = ({
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <h3 className="text-base font-black font-mono text-[#f2efe6] truncate">{project.name}</h3>
+            <h3 className="text-base font-black font-mono text-fg truncate">{project.name}</h3>
             {isCurrent && <StatusPill tone="ok">{c.currentContext}</StatusPill>}
           </div>
-          {project.description && <p className="text-xs font-mono text-[#706e68] mt-0.5">{project.description}</p>}
+          {project.description && <p className="text-xs font-mono text-fg-subtle mt-0.5">{project.description}</p>}
         </div>
         {!isCurrent && (
           <Button variant="primary" onClick={onUseContext}>{c.useContext}</Button>
@@ -115,15 +115,15 @@ export const ProjectDetail: React.FC<Props> = ({
       )}
       {tab === 'memory' && (
         <div className="space-y-2">
-          <p className="text-[11px] font-mono text-[#706e68]">{c.memoryHint}</p>
-          <div className="h-[34rem] flex border border-[#1f1f1f]">
+          <p className="text-[11px] font-mono text-fg-subtle">{c.memoryHint}</p>
+          <div className="h-[34rem] flex border border-border-subtle">
             <ObservationsView api={memApi} onChanged={() => {}} />
           </div>
         </div>
       )}
       {tab === 'rules' && (
         <div className="space-y-2">
-          <p className="text-[11px] font-mono text-[#706e68]">{c.rulesHint}</p>
+          <p className="text-[11px] font-mono text-fg-subtle">{c.rulesHint}</p>
           <RulesSection workspaces={projects} reloadKey={0} fixedWorkspaceId={project.id} />
         </div>
       )}

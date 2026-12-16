@@ -11,7 +11,7 @@ export const ProjectAgentTab: React.FC<{ project: hardening.Workspace }> = ({ pr
   const roots = project.roots || [];
   return (
     <div className="max-w-3xl space-y-3">
-      {roots.length === 0 && <p className="text-xs font-mono text-[#fbbf24]">{t.shell.ctx.projects.agentNoRepos}</p>}
+      {roots.length === 0 && <p className="text-xs font-mono text-warn">{t.shell.ctx.projects.agentNoRepos}</p>}
       <ClientsSection
         embedded
         roots={roots}

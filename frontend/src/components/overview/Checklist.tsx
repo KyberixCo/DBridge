@@ -16,20 +16,20 @@ export interface ChecklistItem {
 export const Checklist: React.FC<{ title: string; items: ChecklistItem[] }> = ({ title, items }) => {
   const doneCount = items.filter((i) => i.done).length;
   return (
-    <div className="border border-[#d9ff3f]/30 bg-[#d9ff3f]/[0.03]">
-      <div className="flex items-center justify-between px-4 py-2.5 border-b border-[#1f1f1f]">
-        <span className="text-xs font-mono font-black text-[#f2efe6]">{title}</span>
-        <span className="text-[10px] font-mono text-[#706e68]">
+    <div className="border border-accent/30 bg-accent/[0.03]">
+      <div className="flex items-center justify-between px-4 py-2.5 border-b border-border-subtle">
+        <span className="text-xs font-mono font-black text-fg">{title}</span>
+        <span className="text-[10px] font-mono text-fg-subtle">
           {doneCount}/{items.length}
         </span>
       </div>
-      <ul className="divide-y divide-[#1a1a1a]">
+      <ul className="divide-y divide-border-subtle">
         {items.map((item) => (
           <li key={item.id} className="flex items-center gap-3 px-4 py-3">
-            {item.done ? <CheckCircle2 className="w-4 h-4 text-[#d9ff3f] shrink-0" /> : <Circle className="w-4 h-4 text-[#383838] shrink-0" />}
+            {item.done ? <CheckCircle2 className="w-4 h-4 text-accent shrink-0" /> : <Circle className="w-4 h-4 text-fg-disabled shrink-0" />}
             <div className="flex-1 min-w-0">
-              <div className={`text-xs font-mono font-bold ${item.done ? 'text-[#706e68] line-through' : 'text-[#f2efe6]'}`}>{item.label}</div>
-              <div className="text-[10px] font-mono text-[#706e68]">{item.hint}</div>
+              <div className={`text-xs font-mono font-bold ${item.done ? 'text-fg-subtle line-through' : 'text-fg'}`}>{item.label}</div>
+              <div className="text-[10px] font-mono text-fg-subtle">{item.hint}</div>
             </div>
             {!item.done && (
               <Button size="sm" onClick={item.onAction}>

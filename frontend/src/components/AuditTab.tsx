@@ -133,8 +133,8 @@ const LegacyAudit: React.FC<Omit<AuditTabProps, 'active'>> = ({ logs, onClearLog
       <div className="px-8 pb-3 space-y-2 shrink-0">
         {(verification || logDir) && (
           <div className="flex items-center justify-between gap-3 text-[10px] font-mono">
-            <span className="text-[#706e68] truncate">
-              {t.audit.persistedAt} <span className="text-[#a7a49c] select-all">{logDir || '—'}</span>
+            <span className="text-fg-subtle truncate">
+              {t.audit.persistedAt} <span className="text-fg-muted select-all">{logDir || '—'}</span>
             </span>
             {verification && (
               <StatusPill tone={verification.ok ? 'ok' : 'danger'} title={(verification.problems || []).join('\n')}>
@@ -171,31 +171,31 @@ const LegacyAudit: React.FC<Omit<AuditTabProps, 'active'>> = ({ logs, onClearLog
       {/* Main Table / Detail Split View */}
       <div className="flex-1 flex overflow-hidden px-8 pb-6 gap-4">
         {/* Table Area */}
-        <div className="flex-1 overflow-auto border border-[#1f1f1f] bg-[#0a0a0a]">
+        <div className="flex-1 overflow-auto border border-border-subtle bg-surface-1">
           {filteredLogs.length === 0 ? (
             <EmptyState icon={<Activity className="w-8 h-8" />} title={t.audit.emptyLogs} />
           ) : (
             <table className="w-full text-left font-mono text-xs border-collapse">
-              <thead className="bg-[#101010] sticky top-0 z-10 border-b border-[#2e2e2e]">
+              <thead className="bg-surface-1 sticky top-0 z-10 border-b border-border">
                 <tr>
-                  <th className="py-2 px-3 text-[#a7a49c] text-[10px] uppercase font-bold w-28">
+                  <th className="py-2 px-3 text-fg-muted text-[10px] uppercase font-bold w-28">
                     {t.audit.colStatus}
                   </th>
-                  <th className="py-2 px-3 text-[#a7a49c] text-[10px] uppercase font-bold w-40">
+                  <th className="py-2 px-3 text-fg-muted text-[10px] uppercase font-bold w-40">
                     {t.audit.colTool}
                   </th>
-                  <th className="py-2 px-3 text-[#a7a49c] text-[10px] uppercase font-bold w-28">
+                  <th className="py-2 px-3 text-fg-muted text-[10px] uppercase font-bold w-28">
                     {t.audit.colClient}
                   </th>
-                  <th className="py-2 px-3 text-[#f2efe6] text-[11px] font-bold">
+                  <th className="py-2 px-3 text-fg text-[11px] font-bold">
                     {t.audit.colQuery}
                   </th>
-                  <th className="py-2 px-3 text-[#a7a49c] text-[10px] uppercase font-bold w-20 text-right">
+                  <th className="py-2 px-3 text-fg-muted text-[10px] uppercase font-bold w-20 text-right">
                     {t.audit.colLatency}
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#2e2e2e]/50">
+              <tbody className="divide-y divide-border/50">
                 {filteredLogs.map((entry) => {
                   const isSelected = selectedEntry?.id === entry.id;
                   return (
@@ -204,8 +204,8 @@ const LegacyAudit: React.FC<Omit<AuditTabProps, 'active'>> = ({ logs, onClearLog
                       onClick={() => setSelectedEntry(entry)}
                       className={`cursor-pointer transition-colors ${
                         isSelected
-                          ? 'bg-[#171717] text-white border-l-2 border-[#d9ff3f]'
-                          : 'hover:bg-[#121212] text-[#f2efe6]'
+                          ? 'bg-surface-3 text-fg border-l-2 border-accent'
+                          : 'hover:bg-surface-2 text-fg'
                       }`}
                     >
                       <td className="py-2 px-3 whitespace-nowrap">
@@ -214,16 +214,16 @@ const LegacyAudit: React.FC<Omit<AuditTabProps, 'active'>> = ({ logs, onClearLog
                         </StatusPill>
                       </td>
                       <td className="py-2 px-3 whitespace-nowrap font-bold">
-                        <span className={entry.kind === 'ssh' ? 'text-[#38bdf8]' : 'text-[#a855f7]'}>{entry.toolName}</span>
-                        {entry.target && <div className="text-[9px] text-[#a7a49c] font-normal truncate max-w-[150px]">{entry.target}</div>}
+                        <span className={entry.kind === 'ssh' ? 'text-info' : 'text-accent-2'}>{entry.toolName}</span>
+                        {entry.target && <div className="text-[9px] text-fg-muted font-normal truncate max-w-[150px]">{entry.target}</div>}
                       </td>
-                      <td className="py-2 px-3 text-[#a7a49c] text-[10px] whitespace-nowrap truncate max-w-[120px]">
+                      <td className="py-2 px-3 text-fg-muted text-[10px] whitespace-nowrap truncate max-w-[120px]">
                         {entry.clientInfo || t.shell.activity.unknownClient}
                       </td>
                       <td className="py-2 px-3 truncate max-w-md">
-                        {entry.query || <span className="text-[#a7a49c] italic">{t.shell.common.empty}</span>}
+                        {entry.query || <span className="text-fg-muted italic">{t.shell.common.empty}</span>}
                       </td>
-                      <td className="py-2 px-3 text-right text-[10px] text-[#a7a49c] whitespace-nowrap">
+                      <td className="py-2 px-3 text-right text-[10px] text-fg-muted whitespace-nowrap">
                         {entry.executionMs}ms
                       </td>
                     </tr>
@@ -236,14 +236,14 @@ const LegacyAudit: React.FC<Omit<AuditTabProps, 'active'>> = ({ logs, onClearLog
 
         {/* Selected Entry Detail Drawer */}
         {selectedEntry && (
-          <div className="w-96 border border-[#2e2e2e] bg-[#0c0c0c] flex flex-col font-mono text-xs">
-            <div className="flex items-center justify-between p-3 border-b border-[#2e2e2e] bg-[#101010]">
-              <span className="font-bold text-[#f2efe6] tracking-wider">
+          <div className="w-96 border border-border bg-surface-1 flex flex-col font-mono text-xs">
+            <div className="flex items-center justify-between p-3 border-b border-border bg-surface-1">
+              <span className="font-bold text-fg tracking-wider">
                 // {t.audit.drawerTitle}
               </span>
               <button
                 onClick={() => setSelectedEntry(null)}
-                className="text-[#a7a49c] hover:text-[#f2efe6] cursor-pointer"
+                className="text-fg-muted hover:text-fg cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -254,11 +254,11 @@ const LegacyAudit: React.FC<Omit<AuditTabProps, 'active'>> = ({ logs, onClearLog
                 <span className="eyebrow text-[10px]">{t.audit.colStatus}:</span>
                 <div className="mt-1">
                   {selectedEntry.allowed ? (
-                    <div className="p-2 border border-[#d9ff3f] bg-[#d9ff3f]/10 text-[#d9ff3f] font-bold">
+                    <div className="p-2 border border-accent bg-accent/10 text-accent font-bold">
                       ✓ {t.audit.statusAllowed}
                     </div>
                   ) : (
-                    <div className="p-2 border border-[#e11d48] bg-[#e11d48]/10 text-[#fb7185] font-bold">
+                    <div className="p-2 border border-danger bg-danger/10 text-danger-soft font-bold">
                       ✕ {t.audit.statusBlocked}
                     </div>
                   )}
@@ -268,7 +268,7 @@ const LegacyAudit: React.FC<Omit<AuditTabProps, 'active'>> = ({ logs, onClearLog
               {selectedEntry.reason && (
                 <div>
                   <span className="eyebrow text-[10px]">{t.audit.drawerReason}</span>
-                  <div className="p-2 bg-[#121212] border border-[#2e2e2e] text-[#fb7185] text-[11px] mt-1">
+                  <div className="p-2 bg-surface-2 border border-border text-danger-soft text-[11px] mt-1">
                     {selectedEntry.reason}
                   </div>
                 </div>
@@ -276,22 +276,22 @@ const LegacyAudit: React.FC<Omit<AuditTabProps, 'active'>> = ({ logs, onClearLog
 
               <div>
                 <span className="eyebrow text-[10px]">{t.audit.drawerTool}</span>
-                <div className="text-[#a855f7] font-bold mt-1 text-sm">
+                <div className="text-accent-2 font-bold mt-1 text-sm">
                   {selectedEntry.toolName}
                 </div>
               </div>
 
               <div>
                 <span className="eyebrow text-[10px]">{t.audit.drawerSqlPayload}</span>
-                <pre className="p-3 bg-[#000000] border border-[#2e2e2e] text-[#f2efe6] text-[11px] mt-1 whitespace-pre-wrap overflow-x-auto leading-relaxed scanlines max-h-56">
+                <pre className="p-3 bg-bg border border-border text-fg text-[11px] mt-1 whitespace-pre-wrap overflow-x-auto leading-relaxed scanlines max-h-56">
                   {selectedEntry.query}
                 </pre>
               </div>
 
               {selectedEntry.error && (
                 <div>
-                  <span className="eyebrow text-[10px] text-[#fb7185]">{t.common.error}:</span>
-                  <div className="p-2 bg-[#e11d48]/15 border border-[#e11d48] text-[#fb7185] text-[11px] mt-1 whitespace-pre-wrap">
+                  <span className="eyebrow text-[10px] text-danger-soft">{t.common.error}:</span>
+                  <div className="p-2 bg-danger/15 border border-danger text-danger-soft text-[11px] mt-1 whitespace-pre-wrap">
                     {selectedEntry.error}
                   </div>
                 </div>
@@ -300,22 +300,22 @@ const LegacyAudit: React.FC<Omit<AuditTabProps, 'active'>> = ({ logs, onClearLog
               {selectedEntry.target && (
                 <div>
                   <span className="eyebrow text-[10px]">{t.audit.drawerTarget}</span>
-                  <div className="text-[#38bdf8] font-bold mt-1 break-all">{selectedEntry.target}</div>
+                  <div className="text-info font-bold mt-1 break-all">{selectedEntry.target}</div>
                 </div>
               )}
 
               {(selectedEntry.exitCode !== undefined && selectedEntry.exitCode !== null) && (
-                <div className="grid grid-cols-2 gap-2 text-[10px] bg-[#050505] p-2.5 border border-[#2e2e2e]">
+                <div className="grid grid-cols-2 gap-2 text-[10px] bg-bg p-2.5 border border-border">
                   <div>
-                    <span className="text-[#a7a49c]">{t.audit.drawerExit}</span>
-                    <div className={`font-bold ${selectedEntry.exitCode === 0 ? 'text-[#d9ff3f]' : 'text-[#fb7185]'}`}>{selectedEntry.exitCode}</div>
+                    <span className="text-fg-muted">{t.audit.drawerExit}</span>
+                    <div className={`font-bold ${selectedEntry.exitCode === 0 ? 'text-accent' : 'text-danger-soft'}`}>{selectedEntry.exitCode}</div>
                   </div>
                   <div>
-                    <span className="text-[#a7a49c]">{t.audit.drawerOutput}</span>
-                    <div className="text-[#f2efe6] font-bold">{selectedEntry.outputBytes || 0} B</div>
+                    <span className="text-fg-muted">{t.audit.drawerOutput}</span>
+                    <div className="text-fg font-bold">{selectedEntry.outputBytes || 0} B</div>
                   </div>
                   {selectedEntry.outputSha256 && (
-                    <div className="col-span-2 text-[9px] text-[#a7a49c] break-all">sha256 {selectedEntry.outputSha256}</div>
+                    <div className="col-span-2 text-[9px] text-fg-muted break-all">sha256 {selectedEntry.outputSha256}</div>
                   )}
                 </div>
               )}
@@ -323,7 +323,7 @@ const LegacyAudit: React.FC<Omit<AuditTabProps, 'active'>> = ({ logs, onClearLog
               {selectedEntry.hash && (
                 <div>
                   <span className="eyebrow text-[10px]">{t.audit.drawerHash}</span>
-                  <div className="text-[9px] text-[#a7a49c] break-all mt-1">
+                  <div className="text-[9px] text-fg-muted break-all mt-1">
                     #{selectedEntry.seq} · {selectedEntry.sessionId}
                     <br />
                     {selectedEntry.hash}
@@ -331,14 +331,14 @@ const LegacyAudit: React.FC<Omit<AuditTabProps, 'active'>> = ({ logs, onClearLog
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-2 text-[10px] bg-[#050505] p-2.5 border border-[#2e2e2e]">
+              <div className="grid grid-cols-2 gap-2 text-[10px] bg-bg p-2.5 border border-border">
                 <div>
-                  <span className="text-[#a7a49c]">{t.audit.colLatency}:</span>
-                  <div className="text-[#f2efe6] font-bold">{selectedEntry.executionMs}ms</div>
+                  <span className="text-fg-muted">{t.audit.colLatency}:</span>
+                  <div className="text-fg font-bold">{selectedEntry.executionMs}ms</div>
                 </div>
                 <div>
-                  <span className="text-[#a7a49c]">{t.audit.drawerClient}</span>
-                  <div className="text-[#f2efe6] font-bold truncate">{selectedEntry.clientInfo}</div>
+                  <span className="text-fg-muted">{t.audit.drawerClient}</span>
+                  <div className="text-fg font-bold truncate">{selectedEntry.clientInfo}</div>
                 </div>
               </div>
             </div>

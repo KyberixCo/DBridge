@@ -579,46 +579,46 @@ END;`
     schema?.tables.filter((t) => t.toLowerCase().includes(searchTerm.toLowerCase())) || [];
 
   return (
-    <div className="h-full flex flex-row overflow-hidden bg-[#050505]">
+    <div className="h-full flex flex-row overflow-hidden bg-bg">
       {/* Left Sidebar: Schema Explorer */}
-      <div className="w-64 border-r border-[#2e2e2e] bg-[#0c0c0c] flex flex-col shrink-0">
-        <div className="p-3 border-b border-[#2e2e2e] flex items-center justify-between">
+      <div className="w-64 border-r border-border bg-surface-1 flex flex-col shrink-0">
+        <div className="p-3 border-b border-border flex items-center justify-between">
           <div className="flex items-center gap-1.5">
             <span className="eyebrow text-[10px]">{t.queryStudio.schemaTitle}</span>
           </div>
           <button
             onClick={loadSchema}
             disabled={loadingSchema || !activeConnection}
-            className="text-[#a7a49c] hover:text-[#f2efe6] transition-colors cursor-pointer"
+            className="text-fg-muted hover:text-fg transition-colors cursor-pointer"
             title={t.queryStudio.loadingSchema}
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loadingSchema ? 'animate-spin' : ''}`} />
           </button>
         </div>
 
-        <div className="p-2 border-b border-[#2e2e2e]">
+        <div className="p-2 border-b border-border">
           <input
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder={t.queryStudio.searchSchemaPlaceholder}
-            className="w-full bg-[#121212] border border-[#2e2e2e] px-2 py-1 text-xs text-[#f2efe6] font-mono focus:border-[#d9ff3f] focus:outline-none"
+            className="w-full bg-surface-2 border border-border px-2 py-1 text-xs text-fg font-mono focus:border-accent focus:outline-none"
           />
         </div>
 
         {/* Tables list */}
-        <div className="flex-1 overflow-y-auto p-1 font-mono text-xs divide-y divide-[#2e2e2e]/40">
+        <div className="flex-1 overflow-y-auto p-1 font-mono text-xs divide-y divide-border/40">
           {!activeConnection ? (
-            <div className="p-4 text-center text-[#a7a49c] text-[11px]">
+            <div className="p-4 text-center text-fg-muted text-[11px]">
               {t.queryStudio.emptySchema}
             </div>
           ) : loadingSchema ? (
-            <div className="p-4 flex items-center justify-center gap-2 text-[#a7a49c] text-xs">
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#d9ff3f]" />
+            <div className="p-4 flex items-center justify-center gap-2 text-fg-muted text-xs">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-accent" />
               <span>{t.queryStudio.loadingSchema}</span>
             </div>
           ) : filteredTables.length === 0 ? (
-            <div className="p-4 text-center text-[#a7a49c] text-[11px]">
+            <div className="p-4 text-center text-fg-muted text-[11px]">
               {t.queryStudio.emptySchema}
             </div>
           ) : (
@@ -630,12 +630,12 @@ END;`
                     onClick={() => handleSelectTable(tbl)}
                     className={`w-full text-left px-2 py-1.5 flex items-center justify-between transition-colors cursor-pointer ${
                       isSelected
-                        ? 'bg-[#171717] text-[#d9ff3f] font-bold border-l-2 border-[#d9ff3f]'
-                        : 'text-[#f2efe6] hover:bg-[#121212]'
+                        ? 'bg-surface-3 text-accent font-bold border-l-2 border-accent'
+                        : 'text-fg hover:bg-surface-2'
                     }`}
                   >
                     <div className="flex items-center gap-1.5 truncate">
-                      <Table className="w-3 h-3 text-[#a7a49c] shrink-0" />
+                      <Table className="w-3 h-3 text-fg-muted shrink-0" />
                       <span className="truncate">{tbl}</span>
                     </div>
                     {isSelected ? (
@@ -647,21 +647,21 @@ END;`
 
                   {/* Expanded Columns Details */}
                   {isSelected && (
-                    <div className="bg-[#050505] p-2 border-y border-[#2e2e2e] space-y-1.5">
+                    <div className="bg-bg p-2 border-y border-border space-y-1.5">
                       <div className="flex items-center gap-1 mb-1">
                         <button
                           onClick={() => {
                             setMode('sql');
                             setSqlCode(`SELECT * FROM ${tbl} FETCH FIRST 50 ROWS ONLY;`);
                           }}
-                          className="text-[10px] text-[#d9ff3f] hover:underline font-bold"
+                          className="text-[10px] text-accent hover:underline font-bold"
                         >
                           [ SELECT * (50) ]
                         </button>
                       </div>
 
                       {loadingCols ? (
-                        <div className="text-[10px] text-[#a7a49c] flex items-center gap-1">
+                        <div className="text-[10px] text-fg-muted flex items-center gap-1">
                           <Loader2 className="w-2.5 h-2.5 animate-spin" />
                           <span>Leyendo columnas...</span>
                         </div>
@@ -674,13 +674,13 @@ END;`
                             >
                               <span
                                 className={
-                                  c.isPrimaryKey ? 'text-[#fbbf24] font-bold' : 'text-[#f2efe6]'
+                                  c.isPrimaryKey ? 'text-warn font-bold' : 'text-fg'
                                 }
                               >
                                 {c.isPrimaryKey && '🔑 '}
                                 {c.name}
                               </span>
-                              <span className="text-[#a7a49c]">{c.dataType}</span>
+                              <span className="text-fg-muted">{c.dataType}</span>
                             </div>
                           ))}
                         </div>
@@ -697,7 +697,7 @@ END;`
       {/* Main Studio Area */}
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Editor toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-1.5 bg-[#0a0a0a] border-b border-[#1f1f1f] select-none">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-1.5 bg-surface-1 border-b border-border-subtle select-none">
           <div className="flex items-center gap-3">
             {/* Connection selector (same flow as "Set as active") */}
             <select
@@ -707,7 +707,7 @@ END;`
                 else if (e.target.value) onSelectConnection(e.target.value);
               }}
               title={t.shell.query.connection}
-              className="bg-[#0f0f0f] border border-[#262626] px-2 py-1 text-xs font-mono text-[#f2efe6] focus:border-[#d9ff3f] focus:outline-none cursor-pointer max-w-[220px]"
+              className="bg-surface-1 border border-border px-2 py-1 text-xs font-mono text-fg focus:border-accent focus:outline-none cursor-pointer max-w-[220px]"
             >
               {!activeConnection && <option value="">{t.shell.query.selectConnection}</option>}
               {connections.map((c) => (
@@ -719,12 +719,12 @@ END;`
             </select>
 
             {/* Segmented control for SQL / PL/SQL */}
-            <div className="inline-flex border border-[#262626]">
+            <div className="inline-flex border border-border">
               <button
                 type="button"
                 onClick={() => setMode('sql')}
                 className={`px-3 py-1 text-xs font-mono font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
-                  mode === 'sql' ? 'bg-[#d9ff3f] text-[#050505]' : 'text-[#a7a49c] hover:text-[#f2efe6]'
+                  mode === 'sql' ? 'bg-accent text-fg-on-accent' : 'text-fg-muted hover:text-fg'
                 }`}
                 title={t.queryStudio.tabSql}
               >
@@ -735,7 +735,7 @@ END;`
                 type="button"
                 onClick={() => setMode('plsql')}
                 className={`px-3 py-1 text-xs font-mono font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
-                  mode === 'plsql' ? 'bg-[#a855f7] text-[#050505]' : 'text-[#a7a49c] hover:text-[#f2efe6]'
+                  mode === 'plsql' ? 'bg-accent-2 text-fg-on-accent' : 'text-fg-muted hover:text-fg'
                 }`}
                 title={t.queryStudio.tabPlsql}
               >
@@ -750,7 +750,7 @@ END;`
                 <Menu
                   label={
                     <>
-                      <FileCode className="w-3.5 h-3.5 text-[#d9ff3f]" />
+                      <FileCode className="w-3.5 h-3.5 text-accent" />
                       <span className="max-w-[160px] truncate">{scriptFileName || t.shell.query.file}</span>
                     </>
                   }
@@ -823,7 +823,7 @@ END;`
         <div
           className={`${
             isExpandedEditor ? 'h-80' : 'h-48'
-          } bg-[#000000] relative flex transition-all duration-150`}
+          } bg-bg relative flex transition-all duration-150`}
         >
           <textarea
             ref={textareaRef}
@@ -842,22 +842,22 @@ END;`
                 ? 'SELECT * FROM ...;\nSELECT * FROM ...;'
                 : 'BEGIN\n  DBMS_OUTPUT.PUT_LINE(...);\nEND;'
             }
-            className="w-full h-full p-3.5 font-mono text-xs text-[#f2efe6] bg-transparent resize-none focus:outline-none leading-relaxed selection:bg-[#d9ff3f] selection:text-black"
+            className="w-full h-full p-3.5 font-mono text-xs text-fg bg-transparent resize-none focus:outline-none leading-relaxed selection:bg-accent selection:text-fg-on-accent"
             spellCheck={false}
           />
         </div>
 
         {/* Tactical Editor Status Bar */}
-        <div className="bg-[#0c0c0c] border-y border-[#2e2e2e] px-3 py-1 flex items-center justify-between text-[10px] font-mono text-[#a7a49c] select-none">
+        <div className="bg-surface-1 border-y border-border px-3 py-1 flex items-center justify-between text-[10px] font-mono text-fg-muted select-none">
           {/* Left: Position & Statement context */}
           <div className="flex items-center gap-3">
             <span>{t.queryStudio.cursorPos(cursorLineCol.line, cursorLineCol.col)}</span>
-            <span className="text-[#383838]">|</span>
+            <span className="text-fg-disabled">|</span>
             {mode === 'sql' && (
               <>
                 <span>{t.queryStudio.statementsDetected(statements.length)}</span>
                 {statements.length > 0 && currentStmt && (
-                  <span className="px-1.5 py-0.2 bg-[#171717] border border-[#2e2e2e] text-[#d9ff3f] font-bold">
+                  <span className="px-1.5 py-0.2 bg-surface-3 border border-border text-accent font-bold">
                     {t.queryStudio.statementCounter(currentStmt.index + 1, statements.length)}
                   </span>
                 )}
@@ -867,26 +867,26 @@ END;`
 
           {/* Right: Quick actions & resize */}
           <div className="flex items-center gap-3">
-            <span className="text-[#737373] hidden sm:inline">
+            <span className="text-fg-subtle hidden sm:inline">
               {t.queryStudio.shortcutHint}
             </span>
-            <span className="text-[#383838] hidden sm:inline">|</span>
+            <span className="text-fg-disabled hidden sm:inline">|</span>
             <button
               type="button"
               onClick={() => {
                 if (mode === 'sql') setSqlCode('');
                 else setPlsqlCode('');
               }}
-              className="text-[#a7a49c] hover:text-[#fb7185] transition-colors cursor-pointer"
+              className="text-fg-muted hover:text-danger-soft transition-colors cursor-pointer"
               title={t.shell.query.clearEditor}
             >
               {t.queryStudio.clearBuffer}
             </button>
-            <span className="text-[#383838]">|</span>
+            <span className="text-fg-disabled">|</span>
             <button
               type="button"
               onClick={() => setIsExpandedEditor(!isExpandedEditor)}
-              className="text-[#a7a49c] hover:text-[#d9ff3f] transition-colors cursor-pointer flex items-center gap-1"
+              className="text-fg-muted hover:text-accent transition-colors cursor-pointer flex items-center gap-1"
               title={isExpandedEditor ? t.shell.query.shrinkEditor : t.shell.query.expandEditor}
             >
               {isExpandedEditor ? (
@@ -900,8 +900,8 @@ END;`
 
         {/* Multi-Query Stepped Results Tab Bar */}
         {mode === 'sql' && scriptResults.length > 1 && (
-          <div className="flex items-center gap-1 px-3 py-1.5 bg-[#0a0a0a] border-b border-[#2e2e2e] overflow-x-auto">
-            <span className="text-[10px] font-mono text-[#a7a49c] uppercase font-bold shrink-0 mr-2">
+          <div className="flex items-center gap-1 px-3 py-1.5 bg-surface-1 border-b border-border overflow-x-auto">
+            <span className="text-[10px] font-mono text-fg-muted uppercase font-bold shrink-0 mr-2">
               {t.queryStudio.scriptResultsTitle}:
             </span>
             {scriptResults.map((item, idx) => {
@@ -914,18 +914,18 @@ END;`
                   className={`px-2.5 py-1 text-[11px] font-mono flex items-center gap-1.5 border transition-colors cursor-pointer shrink-0 ${
                     isSelected
                       ? hasError
-                        ? 'border-[#e11d48] bg-[#e11d48]/20 text-[#fb7185] font-bold'
-                        : 'border-[#d9ff3f] bg-[#d9ff3f]/10 text-[#d9ff3f] font-bold'
+                        ? 'border-danger bg-danger/20 text-danger-soft font-bold'
+                        : 'border-accent bg-accent/10 text-accent font-bold'
                       : hasError
-                      ? 'border-[#2e2e2e] bg-[#121212] text-[#fb7185]/70 hover:border-[#e11d48]'
-                      : 'border-[#2e2e2e] bg-[#121212] text-[#a7a49c] hover:text-[#f2efe6]'
+                      ? 'border-border bg-surface-2 text-danger-soft/70 hover:border-danger'
+                      : 'border-border bg-surface-2 text-fg-muted hover:text-fg'
                   }`}
                 >
                   <span>STMT #{item.id}</span>
                   {hasError ? (
-                    <span className="text-[9px] px-1 bg-[#e11d48] text-white font-black">ERR</span>
+                    <span className="text-[9px] px-1 bg-danger text-fg-on-danger font-black">ERR</span>
                   ) : item.result ? (
-                    <span className="text-[9px] px-1 bg-[#1c2e12] text-[#d9ff3f] border border-[#d9ff3f]/40">
+                    <span className="text-[9px] px-1 bg-accent-surface text-accent border border-accent/40">
                       {item.result.rowCount}r ({item.result.executionMs}ms)
                     </span>
                   ) : null}
@@ -936,14 +936,14 @@ END;`
         )}
 
         {/* Execution Output Header */}
-        <div className="flex items-center justify-between px-4 py-2 bg-[#0c0c0c] border-b border-[#2e2e2e] text-xs font-mono">
+        <div className="flex items-center justify-between px-4 py-2 bg-surface-1 border-b border-border text-xs font-mono">
           <div className="flex items-center gap-3">
             <span className="eyebrow text-[10px]">
               {mode === 'sql' ? '// SQL_OUTPUT' : `// ${t.queryStudio.plsqlConsoleTitle}`}
             </span>
 
             {queryResult && (
-              <span className="px-2 py-0.5 bg-[#121212] border border-[#d9ff3f] text-[#d9ff3f] text-[10px] font-bold">
+              <span className="px-2 py-0.5 bg-surface-2 border border-accent text-accent text-[10px] font-bold">
                 {t.queryStudio.executionTelemetry(queryResult.rowCount, queryResult.executionMs)}
               </span>
             )}
@@ -952,8 +952,8 @@ END;`
               <span
                 className={`px-2 py-0.5 border text-[10px] font-bold ${
                   plsqlResult.success
-                    ? 'border-[#d9ff3f] bg-[#121212] text-[#d9ff3f]'
-                    : 'border-[#e11d48] bg-[#121212] text-[#fb7185]'
+                    ? 'border-accent bg-surface-2 text-accent'
+                    : 'border-danger bg-surface-2 text-danger-soft'
                 }`}
               >
                 {plsqlResult.success
@@ -972,7 +972,7 @@ END;`
                 className="brutal-button brutal-button--ghost py-0.5 px-2 min-h-[26px] text-[10px] flex items-center gap-1.5"
                 title={t.queryStudio.clearConsole}
               >
-                <Trash2 className="w-3 h-3 text-[#a7a49c]" />
+                <Trash2 className="w-3 h-3 text-fg-muted" />
                 <span>{t.queryStudio.clearConsole}</span>
               </button>
             )}
@@ -986,7 +986,7 @@ END;`
                   title="Copy JSON"
                 >
                   {isCopied ? (
-                    <Check className="w-3 h-3 text-[#d9ff3f]" />
+                    <Check className="w-3 h-3 text-accent" />
                   ) : (
                     <Copy className="w-3 h-3" />
                   )}
@@ -1008,7 +1008,7 @@ END;`
 
         {/* Error Alert Display */}
         {errorMsg && (
-          <div className="p-3 bg-[#e11d48]/10 border-b border-[#e11d48] text-[#fb7185] font-mono text-xs flex items-start gap-2">
+          <div className="p-3 bg-danger/10 border-b border-danger text-danger-soft font-mono text-xs flex items-start gap-2">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <div>
               <div className="font-bold text-[11px] tracking-wider uppercase">
@@ -1020,39 +1020,39 @@ END;`
         )}
 
         {/* Results Viewer Area */}
-        <div className="flex-1 overflow-auto bg-[#050505] relative">
+        <div className="flex-1 overflow-auto bg-bg relative">
           {mode === 'sql' ? (
             /* Tabular Grid View */
             queryResult && queryResult.rows && queryResult.rows.length > 0 ? (
               <table className="w-full text-left font-mono text-xs border-collapse">
-                <thead className="bg-[#101010] sticky top-0 z-10 border-b border-[#2e2e2e]">
+                <thead className="bg-surface-1 sticky top-0 z-10 border-b border-border">
                   <tr>
-                    <th className="py-2 px-3 text-[#a7a49c] text-[10px] uppercase font-bold border-r border-[#2e2e2e] w-12 text-center">
+                    <th className="py-2 px-3 text-fg-muted text-[10px] uppercase font-bold border-r border-border w-12 text-center">
                       #
                     </th>
                     {queryResult.columns.map((col) => (
                       <th
                         key={col}
-                        className="py-2 px-3 text-[#f2efe6] text-[11px] font-bold border-r border-[#2e2e2e] whitespace-nowrap"
+                        className="py-2 px-3 text-fg text-[11px] font-bold border-r border-border whitespace-nowrap"
                       >
                         {col}
                       </th>
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#2e2e2e]/50">
+                <tbody className="divide-y divide-border/50">
                   {queryResult.rows.map((row, idx) => (
-                    <tr key={idx} className="hover:bg-[#121212] transition-colors">
-                      <td className="py-1.5 px-3 text-[#a7a49c] text-[10px] border-r border-[#2e2e2e] text-center select-none">
+                    <tr key={idx} className="hover:bg-surface-2 transition-colors">
+                      <td className="py-1.5 px-3 text-fg-muted text-[10px] border-r border-border text-center select-none">
                         {idx + 1}
                       </td>
                       {queryResult.columns.map((col) => (
                         <td
                           key={col}
-                          className="py-1.5 px-3 text-[#f2efe6] border-r border-[#2e2e2e]/40 whitespace-nowrap max-w-xs truncate"
+                          className="py-1.5 px-3 text-fg border-r border-border/40 whitespace-nowrap max-w-xs truncate"
                         >
                           {row[col] === null || row[col] === undefined ? (
-                            <span className="text-[#a7a49c] italic">null</span>
+                            <span className="text-fg-muted italic">null</span>
                           ) : (
                             String(row[col])
                           )}
@@ -1063,27 +1063,27 @@ END;`
                 </tbody>
               </table>
             ) : !isRunning && !errorMsg ? (
-              <div className="h-full flex flex-col items-center justify-center text-[#a7a49c] font-mono text-xs p-6 text-center">
-                <Database className="w-8 h-8 text-[#2e2e2e] mb-2" />
+              <div className="h-full flex flex-col items-center justify-center text-fg-muted font-mono text-xs p-6 text-center">
+                <Database className="w-8 h-8 text-fg-disabled mb-2" />
                 <span>{t.queryStudio.emptyResults}</span>
               </div>
             ) : null
           ) : (
             /* PL/SQL Terminal Screen (DBMS_OUTPUT) */
-            <div className="h-full bg-black p-4 font-mono text-xs overflow-auto scanlines text-[#d9ff3f]">
+            <div className="h-full bg-bg p-4 font-mono text-xs overflow-auto scanlines text-accent">
               {plsqlResult ? (
                 <div className="space-y-1">
-                  <div className="text-[#a7a49c] pb-2 border-b border-[#2e2e2e]">
+                  <div className="text-fg-muted pb-2 border-b border-border">
                     [DBMS_OUTPUT // {plsqlResult.output.length} LINES]
                   </div>
                   {plsqlResult.output.length === 0 ? (
-                    <div className="text-[#a7a49c] italic py-2">
+                    <div className="text-fg-muted italic py-2">
                       ({t.queryStudio.noDbmsOutput})
                     </div>
                   ) : (
                     plsqlResult.output.map((line, idx) => (
                       <div key={idx} className="leading-relaxed whitespace-pre-wrap">
-                        <span className="text-[#a7a49c] select-none mr-2">
+                        <span className="text-fg-muted select-none mr-2">
                           {String(idx + 1).padStart(3, '0')}:
                         </span>
                         <span>{line}</span>
@@ -1091,14 +1091,14 @@ END;`
                     ))
                   )}
                   {plsqlResult.rowsAffected > 0 && (
-                    <div className="text-[#a855f7] pt-2 border-t border-[#2e2e2e]">
+                    <div className="text-accent-2 pt-2 border-t border-border">
                       Rows affected: {plsqlResult.rowsAffected}
                     </div>
                   )}
                 </div>
               ) : !isRunning && !errorMsg ? (
-                <div className="h-full flex flex-col items-center justify-center text-[#a7a49c] text-xs text-center">
-                  <Terminal className="w-8 h-8 text-[#2e2e2e] mb-2" />
+                <div className="h-full flex flex-col items-center justify-center text-fg-muted text-xs text-center">
+                  <Terminal className="w-8 h-8 text-fg-disabled mb-2" />
                   <span>{t.queryStudio.tabPlsql}</span>
                 </div>
               ) : null}

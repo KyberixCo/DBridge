@@ -40,13 +40,13 @@ export const Header: React.FC<HeaderProps> = ({ contextName, agentConnection, ss
   return (
     <header
       style={{ '--wails-draggable': 'drag' } as React.CSSProperties}
-      className="h-10 border-b border-[#1f1f1f] bg-[#0a0a0a] flex items-center justify-between shrink-0 select-none cursor-default"
+      className="h-10 border-b border-border-subtle bg-surface-1 flex items-center justify-between shrink-0 select-none cursor-default"
     >
       <div className="flex items-center h-full min-w-0">
         {platform === 'darwin' && <WindowControls platform="darwin" />}
         <div className="flex items-center gap-2.5 min-w-0 pl-3">
-          <div className="w-5 h-5 bg-[#d9ff3f] text-[#050505] font-mono font-black text-xs grid place-items-center shrink-0">K</div>
-          <span className="font-mono font-black text-xs text-[#f2efe6] tracking-tight uppercase">DBridge</span>
+          <div className="w-5 h-5 bg-accent text-fg-on-accent font-mono font-black text-xs grid place-items-center shrink-0">K</div>
+          <span className="font-mono font-black text-xs text-fg tracking-tight uppercase">DBridge</span>
         </div>
       </div>
 

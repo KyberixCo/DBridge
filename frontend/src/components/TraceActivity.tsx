@@ -105,7 +105,7 @@ export function TraceActivity({ active }: { active: boolean }) {
     <>
       <div className="px-8 pt-4 pb-3 space-y-3 shrink-0">
         <div className="flex items-start justify-between gap-3 flex-wrap">
-          <p className="max-w-xl text-xs leading-relaxed font-mono text-[#a7a49c]">{labels.description}</p>
+          <p className="max-w-xl text-xs leading-relaxed font-mono text-fg-muted">{labels.description}</p>
           <div className="flex gap-2">
             <Button size="sm" disabled={loading} onClick={() => load({ ...query, beforeId: 0 })} icon={<RefreshCw className="w-3.5 h-3.5" />}>
               {t.shell.common.refresh}
@@ -142,7 +142,7 @@ export function TraceActivity({ active }: { active: boolean }) {
           </div>
         </form>
         {invalidDates && <InlineError message={labels.invalidDates} />}
-        <div aria-live="polite" className="font-mono text-xs text-[#a7a49c] empty:hidden">
+        <div aria-live="polite" className="font-mono text-xs text-fg-muted empty:hidden">
           {verifying && t.common.loading}
           {verifyFailed && <InlineError message={labels.verifyFailed} />}
           {verification && (

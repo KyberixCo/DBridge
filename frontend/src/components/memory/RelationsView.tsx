@@ -61,15 +61,15 @@ export const RelationsView: React.FC<Props> = ({ projectRoot, onChanged }) => {
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
-      <div className="p-3 border-b border-[#2e2e2e] flex gap-2">
+      <div className="p-3 border-b border-border flex gap-2">
         <SubTab active={status === 'pending'} onClick={() => setStatus('pending')}>{t.memory.relationsPending}</SubTab>
         <SubTab active={status === ''} onClick={() => setStatus('')}>{t.memory.relationsAll}</SubTab>
       </div>
       <div className="flex-1 overflow-y-auto">
         {error && <div className="p-3"><InlineError message={error} /></div>}
         <table className="w-full text-xs font-mono">
-          <thead className="sticky top-0 bg-[#050505] text-[10px] text-[#a7a49c] uppercase tracking-wider">
-            <tr className="border-b border-[#2e2e2e]">
+          <thead className="sticky top-0 bg-bg text-[10px] text-fg-muted uppercase tracking-wider">
+            <tr className="border-b border-border">
               <th className="text-left px-3 py-2">{t.memory.colSource}</th>
               <th className="text-left px-3 py-2">{t.memory.colTarget}</th>
               <th className="text-left px-3 py-2">{t.memory.colRelation}</th>
@@ -79,12 +79,12 @@ export const RelationsView: React.FC<Props> = ({ projectRoot, onChanged }) => {
           </thead>
           <tbody>
             {items.map((r) => (
-              <tr key={r.id} className="border-b border-[#1e1e1e] align-top">
-                <td className="px-3 py-2 text-[#f2efe6]">#{r.sourceId} {r.sourceTitle}</td>
-                <td className="px-3 py-2 text-[#f2efe6]">#{r.targetId} {r.targetTitle}</td>
+              <tr key={r.id} className="border-b border-border-subtle align-top">
+                <td className="px-3 py-2 text-fg">#{r.sourceId} {r.sourceTitle}</td>
+                <td className="px-3 py-2 text-fg">#{r.targetId} {r.targetTitle}</td>
                 <td className="px-3 py-2">
                   {r.relation ? <BracketBadge label={r.relation} variant="purple" /> : '—'}
-                  {r.reasoning && <div className="text-[#a7a49c] mt-1">{r.reasoning}</div>}
+                  {r.reasoning && <div className="text-fg-muted mt-1">{r.reasoning}</div>}
                 </td>
                 <td className="px-3 py-2">
                   <BracketBadge label={r.status} variant={r.status === 'pending' ? 'amber' : 'mint'} />
@@ -96,12 +96,12 @@ export const RelationsView: React.FC<Props> = ({ projectRoot, onChanged }) => {
             ))}
           </tbody>
         </table>
-        {items.length === 0 && !error && <p className="p-4 text-xs font-mono text-[#a7a49c]">{t.memory.relationsEmpty}</p>}
+        {items.length === 0 && !error && <p className="p-4 text-xs font-mono text-fg-muted">{t.memory.relationsEmpty}</p>}
       </div>
 
       {judging && (
         <Modal title={t.memory.judge} onClose={() => setJudging(null)}>
-          <div className="text-[#f2efe6]">
+          <div className="text-fg">
             #{judging.sourceId} {judging.sourceTitle} → #{judging.targetId} {judging.targetTitle}
           </div>
           <Field label={t.memory.judgeRelation}>

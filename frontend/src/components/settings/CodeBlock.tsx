@@ -16,12 +16,12 @@ export const CodeBlock: React.FC<{ code: string; label?: string }> = ({ code, la
   const { copied, copy } = useCopy();
   return (
     <div className="space-y-1">
-      {label && <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#a7a49c]">{label}</div>}
+      {label && <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-fg-muted">{label}</div>}
       <div className="relative">
-        <pre className="p-3 pr-16 bg-black border border-[#1f1f1f] text-[11px] font-mono text-[#d9ff3f] overflow-x-auto leading-relaxed">{code}</pre>
+        <pre className="p-3 pr-16 bg-bg border border-border-subtle text-[11px] font-mono text-accent overflow-x-auto leading-relaxed">{code}</pre>
         <button
           onClick={() => copy(code, code)}
-          className="absolute top-2 right-2 text-[10px] font-mono text-[#a7a49c] hover:text-[#d9ff3f] cursor-pointer"
+          className="absolute top-2 right-2 text-[10px] font-mono text-fg-muted hover:text-accent cursor-pointer"
         >
           {copied === code ? t.common.copied : t.common.copy}
         </button>

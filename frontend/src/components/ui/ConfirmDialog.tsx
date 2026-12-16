@@ -39,11 +39,11 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({ options, onConfirm
         </div>
       }
     >
-      {options.message && <p className="text-[#a7a49c] leading-relaxed whitespace-pre-wrap">{options.message}</p>}
+      {options.message && <p className="text-fg-muted leading-relaxed whitespace-pre-wrap">{options.message}</p>}
       {options.requireText && (
         <div className="space-y-1.5">
-          <p className="text-[#a7a49c]">
-            {t.shell.common.typeToConfirm} <code className="text-[#f2efe6] select-all">{options.requireText}</code>
+          <p className="text-fg-muted">
+            {t.shell.common.typeToConfirm} <code className="text-fg select-all">{options.requireText}</code>
           </p>
           <input
             autoFocus

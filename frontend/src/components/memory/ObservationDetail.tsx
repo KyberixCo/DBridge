@@ -52,10 +52,10 @@ export const ObservationDetail: React.FC<Props> = ({ api, id, onClose, onEdit, o
   const isDeleted = !!obs?.deletedAt;
 
   return (
-    <div className="w-[28rem] shrink-0 border-l border-[#2e2e2e] bg-[#0c0c0c] flex flex-col min-h-0">
-      <div className="flex items-center justify-between px-4 py-2.5 border-b border-[#2e2e2e] bg-[#050505]">
+    <div className="w-[28rem] shrink-0 border-l border-border bg-surface-1 flex flex-col min-h-0">
+      <div className="flex items-center justify-between px-4 py-2.5 border-b border-border bg-bg">
         <span className="eyebrow text-xs font-black">{t.memory.detailTitle} #{id}</span>
-        <button onClick={onClose} className="text-[#a7a49c] hover:text-white cursor-pointer">
+        <button onClick={onClose} className="text-fg-muted hover:text-fg cursor-pointer">
           <X className="w-4 h-4" />
         </button>
       </div>
@@ -70,9 +70,9 @@ export const ObservationDetail: React.FC<Props> = ({ api, id, onClose, onEdit, o
                 {obs.pinned && <BracketBadge label={t.memory.pinned} variant="acid" />}
                 {isDeleted && <BracketBadge label={t.memory.deleted} variant="danger" />}
               </div>
-              <h3 className="text-sm font-black text-[#f2efe6] break-words">{obs.title}</h3>
-              {obs.topicKey && <div className="text-[#a7a49c]">{obs.topicKey}</div>}
-              <div className="grid grid-cols-2 gap-1 text-[10px] text-[#a7a49c]">
+              <h3 className="text-sm font-black text-fg break-words">{obs.title}</h3>
+              {obs.topicKey && <div className="text-fg-muted">{obs.topicKey}</div>}
+              <div className="grid grid-cols-2 gap-1 text-[10px] text-fg-muted">
                 <span>{t.memory.version}: {obs.revisionCount}</span>
                 <span>{t.memory.duplicates}: {obs.duplicateCount}</span>
                 <span>{t.memory.created}: {formatDate(obs.createdAt)}</span>
@@ -153,39 +153,39 @@ export const ObservationDetail: React.FC<Props> = ({ api, id, onClose, onEdit, o
 
             <div className="space-y-1">
               <span className="eyebrow text-[10px]">{t.memory.detailContent}</span>
-              <pre className="whitespace-pre-wrap break-words bg-[#050505] border border-[#2e2e2e] p-3 text-[#f2efe6] select-text">
+              <pre className="whitespace-pre-wrap break-words bg-bg border border-border p-3 text-fg select-text">
                 {obs.content}
               </pre>
             </div>
 
             <div className="space-y-1.5">
               <span className="eyebrow text-[10px]">{t.memory.detailVersions}</span>
-              {(detail?.versions || []).length === 0 && <p className="text-[#a7a49c]">{t.memory.noVersions}</p>}
+              {(detail?.versions || []).length === 0 && <p className="text-fg-muted">{t.memory.noVersions}</p>}
               {(detail?.versions || []).map((v) => (
-                <details key={v.version} className="border border-[#2e2e2e] bg-[#080808]">
-                  <summary className="px-2 py-1.5 cursor-pointer text-[#f2efe6]">
+                <details key={v.version} className="border border-border bg-surface-1">
+                  <summary className="px-2 py-1.5 cursor-pointer text-fg">
                     <span className="number-tag mr-2">v{v.version}</span>
                     {v.title}
-                    <span className="text-[#a7a49c]"> · {formatDate(v.createdAt)}</span>
+                    <span className="text-fg-muted"> · {formatDate(v.createdAt)}</span>
                   </summary>
-                  <pre className="whitespace-pre-wrap break-words p-2 text-[#a7a49c] select-text">{v.content}</pre>
+                  <pre className="whitespace-pre-wrap break-words p-2 text-fg-muted select-text">{v.content}</pre>
                 </details>
               ))}
             </div>
 
             <div className="space-y-1.5">
               <span className="eyebrow text-[10px]">{t.memory.detailRelations}</span>
-              {(detail?.relations || []).length === 0 && <p className="text-[#a7a49c]">{t.memory.noRelations}</p>}
+              {(detail?.relations || []).length === 0 && <p className="text-fg-muted">{t.memory.noRelations}</p>}
               {(detail?.relations || []).map((r) => (
-                <div key={r.id} className="p-2 border border-[#2e2e2e] bg-[#080808] space-y-1">
+                <div key={r.id} className="p-2 border border-border bg-surface-1 space-y-1">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <BracketBadge label={r.relation || '—'} variant="purple" />
                     <BracketBadge label={r.status} variant={r.status === 'pending' ? 'amber' : 'mint'} />
                   </div>
-                  <div className="text-[#f2efe6]">
+                  <div className="text-fg">
                     #{r.sourceId} {r.sourceTitle} → #{r.targetId} {r.targetTitle}
                   </div>
-                  {r.reasoning && <div className="text-[#a7a49c]">{r.reasoning}</div>}
+                  {r.reasoning && <div className="text-fg-muted">{r.reasoning}</div>}
                 </div>
               ))}
             </div>

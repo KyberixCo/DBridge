@@ -59,24 +59,24 @@ export const SshPage: React.FC<Props> = ({ profiles, auditLogs, onSave, onDelete
           <EmptyState icon={<Server className="w-10 h-10" />} title={t.ssh.emptyTitle} description={t.ssh.emptyDesc} action={newButton} />
         </div>
       ) : (
-        <div className="flex-1 flex min-h-0 border-t border-[#1f1f1f]">
-          <div className="w-64 shrink-0 border-r border-[#1f1f1f] overflow-y-auto py-2">
+        <div className="flex-1 flex min-h-0 border-t border-border-subtle">
+          <div className="w-64 shrink-0 border-r border-border-subtle overflow-y-auto py-2">
             {profiles.map((p) => (
               <button
                 key={p.id}
                 onClick={() => setSelectedId(p.id)}
                 className={`w-full text-left px-4 py-2.5 border-l-2 cursor-pointer transition-colors ${
-                  p.id === selectedId ? 'border-[#d9ff3f] bg-[#111]' : 'border-transparent hover:bg-[#0d0d0d]'
+                  p.id === selectedId ? 'border-accent bg-surface-2' : 'border-transparent hover:bg-surface-1'
                 }`}
               >
                 <div className="flex items-center gap-2">
                   <span
-                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${p.mcpEnabled ? 'bg-[#d9ff3f]' : 'bg-[#2e2e2e]'}`}
+                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${p.mcpEnabled ? 'bg-accent' : 'bg-fg-disabled'}`}
                     title={p.mcpEnabled ? t.shell.ssh.exposeToAgent : undefined}
                   />
-                  <span className="text-xs font-mono font-bold text-[#f2efe6] truncate">{p.name}</span>
+                  <span className="text-xs font-mono font-bold text-fg truncate">{p.name}</span>
                 </div>
-                <div className="text-[10px] font-mono text-[#706e68] truncate pl-3.5 mt-0.5">
+                <div className="text-[10px] font-mono text-fg-subtle truncate pl-3.5 mt-0.5">
                   {p.username}@{p.host}
                 </div>
                 <div className="pl-3.5 mt-0.5">

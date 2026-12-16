@@ -25,8 +25,8 @@ export const TacticalButton: React.FC<TacticalButtonProps> = ({
     acid: "brutal-button--acid",
     crimson: "brutal-button--crimson",
     ghost: "brutal-button--ghost",
-    paper: "border-[#f2efe6] bg-[#f2efe6] text-[#050505] hover:box-shadow-[4px_4px_0_#383838]",
-    cyan: "border-[#38bdf8] bg-[#38bdf8] text-[#050505] hover:box-shadow-[4px_4px_0_#f2efe6]",
+    paper: "border-fg bg-fg text-fg-on-accent hover:box-shadow-[4px_4px_0_var(--border-strong)]",
+    cyan: "border-info bg-info text-fg-on-accent hover:box-shadow-[4px_4px_0_var(--fg)]",
     purple: "brutal-button--purple",
   }[variant] || "brutal-button--acid"
 

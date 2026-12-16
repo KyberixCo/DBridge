@@ -15,12 +15,12 @@ export const SshTestBanner: React.FC<Props> = ({ result, onTrust }) => {
   const mismatch = result.hostKeyStatus === 'mismatch';
   const unknown = result.hostKeyStatus === 'unknown';
   const tone = mismatch
-    ? 'border-[#e11d48]/70 bg-[#e11d48]/10 text-[#fb7185]'
+    ? 'border-danger/70 bg-danger/10 text-danger-soft'
     : result.success
-    ? 'border-[#d9ff3f]/50 bg-[#d9ff3f]/5 text-[#d9ff3f]'
+    ? 'border-accent/50 bg-accent/5 text-accent'
     : unknown
-    ? 'border-[#fbbf24]/60 bg-[#fbbf24]/10 text-[#fbbf24]'
-    : 'border-[#e11d48]/60 bg-[#e11d48]/10 text-[#fb7185]';
+    ? 'border-warn/60 bg-warn/10 text-warn'
+    : 'border-danger/60 bg-danger/10 text-danger-soft';
   const label = mismatch ? t.shell.ssh.statusMismatch : result.success ? t.shell.ssh.statusOk : unknown ? t.shell.ssh.statusVerify : t.shell.ssh.statusError;
 
   return (
@@ -32,10 +32,10 @@ export const SshTestBanner: React.FC<Props> = ({ result, onTrust }) => {
         </span>
         <span className="text-[10px] opacity-70">{result.latencyMs}ms</span>
       </div>
-      <div className="text-[11px] text-[#f2efe6]/80 break-words">{mismatch ? t.ssh.mismatchWarning : result.message}</div>
+      <div className="text-[11px] text-fg/80 break-words">{mismatch ? t.ssh.mismatchWarning : result.message}</div>
       {result.hostKeyFingerprint && result.hostKeyStatus !== 'trusted' && (
         <div className="space-y-1.5 pt-1">
-          <div className="text-[10px] text-[#f2efe6] break-all select-all">
+          <div className="text-[10px] text-fg break-all select-all">
             {result.hostKeyAlgorithm} {result.hostKeyFingerprint}
           </div>
           <div className="text-[10px] opacity-80">{result.knownHostsMatch ? t.ssh.knownHostsMatch : t.ssh.knownHostsNoMatch}</div>

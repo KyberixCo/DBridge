@@ -125,7 +125,7 @@ export const RuleModal: React.FC<Props> = ({ initial, workspaces, defaultWorkspa
             <input className={inputClass} value={tags} onChange={(e) => setTags(e.target.value)} />
           </Field>
         </div>
-        <label className="flex items-center gap-2 text-[#f2efe6] cursor-pointer">
+        <label className="flex items-center gap-2 text-fg cursor-pointer">
           <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
           {t.hardening.ruleEnabled}
         </label>

@@ -8,7 +8,7 @@ export const TestBanner: React.FC<{ result: models.ConnectionTestResult }> = ({ 
   return (
     <div
       className={`p-3 border text-xs font-mono ${
-        result.success ? 'border-[#d9ff3f]/50 bg-[#d9ff3f]/5 text-[#d9ff3f]' : 'border-[#e11d48]/60 bg-[#e11d48]/10 text-[#fb7185]'
+        result.success ? 'border-accent/50 bg-accent/5 text-accent' : 'border-danger/60 bg-danger/10 text-danger-soft'
       }`}
     >
       <div className="flex items-center gap-2 font-bold">
@@ -16,8 +16,8 @@ export const TestBanner: React.FC<{ result: models.ConnectionTestResult }> = ({ 
         <span>{result.success ? t.connections.testOk : t.connections.testError}</span>
         <span className="ml-auto text-[10px] opacity-70">{result.latencyMs}ms</span>
       </div>
-      {result.message && <div className="mt-1 text-[11px] whitespace-pre-wrap text-[#f2efe6]/80">{result.message}</div>}
-      {result.serverVersion && <div className="mt-1 text-[10px] text-[#a7a49c] truncate">{result.serverVersion}</div>}
+      {result.message && <div className="mt-1 text-[11px] whitespace-pre-wrap text-fg/80">{result.message}</div>}
+      {result.serverVersion && <div className="mt-1 text-[10px] text-fg-muted truncate">{result.serverVersion}</div>}
     </div>
   );
 };

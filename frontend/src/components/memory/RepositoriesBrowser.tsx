@@ -61,7 +61,7 @@ export const RepositoriesBrowser: React.FC<{ projectRoots: string[] }> = ({ proj
       <div className="flex-1 flex flex-col min-w-0 min-h-0">
         {error && <div className="p-3"><InlineError message={error} /></div>}
         {!selectedRoot ? (
-          <p className="p-6 text-xs font-mono text-[#a7a49c]">{t.memory.selectProject}</p>
+          <p className="p-6 text-xs font-mono text-fg-muted">{t.memory.selectProject}</p>
         ) : (
           <RepoMemoryPane key={selectedRoot} root={selectedRoot} inProject={inProject} />
         )}

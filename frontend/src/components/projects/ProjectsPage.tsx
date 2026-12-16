@@ -68,25 +68,25 @@ export const ProjectsPage: React.FC<Props> = ({
       <PageHeader title={c.title} description={c.description} actions={projects.length > 0 ? newButton : undefined} />
 
       {projects.length === 0 ? (
-        <div className="flex-1 flex items-center justify-center border-t border-[#1f1f1f]">
+        <div className="flex-1 flex items-center justify-center border-t border-border-subtle">
           <EmptyState icon={<FolderGit2 className="w-10 h-10" />} title={c.emptyTitle} description={c.emptyDesc} action={newButton} />
         </div>
       ) : (
-        <div className="flex-1 flex min-h-0 border-t border-[#1f1f1f]">
-          <div className="w-64 shrink-0 border-r border-[#1f1f1f] overflow-y-auto py-2">
+        <div className="flex-1 flex min-h-0 border-t border-border-subtle">
+          <div className="w-64 shrink-0 border-r border-border-subtle overflow-y-auto py-2">
             {projects.map((p) => (
               <button
                 key={p.id}
                 onClick={() => setSelectedId(p.id)}
                 className={`w-full text-left px-4 py-2.5 border-l-2 cursor-pointer transition-colors ${
-                  p.id === selectedId ? 'border-[#d9ff3f] bg-[#111]' : 'border-transparent hover:bg-[#0d0d0d]'
+                  p.id === selectedId ? 'border-accent bg-surface-2' : 'border-transparent hover:bg-surface-1'
                 }`}
               >
                 <div className="flex items-center gap-2">
-                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${p.id === contextId ? 'bg-[#d9ff3f]' : 'bg-[#2e2e2e]'}`} title={p.id === contextId ? c.currentContext : undefined} />
-                  <span className="text-xs font-mono font-bold text-[#f2efe6] truncate">{p.name}</span>
+                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${p.id === contextId ? 'bg-accent' : 'bg-fg-disabled'}`} title={p.id === contextId ? c.currentContext : undefined} />
+                  <span className="text-xs font-mono font-bold text-fg truncate">{p.name}</span>
                 </div>
-                <div className="text-[10px] font-mono text-[#706e68] truncate pl-3.5 mt-0.5">
+                <div className="text-[10px] font-mono text-fg-subtle truncate pl-3.5 mt-0.5">
                   {(p.roots || []).length} {c.repos.toLowerCase()}
                 </div>
               </button>

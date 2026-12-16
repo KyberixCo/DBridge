@@ -41,7 +41,7 @@ export const PreviewSection: React.FC = () => {
     <section className="space-y-3">
       <div>
         <span className="eyebrow text-xs">{t.hardening.preview}</span>
-        <p className="text-[11px] font-mono text-[#a7a49c] mt-0.5">{t.hardening.previewDesc}</p>
+        <p className="text-[11px] font-mono text-fg-muted mt-0.5">{t.hardening.previewDesc}</p>
       </div>
       <div className="flex gap-2">
         <input
@@ -62,31 +62,31 @@ export const PreviewSection: React.FC = () => {
       {result && (
         <div className="space-y-3 font-mono text-xs">
           <div className="space-y-1">
-            <span className="text-[10px] text-[#a7a49c] font-black tracking-wider">{t.hardening.previewWorkspaces}</span>
+            <span className="text-[10px] text-fg-muted font-black tracking-wider">{t.hardening.previewWorkspaces}</span>
             <div className="flex flex-wrap gap-1.5">
-              {(result.workspaces || []).length === 0 && <span className="text-[#a7a49c]">—</span>}
+              {(result.workspaces || []).length === 0 && <span className="text-fg-muted">—</span>}
               {(result.workspaces || []).map((w) => (
                 <BracketBadge key={w.id} label={w.name} variant="acid" />
               ))}
             </div>
           </div>
           <div className="space-y-1.5">
-            <span className="text-[10px] text-[#a7a49c] font-black tracking-wider">{t.hardening.previewRules}</span>
-            {(result.rules || []).length === 0 && <p className="text-[#a7a49c]">{t.hardening.previewNone}</p>}
+            <span className="text-[10px] text-fg-muted font-black tracking-wider">{t.hardening.previewRules}</span>
+            {(result.rules || []).length === 0 && <p className="text-fg-muted">{t.hardening.previewNone}</p>}
             {(result.rules || []).map((er, i) => (
-              <div key={er.rule.id} className="p-2.5 border border-[#2e2e2e] bg-[#0c0c0c] space-y-1">
+              <div key={er.rule.id} className="p-2.5 border border-border bg-surface-1 space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="number-tag">{String(i + 1).padStart(2, '0')}</span>
                   <SeverityBadge severity={er.rule.severity} />
-                  <span className="font-black text-[#f2efe6]">{er.rule.title}</span>
-                  <span className="text-[#a7a49c] break-all">{er.source}</span>
+                  <span className="font-black text-fg">{er.rule.title}</span>
+                  <span className="text-fg-muted break-all">{er.source}</span>
                 </div>
                 {(er.overrides || []).length > 0 && (
-                  <div className="text-[10px] text-[#fbbf24]">
+                  <div className="text-[10px] text-warn">
                     {t.hardening.previewOverrides}: {er.overrides.join(', ')}
                   </div>
                 )}
-                <pre className="whitespace-pre-wrap break-words text-[#a7a49c] select-text">{er.rule.content}</pre>
+                <pre className="whitespace-pre-wrap break-words text-fg-muted select-text">{er.rule.content}</pre>
               </div>
             ))}
           </div>

@@ -46,14 +46,14 @@ export function TraceRetentionSection() {
 
   return (
     <section className="space-y-3">
-      <h3 className="text-sm font-mono font-black text-[#f2efe6]">{labels.title}</h3>
-      <p className="text-xs font-mono text-[#a7a49c]">{labels.description}</p>
+      <h3 className="text-sm font-mono font-black text-fg">{labels.title}</h3>
+      <p className="text-xs font-mono text-fg-muted">{labels.description}</p>
       {loadFailed ? (
         <>
           <InlineError message={labels.loadFailed} />
           <Button size="sm" onClick={() => { setLoadFailed(false); setRetry(previous => previous + 1); }}>{t.shell.common.refresh}</Button>
         </>
-      ) : stored === null ? <p className="text-xs font-mono text-[#a7a49c]">{t.common.loading}</p> : (
+      ) : stored === null ? <p className="text-xs font-mono text-fg-muted">{t.common.loading}</p> : (
         <form onSubmit={save} className="space-y-2">
           <div className="flex gap-2 items-end">
             <Field label={labels.days} className="w-36">
@@ -65,7 +65,7 @@ export function TraceRetentionSection() {
             </Field>
             <Button type="submit" variant="primary" disabled={saving || !valid || value === stored}>{saving ? t.common.loading : t.common.save}</Button>
           </div>
-          {valid && value < stored && <p className="text-xs font-mono text-[#fbbf24]">{labels.decreaseWarning}</p>}
+          {valid && value < stored && <p className="text-xs font-mono text-warn">{labels.decreaseWarning}</p>}
           <div aria-live="polite" className="empty:hidden">
             {saved && <InlineNotice message={labels.saved} />}
             {saveFailed && <InlineError message={labels.saveFailed} />}

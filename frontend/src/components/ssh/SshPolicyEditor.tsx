@@ -42,9 +42,9 @@ export const SshPolicyEditor: React.FC<Props> = ({ policy, hostLabel, onChange }
   };
 
   const modes = [
-    { id: 'read_only', label: t.ssh.modeReadOnly, desc: t.ssh.modeReadOnlyDesc, tone: 'border-[#d9ff3f] bg-[#d9ff3f]/5' },
-    { id: 'allowlist', label: t.ssh.modeAllowlist, desc: t.ssh.modeAllowlistDesc, tone: 'border-[#38bdf8] bg-[#38bdf8]/5' },
-    { id: 'full', label: t.ssh.modeFull, desc: t.ssh.modeFullDesc, tone: 'border-[#e11d48] bg-[#e11d48]/5' },
+    { id: 'read_only', label: t.ssh.modeReadOnly, desc: t.ssh.modeReadOnlyDesc, tone: 'border-accent bg-accent/5' },
+    { id: 'allowlist', label: t.ssh.modeAllowlist, desc: t.ssh.modeAllowlistDesc, tone: 'border-info bg-info/5' },
+    { id: 'full', label: t.ssh.modeFull, desc: t.ssh.modeFullDesc, tone: 'border-danger bg-danger/5' },
   ];
 
   return (
@@ -57,15 +57,15 @@ export const SshPolicyEditor: React.FC<Props> = ({ policy, hostLabel, onChange }
               type="button"
               key={m.id}
               onClick={() => selectMode(m.id)}
-              className={`text-left p-3 border cursor-pointer transition-colors ${mode === m.id ? m.tone : 'border-[#262626] hover:border-[#383838]'}`}
+              className={`text-left p-3 border cursor-pointer transition-colors ${mode === m.id ? m.tone : 'border-border hover:border-border-strong'}`}
             >
-              <div className="text-xs font-bold font-mono text-[#f2efe6]">{m.label}</div>
-              <div className="text-[10px] font-mono mt-1 leading-snug text-[#706e68]">{m.desc}</div>
+              <div className="text-xs font-bold font-mono text-fg">{m.label}</div>
+              <div className="text-[10px] font-mono mt-1 leading-snug text-fg-subtle">{m.desc}</div>
             </button>
           ))}
         </div>
         {mode === 'full' && (
-          <div className="flex items-start gap-2 p-2.5 border border-[#e11d48]/60 bg-[#e11d48]/10 text-[#fb7185] text-[11px] font-mono">
+          <div className="flex items-start gap-2 p-2.5 border border-danger/60 bg-danger/10 text-danger-soft text-[11px] font-mono">
             <ShieldAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" />
             <span>{t.ssh.confirmFull}</span>
           </div>

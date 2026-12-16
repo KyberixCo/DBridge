@@ -71,7 +71,7 @@ export const McpServerSection: React.FC<Props> = ({ status, onRefreshStatus }) =
   return (
     <section className="space-y-4">
       <div className="flex items-center gap-3">
-        <h3 className="text-sm font-mono font-black text-[#f2efe6]">{t.shell.settings.mcpServer}</h3>
+        <h3 className="text-sm font-mono font-black text-fg">{t.shell.settings.mcpServer}</h3>
         <StatusPill tone={status?.running ? 'ok' : 'danger'}>{status?.running ? t.shell.settings.running : t.mcpModal.statusOffline}</StatusPill>
       </div>
 
@@ -81,8 +81,8 @@ export const McpServerSection: React.FC<Props> = ({ status, onRefreshStatus }) =
         <InfoRow label={t.shell.settings.sshExposed}>{status?.sshHostsEnabled ?? 0}</InfoRow>
         <InfoRow label={t.mcpModal.httpEndpointLabel}>
           <span className="inline-flex items-center gap-3">
-            <code className="text-[#d9ff3f] select-all">{httpUrl}</code>
-            <button onClick={() => copy(httpUrl, 'url')} className="text-[10px] text-[#a7a49c] hover:text-[#d9ff3f] cursor-pointer">
+            <code className="text-accent select-all">{httpUrl}</code>
+            <button onClick={() => copy(httpUrl, 'url')} className="text-[10px] text-fg-muted hover:text-accent cursor-pointer">
               {copied === 'url' ? t.common.copied : t.common.copy}
             </button>
           </span>
@@ -99,27 +99,27 @@ export const McpServerSection: React.FC<Props> = ({ status, onRefreshStatus }) =
         </Button>
       </div>
 
-      <div className="space-y-1.5 p-3 border border-[#1f1f1f]">
+      <div className="space-y-1.5 p-3 border border-border-subtle">
         <div className="flex items-center justify-between gap-3">
-          <span className="flex items-center gap-2 text-xs font-mono text-[#a7a49c] shrink-0">
-            <KeyRound className="w-3.5 h-3.5 text-[#d9ff3f]" />
+          <span className="flex items-center gap-2 text-xs font-mono text-fg-muted shrink-0">
+            <KeyRound className="w-3.5 h-3.5 text-accent" />
             {t.clients.tokenTitle}
           </span>
-          <code className="text-xs text-[#f2efe6] truncate select-all">{masked}</code>
+          <code className="text-xs text-fg truncate select-all">{masked}</code>
           <span className="flex items-center gap-3 shrink-0 text-[10px] font-mono">
-            <button onClick={() => setShowToken(!showToken)} className="text-[#a7a49c] hover:text-[#d9ff3f] cursor-pointer flex items-center gap-1">
+            <button onClick={() => setShowToken(!showToken)} className="text-fg-muted hover:text-accent cursor-pointer flex items-center gap-1">
               {showToken ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
               {showToken ? t.clients.hideToken : t.clients.showToken}
             </button>
-            <button onClick={() => copy(token, 'token')} className="text-[#a7a49c] hover:text-[#d9ff3f] cursor-pointer">
+            <button onClick={() => copy(token, 'token')} className="text-fg-muted hover:text-accent cursor-pointer">
               {copied === 'token' ? t.common.copied : t.common.copy}
             </button>
-            <button onClick={rotate} className="text-[#fb7185] hover:text-[#e11d48] cursor-pointer">
+            <button onClick={rotate} className="text-danger-soft hover:text-danger cursor-pointer">
               {t.clients.rotateToken}
             </button>
           </span>
         </div>
-        <p className="text-[10px] font-mono text-[#706e68]">{t.clients.tokenDesc}</p>
+        <p className="text-[10px] font-mono text-fg-subtle">{t.clients.tokenDesc}</p>
       </div>
 
       <InlineNotice message={notice} />

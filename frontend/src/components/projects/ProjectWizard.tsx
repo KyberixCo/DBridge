@@ -84,14 +84,14 @@ export const ProjectWizard: React.FC<Props> = ({ connections, sshProfiles, onClo
       )}
       {step === 1 && (
         <div className="space-y-2">
-          <p className="text-[10px] text-[#706e68]">{c.reposHint}</p>
+          <p className="text-[10px] text-fg-subtle">{c.reposHint}</p>
           <RootsEditor roots={roots} onChange={setRoots} onError={setError} />
         </div>
       )}
       {step === 2 && (
         <div className="space-y-3">
           <ResourceLinks connections={connections} sshProfiles={sshProfiles} value={links} onChange={setLinks} />
-          <p className="text-[10px] text-[#706e68]">{c.skipResources}</p>
+          <p className="text-[10px] text-fg-subtle">{c.skipResources}</p>
         </div>
       )}
       <InlineError message={error} />

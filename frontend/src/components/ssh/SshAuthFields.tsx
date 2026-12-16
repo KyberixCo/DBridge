@@ -89,13 +89,13 @@ export const SshAuthFields: React.FC<AuthProps> = ({ form, onChange, staged, onS
       ) : (
         <>
           <div className="space-y-2">
-            <span className="text-[10px] text-[#a7a49c] font-bold uppercase tracking-wider font-mono">{t.ssh.privateKey}</span>
+            <span className="text-[10px] text-fg-muted font-bold uppercase tracking-wider font-mono">{t.ssh.privateKey}</span>
             <div className="flex items-center gap-2 flex-wrap">
               <Button size="sm" icon={<FileKey className="w-3.5 h-3.5" />} onClick={loadKey}>
                 {t.ssh.loadKeyFile}
               </Button>
               {staged && (
-                <span className="text-[10px] font-mono text-[#d9ff3f] break-all">
+                <span className="text-[10px] font-mono text-accent break-all">
                   {staged.fileName} · {staged.format}
                   {staged.keyType ? ` · ${staged.keyType}` : ''}
                   {staged.encrypted ? ' · encrypted' : ''}
@@ -103,8 +103,8 @@ export const SshAuthFields: React.FC<AuthProps> = ({ form, onChange, staged, onS
                 </span>
               )}
               {!staged && form.hasPrivateKey && (
-                <span className="text-[10px] font-mono text-[#a7a49c] break-all">
-                  <KeyRound className="w-3 h-3 inline mr-1 text-[#d9ff3f]" />
+                <span className="text-[10px] font-mono text-fg-muted break-all">
+                  <KeyRound className="w-3 h-3 inline mr-1 text-accent" />
                   {t.ssh.keyStored(form.keyFileName || form.keyType)} {form.publicKeySha256}
                 </span>
               )}
@@ -119,7 +119,7 @@ export const SshAuthFields: React.FC<AuthProps> = ({ form, onChange, staged, onS
                 autoComplete="off"
               />
             )}
-            <p className="text-[10px] font-mono text-[#706e68]">{t.ssh.keyHint}</p>
+            <p className="text-[10px] font-mono text-fg-subtle">{t.ssh.keyHint}</p>
           </div>
           <Field label={t.ssh.passphrase}>
             <input
@@ -132,8 +132,8 @@ export const SshAuthFields: React.FC<AuthProps> = ({ form, onChange, staged, onS
             />
           </Field>
           {form.hasPassphrase && (
-            <label className="flex items-center gap-1.5 text-[10px] font-mono text-[#a7a49c] cursor-pointer">
-              <input type="checkbox" className="accent-[#d9ff3f]" checked={!!form.clearPassphrase} onChange={(e) => onChange({ clearPassphrase: e.target.checked })} />
+            <label className="flex items-center gap-1.5 text-[10px] font-mono text-fg-muted cursor-pointer">
+              <input type="checkbox" className="accent-accent" checked={!!form.clearPassphrase} onChange={(e) => onChange({ clearPassphrase: e.target.checked })} />
               {t.ssh.clearPassphrase}
             </label>
           )}

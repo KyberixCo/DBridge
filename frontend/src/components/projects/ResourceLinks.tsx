@@ -30,8 +30,8 @@ export const ResourceLinks: React.FC<Props> = ({ connections, sshProfiles, value
     <div className="space-y-6">
       <div className="space-y-2">
         <SectionLabel>{c.resDbTitle}</SectionLabel>
-        <p className="text-[10px] font-mono text-[#706e68]">{c.resDbHint}</p>
-        {connections.length === 0 && <p className="text-xs font-mono text-[#706e68]">{c.noDbs}</p>}
+        <p className="text-[10px] font-mono text-fg-subtle">{c.resDbHint}</p>
+        {connections.length === 0 && <p className="text-xs font-mono text-fg-subtle">{c.noDbs}</p>}
         <div className="space-y-2">
           {connections.map((conn) => (
             <Checkbox
@@ -53,7 +53,7 @@ export const ResourceLinks: React.FC<Props> = ({ connections, sshProfiles, value
         </div>
         {visible.length > 0 && (
           <label className="block space-y-1 pt-2">
-            <span className="text-[10px] text-[#a7a49c] font-bold uppercase tracking-wider font-mono">{c.defaultDb}</span>
+            <span className="text-[10px] text-fg-muted font-bold uppercase tracking-wider font-mono">{c.defaultDb}</span>
             <select
               className={`${inputClass} max-w-sm`}
               disabled={disabled}
@@ -65,15 +65,15 @@ export const ResourceLinks: React.FC<Props> = ({ connections, sshProfiles, value
                 <option key={x.id} value={x.id}>{x.name}</option>
               ))}
             </select>
-            <span className="block text-[10px] text-[#706e68] font-mono">{c.defaultDbHint}</span>
+            <span className="block text-[10px] text-fg-subtle font-mono">{c.defaultDbHint}</span>
           </label>
         )}
       </div>
 
       <div className="space-y-2">
         <SectionLabel>{c.resSshTitle}</SectionLabel>
-        <p className="text-[10px] font-mono text-[#706e68]">{c.resSshHint}</p>
-        {sshProfiles.length === 0 && <p className="text-xs font-mono text-[#706e68]">{c.noSsh}</p>}
+        <p className="text-[10px] font-mono text-fg-subtle">{c.resSshHint}</p>
+        {sshProfiles.length === 0 && <p className="text-xs font-mono text-fg-subtle">{c.noSsh}</p>}
         <div className="space-y-2">
           {sshProfiles.map((p) => {
             const warn = !p.mcpEnabled ? c.sshNotExposed : !isSshExposed(p) ? c.sshUntrusted : '';

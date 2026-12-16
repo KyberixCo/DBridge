@@ -33,11 +33,11 @@ const Card: React.FC<{ title: string; action?: { label: string; onClick: () => v
   action,
   children,
 }) => (
-  <div className="border border-[#1f1f1f] p-4 space-y-2">
+  <div className="border border-border-subtle p-4 space-y-2">
     <div className="flex items-center justify-between">
-      <h3 className="text-[10px] font-mono font-black uppercase tracking-[0.14em] text-[#a7a49c]">{title}</h3>
+      <h3 className="text-[10px] font-mono font-black uppercase tracking-[0.14em] text-fg-muted">{title}</h3>
       {action && (
-        <button onClick={action.onClick} className="text-[10px] font-mono text-[#d9ff3f] hover:underline cursor-pointer">
+        <button onClick={action.onClick} className="text-[10px] font-mono text-accent hover:underline cursor-pointer">
           {action.label}
         </button>
       )}
@@ -120,16 +120,16 @@ export const OverviewPage: React.FC<Props> = ({
   return (
     <div className="h-full flex flex-col overflow-hidden">
       <PageHeader title={t.shell.nav.overview} description={t.shell.overview.description} />
-      <div className="flex-1 overflow-y-auto border-t border-[#1f1f1f]">
+      <div className="flex-1 overflow-y-auto border-t border-border-subtle">
         <div className="max-w-5xl px-8 py-6 space-y-6">
           {incomplete && <Checklist title={t.shell.overview.checklistTitle} items={items} />}
 
           <div className="flex items-center justify-between gap-3">
-            <h3 className="text-[10px] font-mono font-black uppercase tracking-[0.14em] text-[#a7a49c]">
+            <h3 className="text-[10px] font-mono font-black uppercase tracking-[0.14em] text-fg-muted">
               {t.shell.ctx.overview.contextTitle(contextName)}
             </h3>
             {contextProject && (
-              <button onClick={() => onOpenProject(contextProject.id)} className="text-[10px] font-mono text-[#d9ff3f] hover:underline cursor-pointer">
+              <button onClick={() => onOpenProject(contextProject.id)} className="text-[10px] font-mono text-accent hover:underline cursor-pointer">
                 {t.shell.ctx.overview.switchTo}
               </button>
             )}
@@ -139,7 +139,7 @@ export const OverviewPage: React.FC<Props> = ({
             <Card title={t.shell.overview.mcpServer} action={{ label: t.shell.nav.settings, onClick: () => onNavigate('settings') }}>
               <div className="flex items-center gap-2">
                 <StatusPill tone={status?.running ? 'ok' : 'danger'}>{status?.running ? t.shell.settings.running : t.mcpModal.statusOffline}</StatusPill>
-                <span className="text-xs font-mono text-[#a7a49c]">:{status?.port || 8085}</span>
+                <span className="text-xs font-mono text-fg-muted">:{status?.port || 8085}</span>
               </div>
               <div>
                 <InfoRow label={t.shell.overview.requests}>{status?.totalRequests ?? 0}</InfoRow>
@@ -150,25 +150,25 @@ export const OverviewPage: React.FC<Props> = ({
             <Card title={t.shell.overview.activeDb} action={{ label: t.shell.nav.databases, onClick: () => onNavigate('databases') }}>
               {agentDb ? (
                 <div>
-                  <div className="text-sm font-mono font-bold text-[#f2efe6]">{agentDb.name}</div>
-                  <div className="text-xs font-mono text-[#706e68]">
+                  <div className="text-sm font-mono font-bold text-fg">{agentDb.name}</div>
+                  <div className="text-xs font-mono text-fg-subtle">
                     {agentDb.username}@{agentDb.host}:{agentDb.port}
                   </div>
                 </div>
               ) : (
-                <p className="text-xs font-mono text-[#a7a49c]">{t.shell.overview.noActiveDb}</p>
+                <p className="text-xs font-mono text-fg-muted">{t.shell.overview.noActiveDb}</p>
               )}
             </Card>
 
             <Card title={t.shell.overview.sshExposed} action={{ label: t.shell.nav.ssh, onClick: () => onNavigate('ssh') }}>
               {exposed.length === 0 ? (
-                <p className="text-xs font-mono text-[#a7a49c]">{t.shell.overview.noSshExposed}</p>
+                <p className="text-xs font-mono text-fg-muted">{t.shell.overview.noSshExposed}</p>
               ) : (
                 <ul className="space-y-1">
                   {exposed.map((p) => (
-                    <li key={p.id} className="text-xs font-mono text-[#f2efe6] flex items-center justify-between gap-2">
+                    <li key={p.id} className="text-xs font-mono text-fg flex items-center justify-between gap-2">
                       <span className="truncate">{p.name}</span>
-                      <span className="text-[10px] text-[#706e68] shrink-0">
+                      <span className="text-[10px] text-fg-subtle shrink-0">
                         {p.policy?.mode === 'full' ? t.ssh.modeFull : p.policy?.mode === 'allowlist' ? t.ssh.modeAllowlist : t.ssh.modeReadOnly}
                       </span>
                     </li>
@@ -180,7 +180,7 @@ export const OverviewPage: React.FC<Props> = ({
             <Card title={t.shell.overview.policy} action={{ label: t.shell.nav.policies, onClick: () => onNavigate('policies') }}>
               <div>
                 <InfoRow label={t.shell.overview.dbMode}>
-                  <span className={readOnly ? 'text-[#d9ff3f]' : 'text-[#fb7185]'}>{readOnly ? t.header.secReadOnly : t.header.secPermissive}</span>
+                  <span className={readOnly ? 'text-accent' : 'text-danger-soft'}>{readOnly ? t.header.secReadOnly : t.header.secPermissive}</span>
                 </InfoRow>
                 <InfoRow label={t.shell.overview.plsql}>{securityPolicy?.allowPlsql ? t.shell.common.on : t.shell.common.off}</InfoRow>
                 <InfoRow label={t.security.maxRowsTitle}>{securityPolicy?.maxRows ?? '—'}</InfoRow>
@@ -190,21 +190,21 @@ export const OverviewPage: React.FC<Props> = ({
 
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <h3 className="text-[10px] font-mono font-black uppercase tracking-[0.14em] text-[#a7a49c]">{t.shell.overview.recentActivity}</h3>
-              <button onClick={() => onNavigate('activity')} className="text-[10px] font-mono text-[#d9ff3f] hover:underline cursor-pointer">
+              <h3 className="text-[10px] font-mono font-black uppercase tracking-[0.14em] text-fg-muted">{t.shell.overview.recentActivity}</h3>
+              <button onClick={() => onNavigate('activity')} className="text-[10px] font-mono text-accent hover:underline cursor-pointer">
                 {t.shell.common.viewAllActivity}
               </button>
             </div>
             {recent.length === 0 ? (
-              <p className="text-xs font-mono text-[#706e68] py-3">{t.shell.overview.noActivity}</p>
+              <p className="text-xs font-mono text-fg-subtle py-3">{t.shell.overview.noActivity}</p>
             ) : (
-              <div className="divide-y divide-[#1a1a1a] border-y border-[#1a1a1a]">
+              <div className="divide-y divide-border-subtle border-y border-border-subtle">
                 {recent.map((l) => (
                   <div key={l.id} className="py-2 flex items-center gap-3 text-xs font-mono">
-                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${l.allowed ? 'bg-[#d9ff3f]' : 'bg-[#e11d48]'}`} />
-                    <span className={`shrink-0 ${l.kind === 'ssh' ? 'text-[#38bdf8]' : 'text-[#a855f7]'}`}>{l.toolName}</span>
-                    <span className="text-[#a7a49c] truncate flex-1">{l.query || l.reason}</span>
-                    <span className="text-[10px] text-[#5a5a5a] shrink-0">{formatDate(l.timestamp)}</span>
+                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${l.allowed ? 'bg-accent' : 'bg-danger'}`} />
+                    <span className={`shrink-0 ${l.kind === 'ssh' ? 'text-info' : 'text-accent-2'}`}>{l.toolName}</span>
+                    <span className="text-fg-muted truncate flex-1">{l.query || l.reason}</span>
+                    <span className="text-[10px] text-fg-disabled shrink-0">{formatDate(l.timestamp)}</span>
                   </div>
                 ))}
               </div>

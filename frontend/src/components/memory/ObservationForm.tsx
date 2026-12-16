@@ -64,16 +64,16 @@ export const ObservationForm: React.FC<Props> = ({ api, editing, onClose, onSave
         <div className="space-y-3">
           <InlineNotice message={actionLabel(result.action)} />
           {result.candidateStatus === 'incomplete' && (
-            <div className="text-[#fbbf24]">{t.memory.candidatesIncomplete}</div>
+            <div className="text-warn">{t.memory.candidatesIncomplete}</div>
           )}
           {(result.candidates || []).length > 0 && (
             <div className="space-y-1.5">
               <span className="eyebrow text-[10px]">{t.memory.candidatesTitle}</span>
               {result.candidates.map((c) => (
-                <div key={c.relationId} className="p-2 border border-[#2e2e2e] bg-[#080808]">
+                <div key={c.relationId} className="p-2 border border-border bg-surface-1">
                   <span className="number-tag mr-2">#{c.observationId}</span>
-                  <span className="text-[#f2efe6]">{c.title}</span>
-                  <span className="text-[#a7a49c]"> · {c.type}{c.topicKey ? ` · ${c.topicKey}` : ''}</span>
+                  <span className="text-fg">{c.title}</span>
+                  <span className="text-fg-muted"> · {c.type}{c.topicKey ? ` · ${c.topicKey}` : ''}</span>
                 </div>
               ))}
             </div>

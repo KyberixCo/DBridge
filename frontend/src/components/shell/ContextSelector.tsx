@@ -32,7 +32,7 @@ export const ContextSelector: React.FC<Props> = ({ projects, value, onChange, on
         ))}
         <option value={NEW}>{t.shell.ctx.selector.newProject}</option>
       </select>
-      <p className="text-[10px] font-mono text-[#706e68] leading-snug">
+      <p className="text-[10px] font-mono text-fg-subtle leading-snug">
         {project
           ? t.shell.ctx.selector.projectHint((project.connectionIds || []).length + (project.sshProfileIds || []).length)
           : t.shell.ctx.selector.globalHint}
