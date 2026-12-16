@@ -2,6 +2,7 @@ package sshbridge
 
 import (
 	"fmt"
+	"path"
 	"regexp"
 	"strings"
 	"unicode/utf8"
@@ -29,6 +30,17 @@ func NormalizePolicy(p models.SSHPolicy) models.SSHPolicy {
 	p.TimeoutSeconds = clamp(p.TimeoutSeconds, def.TimeoutSeconds, 1, 600)
 	p.MaxOutputKB = clamp(p.MaxOutputKB, def.MaxOutputKB, 1, 4096)
 	p.MaxCommandsPerMinute = clamp(p.MaxCommandsPerMinute, def.MaxCommandsPerMinute, 1, 600)
+	p.MaxTransferMB = clamp(p.MaxTransferMB, def.MaxTransferMB, 1, 2048)
+	p.TransferTimeoutSeconds = clamp(p.TransferTimeoutSeconds, def.TransferTimeoutSeconds, 10, 3600)
+	roots := make([]string, 0, len(p.RemoteRoots))
+	for _, root := range p.RemoteRoots {
+		root = strings.TrimSpace(root)
+		if root != "" && strings.HasPrefix(root, "/") {
+			root = path.Clean(root)
+		}
+		roots = append(roots, root) // invalid entries are kept so ValidatePolicy can reject them
+	}
+	p.RemoteRoots = roots
 	return p
 }
 
@@ -47,6 +59,15 @@ func clamp(v, def, lo, hi int) int {
 
 // ValidatePolicy rejects policies whose rules cannot be evaluated, so they fail at save time.
 func ValidatePolicy(p models.SSHPolicy) error {
+	for _, root := range p.RemoteRoots {
+		root = strings.TrimSpace(root)
+		if root == "" {
+			return fmt.Errorf("remote root must not be empty")
+		}
+		if !strings.HasPrefix(root, "/") || strings.ContainsAny(root, "\x00\r\n") {
+			return fmt.Errorf("remote root %q must be an absolute path", root)
+		}
+	}
 	for _, pattern := range p.DeniedPatterns {
 		if _, err := regexp.Compile("(?i)" + pattern); err != nil {
 			return fmt.Errorf("invalid denied pattern %q: %v", pattern, err)

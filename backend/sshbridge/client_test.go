@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"net"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -14,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
 
 	"oramcp/backend/models"
@@ -27,6 +29,7 @@ type testServer struct {
 	mu          sync.Mutex
 	commands    []string
 	conns       []net.Conn
+	sftpRoot    string // working directory of the "sftp" subsystem
 }
 
 // startServer runs a minimal SSH server: "echo X" prints X, "fail" exits 3,
@@ -54,7 +57,8 @@ func startServer(t *testing.T, password string, authorized ssh.PublicKey) *testS
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &testServer{addr: l.Addr().String(), hostKey: hostKey, listener: l}
+	root, _ := filepath.EvalSymlinks(t.TempDir())
+	s := &testServer{addr: l.Addr().String(), hostKey: hostKey, listener: l, sftpRoot: root}
 	t.Cleanup(func() { l.Close() })
 	go func() {
 		for {
@@ -103,6 +107,22 @@ func (s *testServer) serve(conn net.Conn, config *ssh.ServerConfig) {
 			defer ch.Close()
 			for req := range requests {
 				switch req.Type {
+				case "subsystem":
+					if len(req.Payload) < 4 || string(req.Payload[4:]) != "sftp" {
+						_ = req.Reply(false, nil)
+						continue
+					}
+					_ = req.Reply(true, nil)
+					go func() {
+						for range requests {
+						}
+					}()
+					srv, err := sftp.NewServer(ch, sftp.WithServerWorkingDirectory(s.sftpRoot))
+					if err == nil {
+						_ = srv.Serve()
+						_ = srv.Close()
+					}
+					return
 				case "exec":
 					cmd := string(req.Payload[4:])
 					s.mu.Lock()

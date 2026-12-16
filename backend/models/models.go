@@ -167,6 +167,13 @@ type SSHPolicy struct {
 	TimeoutSeconds       int      `json:"timeoutSeconds"`
 	MaxOutputKB          int      `json:"maxOutputKb"`
 	MaxCommandsPerMinute int      `json:"maxCommandsPerMinute"`
+
+	// SFTP file management for agents (the desktop operator is not subject to these).
+	AllowFileWrite         bool     `json:"allowFileWrite"`
+	AllowFileTransfer      bool     `json:"allowFileTransfer"`
+	RemoteRoots            []string `json:"remoteRoots"`
+	MaxTransferMB          int      `json:"maxTransferMb"`
+	TransferTimeoutSeconds int      `json:"transferTimeoutSeconds"`
 }
 
 // DefaultSSHPolicy is read-only, bounded and rate limited.
@@ -179,6 +186,12 @@ func DefaultSSHPolicy() SSHPolicy {
 		TimeoutSeconds:       30,
 		MaxOutputKB:          64,
 		MaxCommandsPerMinute: 30,
+
+		AllowFileWrite:         false,
+		AllowFileTransfer:      false,
+		RemoteRoots:            []string{},
+		MaxTransferMB:          50,
+		TransferTimeoutSeconds: 300,
 	}
 }
 
