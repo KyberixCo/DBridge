@@ -96,6 +96,18 @@ Files are merged (other servers untouched), written atomically, and the original
 
 ---
 
+### 7. Project Memory (Engram-inspired)
+- Per-repository knowledge base shared across agent sessions, stored in `<repo>/.dbridge/memory.db` (SQLite, pure Go, no CGO). A `.dbridge/.gitignore` keeps the database out of Git.
+- The project is resolved from `project_path` (or the stdio process working directory): the nearest folder containing `.dbridge/` or `.git`. The home directory and filesystem roots are refused.
+- Agent-curated memories (`decision`, `architecture`, `bugfix`, `pattern`, `config`, `discovery`, `learning`) with accent-insensitive FTS5 search, `topic_key` upserts with version history, exact-duplicate deduplication, `<private>...</private>` redaction, conflict candidates judged by the agent, sessions with atomic summaries, and a size-bounded context digest (16 KiB by default).
+- **MEMORY** tab: register project folders, browse, search, create, edit, pin, delete/restore memories, review sessions and judge relations.
+
+### 8. Hardening Rules Repository
+- Central rules store at `~/.oramcp/hardening.db`, managed **only** from the app. Agents can read rules but never change them.
+- Three scopes: **global** (every project), **workspace** (a named group of root folders; applies to any repository under one of its roots) and **path** (a repository or folder and everything below it).
+- Severity (`must`, `should`, `info`), priority, category, tags and enable toggle. A more specific rule replaces generic rules that share its `key` (e.g. a repository `tests` rule overrides the global `tests` rule).
+- **HARDENING** tab: workspace and rule management, effective-rules preview for any folder, JSON export/import (merge or replace).
+
 ## MCP Tools
 
 dbridge exposes the following Model Context Protocol tools to connected AI models:
@@ -170,6 +182,24 @@ Tool arguments are validated on the server. `max_rows` must be a positive intege
 MCP operations default to a 30-second deadline; `--timeout` accepts positive durations up to `10m`. STDIO supports `notifications/cancelled`, continues reading during operations, and suppresses responses to explicitly cancelled requests. Cancellation propagates to the driver and cannot undo already committed operations in other modes. The pending queue is capped at 32 requests; input frames are capped at 10 MiB. Diagnostics go to stderr, stdout contains only JSON-RPC, and transport read/write failures are surfaced.
 
 After replacing the executable, restart it through **MCP: List Servers** and run **MCP: Reset Cached Tools**. Check that Copilot calls MCP tools instead of running Python in the terminal. VS Code controls trust and tool approvals. Optional `sandboxEnabled` support on macOS/Linux needs access rules compatible with `.oramcp`, wallets, the system credential store and Oracle hosts; validate those dependencies before enabling it. See the [official VS Code MCP configuration reference](https://code.visualstudio.com/docs/agents/reference/mcp-configuration).
+
+### Project Memory & Hardening Tools
+
+Every tool accepts an optional `project_path` (absolute path of the repository). It is **required over HTTP/SSE**, where the server cannot know the agent's working directory; over stdio it defaults to the process working directory. The `initialize` response includes instructions asking agents to call `hardening_get_rules` and `mem_context` at session start.
+
+| Tool Name | Description | Parameters |
+| :--- | :--- | :--- |
+| `hardening_get_rules` | Effective baseline rules (global + workspace + folder) for the project. Read-only. | `format` (`markdown`\|`json`, optional) |
+| `mem_current_project` | Resolves the project root used for memory and returns stats. | *none* |
+| `mem_save` | Saves a curated memory; `topic_key` upserts and keeps history; returns conflict candidates. | `title`, `type`, `content` (required), `topic_key`, `scope`, `session_id` |
+| `mem_search` | Accent-insensitive full-text search with compact previews. | `query` (required), `type`, `scope`, `limit` |
+| `mem_get` | Full memory with relations and optional version history. | `id` (required), `include_history` |
+| `mem_context` | Size-bounded digest of pinned/recent memories and session summaries. | `max_bytes`, `compact` |
+| `mem_update` | Updates a memory, versioning title/content changes. | `id` (required), `title`, `content`, `type`, `topic_key` |
+| `mem_delete` | Soft-deletes a memory (restorable from the app). | `id` (required) |
+| `mem_session_start` / `mem_session_end` | Session lifecycle; ending stores the summary atomically. | `session_id`, `summary` |
+| `mem_judge` | Records the verdict on a pending relation. | `relation_id`, `relation` (required), `reasoning`, `confidence` |
+| `mem_save_prompt` | Stores the user request that motivated the work. | `content` (required), `session_id` |
 
 ---
 

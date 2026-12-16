@@ -96,6 +96,18 @@ Los archivos se fusionan (otros servidores intactos), se escriben de forma atóm
 
 ---
 
+### 7. Memoria de Proyecto (inspirada en Engram)
+- Base de conocimiento por repositorio compartida entre sesiones de agentes, almacenada en `<repo>/.dbridge/memory.db` (SQLite en Go puro, sin CGO). Un `.dbridge/.gitignore` mantiene la base fuera de Git.
+- El proyecto se resuelve desde `project_path` (o el directorio de trabajo del proceso stdio): la carpeta más cercana que contenga `.dbridge/` o `.git`. Se rechazan el directorio home y las raíces del sistema de archivos.
+- Memorias curadas por el agente (`decision`, `architecture`, `bugfix`, `pattern`, `config`, `discovery`, `learning`) con búsqueda FTS5 insensible a acentos, upsert por `topic_key` con historial de versiones, deduplicación de duplicados exactos, redacción de `<private>...</private>`, candidatos de conflicto que juzga el agente, sesiones con resumen atómico y un contexto acotado en tamaño (16 KiB por defecto).
+- Pestaña **MEMORY**: registrar carpetas de proyecto, explorar, buscar, crear, editar, fijar, eliminar/restaurar memorias, revisar sesiones y juzgar relaciones.
+
+### 8. Repositorio de Reglas de Hardening
+- Almacén central de reglas en `~/.oramcp/hardening.db`, gestionado **solo** desde la aplicación. Los agentes pueden leer las reglas pero nunca modificarlas.
+- Tres alcances: **global** (todos los proyectos), **workspace** (un grupo con nombre de carpetas raíz; aplica a cualquier repositorio bajo una de ellas) y **ruta** (un repositorio o carpeta y todo lo que contiene).
+- Severidad (`must`, `should`, `info`), prioridad, categoría, etiquetas y activación. Una regla más específica reemplaza a las genéricas que comparten su `key` (p. ej. una regla `tests` del repositorio sustituye a la regla global `tests`).
+- Pestaña **HARDENING**: gestión de workspaces y reglas, vista previa de reglas efectivas para cualquier carpeta, exportación/importación JSON (fusionar o reemplazar).
+
 ## Herramientas MCP
 
 dbridge expone las siguientes herramientas del Model Context Protocol a los modelos IA conectados:
@@ -171,6 +183,24 @@ Los argumentos se validan también en el servidor. `max_rows` debe ser un entero
 Cada operación MCP tiene un plazo predeterminado de 30 segundos; `--timeout` permite valores positivos hasta `10m`. STDIO acepta `notifications/cancelled`, sigue leyendo durante una consulta y omite la respuesta de una solicitud cancelada explícitamente. La cancelación se propaga al driver; no revierte cambios ya confirmados por operaciones permitidas en otros modos. La cola admite hasta 32 solicitudes pendientes y cada mensaje de entrada tiene un máximo de 10 MiB. Los diagnósticos van a stderr, stdout contiene exclusivamente JSON-RPC y los errores de lectura/escritura terminan el transporte.
 
 Después de actualizar el ejecutable, reiniciar el servidor desde **MCP: List Servers** y ejecutar **MCP: Reset Cached Tools**. Comprobar que Copilot usa las herramientas MCP, no la terminal para lanzar Python. Las decisiones de confianza y aprobación siguen perteneciendo a VS Code. Opcionalmente, macOS y Linux permiten `sandboxEnabled`; configurar el acceso a `.oramcp`, wallets, credenciales del sistema y los hosts Oracle, y validar la conexión antes de activarlo. Ver la [configuración MCP oficial de VS Code](https://code.visualstudio.com/docs/agents/reference/mcp-configuration).
+
+### Herramientas de Memoria de Proyecto y Hardening
+
+Todas aceptan un `project_path` opcional (ruta absoluta del repositorio). Es **obligatorio sobre HTTP/SSE**, donde el servidor no conoce el directorio de trabajo del agente; en stdio toma el directorio de trabajo del proceso. La respuesta de `initialize` incluye instrucciones para que los agentes llamen a `hardening_get_rules` y `mem_context` al iniciar sesión.
+
+| Herramienta | Descripción | Parámetros |
+| :--- | :--- | :--- |
+| `hardening_get_rules` | Reglas base efectivas (global + workspace + carpeta) del proyecto. Solo lectura. | `format` (`markdown`\|`json`, opcional) |
+| `mem_current_project` | Resuelve la raíz del proyecto usada por la memoria y devuelve estadísticas. | *ninguno* |
+| `mem_save` | Guarda una memoria curada; `topic_key` actualiza y conserva historial; devuelve candidatos de conflicto. | `title`, `type`, `content` (obligatorios), `topic_key`, `scope`, `session_id` |
+| `mem_search` | Búsqueda de texto completo insensible a acentos con vistas previas compactas. | `query` (obligatorio), `type`, `scope`, `limit` |
+| `mem_get` | Memoria completa con relaciones e historial de versiones opcional. | `id` (obligatorio), `include_history` |
+| `mem_context` | Resumen acotado de memorias fijadas/recientes y resúmenes de sesión. | `max_bytes`, `compact` |
+| `mem_update` | Actualiza una memoria, versionando cambios de título/contenido. | `id` (obligatorio), `title`, `content`, `type`, `topic_key` |
+| `mem_delete` | Eliminación lógica (restaurable desde la aplicación). | `id` (obligatorio) |
+| `mem_session_start` / `mem_session_end` | Ciclo de vida de sesión; al cerrar guarda el resumen de forma atómica. | `session_id`, `summary` |
+| `mem_judge` | Registra el veredicto sobre una relación pendiente. | `relation_id`, `relation` (obligatorios), `reasoning`, `confidence` |
+| `mem_save_prompt` | Guarda la petición del usuario que motivó el trabajo. | `content` (obligatorio), `session_id` |
 
 ---
 
