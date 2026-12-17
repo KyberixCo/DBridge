@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { hardening } from '../../../wailsjs/go/models';
 import { ClientsSection } from '../settings/ClientsSection';
 import { HarnessSection } from './HarnessSection';
+import { PreCommitSection } from './PreCommitSection';
 import { useI18n } from '../../i18n/LanguageContext';
 
 /** Configure an agent client so it starts in this project's folder. */
@@ -14,6 +15,7 @@ export const ProjectAgentTab: React.FC<{ project: hardening.Workspace }> = ({ pr
     <div className="max-w-3xl space-y-3">
       {roots.length === 0 && <p className="text-xs font-mono text-warn">{t.shell.ctx.projects.agentNoRepos}</p>}
       <HarnessSection project={project} />
+      <PreCommitSection key={project.id} projectId={project.id} />
       <ClientsSection
         embedded
         roots={roots}

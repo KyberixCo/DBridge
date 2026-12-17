@@ -1580,6 +1580,27 @@ export namespace models {
 
 }
 
+export namespace repocheck {
+
+	export class HookStatus {
+	    repository: string;
+	    state: string;
+	    message?: string;
+
+	    static createFrom(source: any = {}) {
+	        return new HookStatus(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.repository = source["repository"];
+	        this.state = source["state"];
+	        this.message = source["message"];
+	    }
+	}
+
+}
+
 export namespace sshbridge {
 	
 	export class RemoteFile {

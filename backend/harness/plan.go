@@ -89,6 +89,27 @@ func discoverRepos(root string) []string {
 	return out
 }
 
+// RepositoryRoots lists the Git repositories discovered for a project.
+func RepositoryRoots(project hardening.Workspace) []string {
+	seen := map[string]bool{}
+	var paths []string
+	for _, raw := range project.Roots {
+		root := filepath.Clean(raw)
+		repos := discoverRepos(root)
+		if isRepo(root) {
+			repos = append(repos, root)
+		}
+		for _, repo := range repos {
+			if !seen[repo] {
+				seen[repo] = true
+				paths = append(paths, repo)
+			}
+		}
+	}
+	sort.Strings(paths)
+	return paths
+}
+
 var slugRe = regexp.MustCompile(`[^a-z0-9]+`)
 
 func repoSlug(rel string) string {

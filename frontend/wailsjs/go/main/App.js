@@ -146,12 +146,20 @@ export function HarnessInstall(arg1) {
   return window['go']['main']['App']['HarnessInstall'](arg1);
 }
 
+export function HarnessPreCommitStatuses(arg1) {
+  return window['go']['main']['App']['HarnessPreCommitStatuses'](arg1);
+}
+
 export function HarnessPreview(arg1, arg2) {
   return window['go']['main']['App']['HarnessPreview'](arg1, arg2);
 }
 
 export function HarnessSaveSettings(arg1, arg2) {
   return window['go']['main']['App']['HarnessSaveSettings'](arg1, arg2);
+}
+
+export function HarnessSetPreCommit(arg1, arg2, arg3) {
+  return window['go']['main']['App']['HarnessSetPreCommit'](arg1, arg2, arg3);
 }
 
 export function HarnessStatus(arg1) {

@@ -302,6 +302,15 @@ export interface Translations {
     ruleScope: string;
     ruleWorkspace: string;
     ruleSelectWorkspace: string;
+    preCommitTitle: string;
+    preCommitDescription: string;
+    preCommitAvailable: string;
+    preCommitManaged: string;
+    preCommitInactive: string;
+    preCommitExternal: string;
+    preCommitManual: string;
+    preCommitInstall: string;
+    preCommitRemove: string;
     ruleCheckMode: string;
     ruleCheckPromptOnly: string;
     ruleCheckEnforced: string;
@@ -829,6 +838,15 @@ export const translations: Record<Language, Translations> = {
       ruleScope: "Scope",
       ruleWorkspace: "Workspace",
       ruleSelectWorkspace: "Select workspace...",
+      preCommitTitle: "Git pre-commit",
+      preCommitDescription: "Install an optional check for staged changes. DBridge never changes an existing hook.",
+      preCommitAvailable: "Not installed",
+      preCommitManaged: "Managed by DBridge",
+      preCommitInactive: "Inactive: Git requires an executable hook",
+      preCommitExternal: "Existing hook — manual integration",
+      preCommitManual: "Manual integration required",
+      preCommitInstall: "Install pre-commit",
+      preCommitRemove: "Remove pre-commit",
       ruleCheckMode: "Enforcement",
       ruleCheckPromptOnly: "Prompt only",
       ruleCheckEnforced: "Check configured",
@@ -1354,6 +1372,15 @@ export const translations: Record<Language, Translations> = {
       ruleScope: "Alcance",
       ruleWorkspace: "Workspace",
       ruleSelectWorkspace: "Selecciona un workspace...",
+      preCommitTitle: "Pre-commit de Git",
+      preCommitDescription: "Instala una comprobación opcional de cambios preparados. DBridge nunca modifica un hook existente.",
+      preCommitAvailable: "No instalado",
+      preCommitManaged: "Gestionado por DBridge",
+      preCommitInactive: "Inactivo: Git requiere un hook ejecutable",
+      preCommitExternal: "Hook existente: integración manual",
+      preCommitManual: "Requiere integración manual",
+      preCommitInstall: "Instalar pre-commit",
+      preCommitRemove: "Retirar pre-commit",
       ruleCheckMode: "Aplicación",
       ruleCheckPromptOnly: "Solo instrucción",
       ruleCheckEnforced: "Comprobación configurada",

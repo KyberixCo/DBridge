@@ -3,6 +3,7 @@
 import {models} from '../models';
 import {hardening} from '../models';
 import {harness} from '../models';
+import {repocheck} from '../models';
 import {main} from '../models';
 import {memory} from '../models';
 import {memlayers} from '../models';
@@ -80,9 +81,13 @@ export function HarnessDefaults():Promise<harness.Settings>;
 
 export function HarnessInstall(arg1:string):Promise<Array<harness.FileStatus>>;
 
+export function HarnessPreCommitStatuses(arg1:string):Promise<Array<repocheck.HookStatus>>;
+
 export function HarnessPreview(arg1:string,arg2:string):Promise<string>;
 
 export function HarnessSaveSettings(arg1:string,arg2:harness.Settings):Promise<main.HarnessProjectStatus>;
+
+export function HarnessSetPreCommit(arg1:string,arg2:string,arg3:boolean):Promise<void>;
 
 export function HarnessStatus(arg1:string):Promise<main.HarnessProjectStatus>;
 
