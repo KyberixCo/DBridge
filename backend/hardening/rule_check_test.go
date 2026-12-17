@@ -1,12 +1,15 @@
 package hardening
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestRuleCheckExchange(t *testing.T) {
@@ -95,7 +98,8 @@ func TestInvalidChecksCannotReplaceRules(t *testing.T) {
 	}
 }
 
-func TestLegacyRulesAcquireNullableCheck(t *testing.T) {
+func seedLegacyRules(t *testing.T) string {
+	t.Helper()
 	p := filepath.Join(t.TempDir(), "v1.db")
 	db, err := sql.Open("sqlite", p)
 	if err != nil {
@@ -112,6 +116,11 @@ func TestLegacyRulesAcquireNullableCheck(t *testing.T) {
 	if closeErr := db.Close(); closeErr != nil || err != nil {
 		t.Fatalf("construct v1 database: %v %v", err, closeErr)
 	}
+	return p
+}
+
+func TestLegacyRulesAcquireNullableCheck(t *testing.T) {
+	p := seedLegacyRules(t)
 	for range 6 {
 		t.Run("concurrent open", func(t *testing.T) {
 			t.Parallel()
@@ -129,5 +138,105 @@ func TestLegacyRulesAcquireNullableCheck(t *testing.T) {
 				t.Fatalf("legacy rule %+v (%v), expected NULL check: %v (%v)", r, err, stored, queryErr)
 			}
 		})
+	}
+}
+
+func legacyRulesWithReader(t *testing.T) (string, *sql.Tx) {
+	t.Helper()
+	p := seedLegacyRules(t)
+	db, err := sql.Open("sqlite", p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	reader, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = reader.Rollback() })
+	var title string
+	if err := reader.QueryRow("SELECT title FROM rules WHERE id = 'old'").Scan(&title); err != nil {
+		t.Fatal(err)
+	}
+	return p, reader
+}
+
+func TestLegacyOpenWaitsForReaderBeforeEnablingWAL(t *testing.T) {
+	p, reader := legacyRulesWithReader(t)
+	// A read transaction on the legacy database prevents switching to WAL.
+	// Release it well within the startup timeout.
+	released := make(chan error, 1)
+	time.AfterFunc(100*time.Millisecond, func() { released <- reader.Rollback() })
+	s, openErr := Open(p)
+	if s != nil {
+		defer s.Close()
+	}
+	if err := <-released; err != nil {
+		t.Fatal(err)
+	}
+	if openErr != nil {
+		t.Fatal(openErr)
+	}
+	assertMigratedLegacyRuleAndWAL(t, s)
+}
+
+func TestLegacyOpenRecoversAfterWALDeadline(t *testing.T) {
+	p, reader := legacyRulesWithReader(t)
+	start := time.Now()
+	s, err := Open(p)
+	if s != nil {
+		_ = s.Close()
+		t.Fatal("Open returned a store while the reader still prevents WAL activation")
+	}
+	elapsed := time.Since(start)
+	if !errors.Is(err, context.DeadlineExceeded) || elapsed < sqliteBusyTimeout || elapsed > 2*sqliteBusyTimeout {
+		t.Fatalf("Open after %v: %v; want WAL retry deadline at about %v", elapsed, err, sqliteBusyTimeout)
+	}
+	if err := reader.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(p)
+	if err != nil {
+		t.Fatalf("Open after releasing reader: %v", err)
+	}
+	defer s.Close()
+	assertMigratedLegacyRuleAndWAL(t, s)
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// A fresh connection without startup pragmas should still observe WAL.
+	reopened, err := sql.Open("sqlite", p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	var mode string
+	if err := reopened.QueryRow("PRAGMA journal_mode").Scan(&mode); err != nil || mode != "wal" {
+		t.Fatalf("journal_mode after reopening = %q, %v; want persistent wal", mode, err)
+	}
+}
+
+func TestEnableWALRejectsUnchangedJournalMode(t *testing.T) {
+	// SQLite accepts the PRAGMA for an in-memory database but reports "memory".
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := enableWAL(db); err == nil || !strings.Contains(err.Error(), `SQLite journal mode is "memory", want "wal"`) {
+		t.Fatalf("enableWAL = %v; want a journal-mode mismatch", err)
+	}
+}
+
+func assertMigratedLegacyRuleAndWAL(t *testing.T, s *Store) {
+	t.Helper()
+	var mode string
+	if err := s.db.QueryRow("PRAGMA journal_mode").Scan(&mode); err != nil || mode != "wal" {
+		t.Fatalf("journal_mode = %q, %v; want wal", mode, err)
+	}
+	rule, err := s.GetRule("old")
+	if err != nil || rule.Title != "Legacy" || rule.Content != "Keep this" || !rule.Enabled || rule.Check != nil {
+		t.Fatalf("migrated rule = %+v, %v; want unchanged legacy rule with no check", rule, err)
 	}
 }

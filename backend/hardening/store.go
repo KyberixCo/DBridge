@@ -3,6 +3,7 @@
 package hardening
 
 import (
+	"context"
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
@@ -15,8 +16,11 @@ import (
 	"sync"
 	"time"
 
-	_ "modernc.org/sqlite" // pure Go SQLite driver
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
+
+const sqliteBusyTimeout = 5 * time.Second
 
 // ErrNotFound is returned when a workspace or rule does not exist.
 var ErrNotFound = errors.New("not found")
@@ -91,11 +95,15 @@ func Open(dbPath string) (*Store, error) {
 		return nil, fmt.Errorf("create db directory: %w", err)
 	}
 	dsn := "file:" + (&url.URL{Path: filepath.ToSlash(abs)}).EscapedPath() +
-		"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)" +
-		"&_pragma=foreign_keys(1)&_txlock=immediate"
+		fmt.Sprintf("?_pragma=busy_timeout(%d)&_pragma=synchronous(NORMAL)&_pragma=foreign_keys(1)&_txlock=immediate",
+			sqliteBusyTimeout.Milliseconds())
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open hardening db: %w", err)
+	}
+	if err := enableWAL(db); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("init hardening schema: %w", err)
 	}
 	if _, err := db.Exec(schema); err != nil {
 		_ = db.Close()
@@ -110,6 +118,34 @@ func Open(dbPath string) (*Store, error) {
 		return nil, fmt.Errorf("migrate hardening schema: %w", err)
 	}
 	return &Store{db: db}, nil
+}
+
+func enableWAL(db *sql.DB) error {
+	// WAL is persistent. Set it at startup rather than in the per-connection
+	// DSN: competing journal-mode changes can return BUSY without waiting.
+	ctx, cancel := context.WithTimeout(context.Background(), sqliteBusyTimeout)
+	defer cancel()
+	retry := time.NewTicker(10 * time.Millisecond)
+	defer retry.Stop()
+	for {
+		var mode string
+		err := db.QueryRowContext(ctx, "PRAGMA journal_mode=WAL").Scan(&mode)
+		if err == nil {
+			if mode != "wal" {
+				return fmt.Errorf("SQLite journal mode is %q, want %q", mode, "wal")
+			}
+			return nil
+		}
+		var sqliteErr *sqlite.Error
+		if !errors.As(err, &sqliteErr) || sqliteErr.Code()&0xff != sqlite3.SQLITE_BUSY {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-retry.C:
+		}
+	}
 }
 
 // addedColumns are columns introduced after the first schema; they are
