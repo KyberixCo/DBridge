@@ -137,7 +137,10 @@ export const RulesSection: React.FC<Props> = ({ workspaces, reloadKey, fixedWork
             {rules.map((r) => (
               <tr key={r.id} className={`border-b border-border-subtle hover:bg-surface-3 ${r.enabled ? '' : 'opacity-50'}`}>
                 <td className="px-3 py-2 whitespace-nowrap"><SeverityBadge severity={r.severity} /></td>
-                <td className="px-3 py-2 text-fg">{r.title}</td>
+                <td className="px-3 py-2 text-fg">
+                  {r.title}
+                  <span className="block text-[10px] text-fg-muted">{r.check ? t.hardening.ruleCheckEnforced : t.hardening.ruleCheckPromptOnly}</span>
+                </td>
                 <td className="px-3 py-2 text-fg-muted break-all">{source(r)}</td>
                 <td className="px-3 py-2 text-fg-muted">{r.category || '—'}</td>
                 <td className="px-3 py-2 text-fg-muted">{r.key || '—'}</td>

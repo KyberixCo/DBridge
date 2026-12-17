@@ -302,6 +302,16 @@ export interface Translations {
     ruleScope: string;
     ruleWorkspace: string;
     ruleSelectWorkspace: string;
+    ruleCheckMode: string;
+    ruleCheckPromptOnly: string;
+    ruleCheckEnforced: string;
+    ruleCheckPath: string;
+    ruleCheckDiff: string;
+    ruleCheckCommand: string;
+    ruleCheckArgv: string;
+    ruleCheckGlob: string;
+    ruleCheckApproval: string;
+    ruleCheckInvalidArgv: string;
     rulePath: string;
     ruleTitle: string;
     ruleKey: string;
@@ -819,6 +829,16 @@ export const translations: Record<Language, Translations> = {
       ruleScope: "Scope",
       ruleWorkspace: "Workspace",
       ruleSelectWorkspace: "Select workspace...",
+      ruleCheckMode: "Enforcement",
+      ruleCheckPromptOnly: "Prompt only",
+      ruleCheckEnforced: "Check configured",
+      ruleCheckPath: "Forbidden path",
+      ruleCheckDiff: "Forbidden added text",
+      ruleCheckCommand: "Command",
+      ruleCheckArgv: "Arguments (JSON array)",
+      ruleCheckGlob: "Repository-relative glob",
+      ruleCheckApproval: "Saving does not authorize execution. Each repository requires local approval.",
+      ruleCheckInvalidArgv: "Enter a JSON array of strings starting with the executable.",
       rulePath: "Folder path",
       ruleTitle: "Title",
       ruleKey: "Key (same key overrides less specific rules)",
@@ -1334,6 +1354,16 @@ export const translations: Record<Language, Translations> = {
       ruleScope: "Alcance",
       ruleWorkspace: "Workspace",
       ruleSelectWorkspace: "Selecciona un workspace...",
+      ruleCheckMode: "Aplicación",
+      ruleCheckPromptOnly: "Solo instrucción",
+      ruleCheckEnforced: "Comprobación configurada",
+      ruleCheckPath: "Ruta prohibida",
+      ruleCheckDiff: "Texto añadido prohibido",
+      ruleCheckCommand: "Comando",
+      ruleCheckArgv: "Argumentos (arreglo JSON)",
+      ruleCheckGlob: "Patrón relativo al repositorio",
+      ruleCheckApproval: "Guardar no autoriza la ejecución. Cada repositorio requiere una aprobación local.",
+      ruleCheckInvalidArgv: "Introduce un arreglo JSON de cadenas que empiece con el ejecutable.",
       rulePath: "Ruta de carpeta",
       ruleTitle: "Título",
       ruleKey: "Clave (la misma clave reemplaza reglas menos específicas)",

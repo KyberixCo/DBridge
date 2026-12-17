@@ -6,6 +6,7 @@ import { TacticalButton } from '../atoms/TacticalButton';
 import { useI18n } from '../../i18n/LanguageContext';
 import { Field, InlineError, Modal, errorMessage, inputClass } from '../memory/ui';
 import { Select } from '../ui/Select';
+import { checkDraft, parseCheckDraft } from './ruleCheckDraft';
 
 interface Props {
   initial: hardening.Rule | null;
@@ -29,6 +30,7 @@ export const RuleModal: React.FC<Props> = ({ initial, workspaces, defaultWorkspa
   const [tags, setTags] = useState((initial?.tags || []).join(', '));
   const [enabled, setEnabled] = useState(initial ? initial.enabled : true);
   const [content, setContent] = useState(initial?.content || '');
+  const [check, setCheck] = useState(() => checkDraft(initial?.check));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -47,6 +49,11 @@ export const RuleModal: React.FC<Props> = ({ initial, workspaces, defaultWorkspa
       setError(t.hardening.ruleSelectWorkspace);
       return;
     }
+    const parsed = parseCheckDraft(check);
+    if (parsed.invalidArgv) {
+      setError(t.hardening.ruleCheckInvalidArgv);
+      return;
+    }
     setBusy(true);
     try {
       await HardeningSaveRule(
@@ -63,6 +70,7 @@ export const RuleModal: React.FC<Props> = ({ initial, workspaces, defaultWorkspa
           priority: Number(priority) || 0,
           enabled,
           tags: tags.split(',').map((x) => x.trim()).filter(Boolean),
+          check: parsed.check,
         })
       );
       onSaved();
@@ -151,6 +159,31 @@ export const RuleModal: React.FC<Props> = ({ initial, workspaces, defaultWorkspa
         <Field label={t.hardening.ruleContent}>
           <textarea className={`${inputClass} h-40 resize-y`} value={content} onChange={(e) => setContent(e.target.value)} required />
         </Field>
+        <Field label={t.hardening.ruleCheckMode}>
+          <Select
+            value={check.kind}
+            onChange={(kind) => setCheck({ kind, text: '' })}
+            className="w-full"
+            options={[
+              { value: '', label: t.hardening.ruleCheckPromptOnly },
+              { value: 'forbidden_path', label: t.hardening.ruleCheckPath },
+              { value: 'forbidden_diff', label: t.hardening.ruleCheckDiff },
+              { value: 'command', label: t.hardening.ruleCheckCommand },
+            ]}
+          />
+        </Field>
+        {check.kind !== '' && (
+          <Field label={check.kind === 'command' ? t.hardening.ruleCheckArgv : check.kind === 'forbidden_diff' ? 'RE2' : t.hardening.ruleCheckGlob}>
+            <input
+              className={inputClass}
+              value={check.text}
+              onChange={(e) => setCheck({ ...check, text: e.target.value })}
+              placeholder={check.kind === 'command' ? '["formatter","--check"]' : check.kind === 'forbidden_diff' ? 'DEBUG' : '**/generated/*.go'}
+              required
+            />
+          </Field>
+        )}
+        {check.kind === 'command' && <p className="text-xs text-fg-muted">{t.hardening.ruleCheckApproval}</p>}
         <InlineError message={error} />
         <div className="flex justify-end gap-2">
           <TacticalButton type="button" size="sm" variant="ghost" onClick={onClose}>{t.hardening.cancelBtn}</TacticalButton>
