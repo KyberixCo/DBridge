@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -14,6 +13,7 @@ import (
 )
 
 type rulesSource interface {
+	approvalStore
 	EffectiveGitPath(string, string) (hardening.Effective, error)
 }
 
@@ -25,6 +25,14 @@ type Finding struct {
 // Evaluate compares tracked changes with HEAD. Staged mode only reads the
 // index; both modes leave deleted paths alone so violations can be removed.
 func (r Repository) Evaluate(ctx context.Context, rules rulesSource, staged bool) ([]Finding, error) {
+	if staged {
+		pinned, cleanup, err := r.pinIndex(ctx)
+		if err != nil {
+			return nil, err
+		}
+		defer cleanup()
+		r = pinned
+	}
 	source, err := r.changes(ctx, staged)
 	if err != nil {
 		return nil, err
@@ -38,6 +46,8 @@ func (r Repository) Evaluate(ctx context.Context, rules rulesSource, staged bool
 	}
 	globs := make(map[string][]string)
 	var findings []Finding
+	var commands []hardening.Rule
+	queued := make(map[string]bool)
 	for _, change := range paths {
 		p := change.path
 		if !filepath.IsLocal(filepath.FromSlash(p)) {
@@ -97,11 +107,24 @@ func (r Repository) Evaluate(ctx context.Context, rules rulesSource, staged bool
 				}
 				match = addedMatch(patch, re)
 			case hardening.CheckCommand:
-				return nil, fmt.Errorf("command check %q is not authorized", rule.Title)
+				if !queued[rule.ID] {
+					commands = append(commands, rule)
+					queued[rule.ID] = true
+				}
+				continue
 			}
 			if match {
 				findings = append(findings, Finding{rule, p})
 			}
+		}
+	}
+	for _, rule := range commands {
+		failed, err := r.command(ctx, rules, rule, staged)
+		if err != nil {
+			return nil, err
+		}
+		if failed {
+			findings = append(findings, Finding{rule, "."})
 		}
 	}
 	return findings, nil

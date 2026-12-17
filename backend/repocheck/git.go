@@ -15,8 +15,9 @@ import (
 const maxGitOutput = 32 << 20
 
 type Repository struct {
-	Root string
-	git  string
+	Root  string
+	git   string
+	index string
 }
 
 // OpenRepository resolves a non-bare Git worktree without running any hooks.
@@ -57,6 +58,9 @@ func (r Repository) run(ctx context.Context, config []string, args ...string) ([
 	cmd.Dir = r.Root
 	for _, v := range os.Environ() {
 		key, _, _ := strings.Cut(v, "=")
+		if r.index != "" && strings.EqualFold(key, "GIT_INDEX_FILE") {
+			continue
+		}
 		switch strings.ToUpper(key) {
 		case "GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_PREFIX", "GIT_EXTERNAL_DIFF",
 			"GIT_NO_LAZY_FETCH", "GIT_TERMINAL_PROMPT", "GIT_ALLOW_PROTOCOL", "GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS",
@@ -65,6 +69,9 @@ func (r Repository) run(ctx context.Context, config []string, args ...string) ([
 		}
 		// Keep a Git-provided GIT_INDEX_FILE: partial commits may use it.
 		cmd.Env = append(cmd.Env, v)
+	}
+	if r.index != "" {
+		cmd.Env = append(cmd.Env, "GIT_INDEX_FILE="+r.index)
 	}
 	cmd.Env = append(cmd.Env, "GIT_NO_LAZY_FETCH=1", "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=")
 	var out outputLimit
@@ -98,31 +105,37 @@ func (r Repository) changes(ctx context.Context, staged bool) (diffSource, error
 		"--ignore-submodules=dirty", "--diff-filter=ACMRT",
 	}}
 	if staged {
-		s.base = append(s.base, "--cached")
-		return s, nil
-	}
-	// Git can run configured external clean/process filters when reading the
-	// working tree. Do not run them implicitly as part of a static check.
-	names, err := r.run(ctx, nil, "config", "--null", "--name-only", "--list")
-	if err != nil {
-		return diffSource{}, err
-	}
-	for v := range strings.SplitSeq(string(names), "\x00") {
-		key := strings.ToLower(v)
-		if strings.HasPrefix(key, "filter.") &&
-			(strings.HasSuffix(key, ".clean") || strings.HasSuffix(key, ".process") || strings.HasSuffix(key, ".required")) {
-			value := ""
-			if strings.HasSuffix(key, ".required") {
-				value = "false"
+		s.base = append(s.base, "--cached", "--ita-invisible-in-index")
+	} else {
+		// Git can run configured external clean/process filters when reading the
+		// working tree. Do not run them implicitly as part of a static check.
+		names, err := r.run(ctx, nil, "config", "--null", "--name-only", "--list")
+		if err != nil {
+			return diffSource{}, err
+		}
+		for v := range strings.SplitSeq(string(names), "\x00") {
+			key := strings.ToLower(v)
+			if strings.HasPrefix(key, "filter.") &&
+				(strings.HasSuffix(key, ".clean") || strings.HasSuffix(key, ".process") || strings.HasSuffix(key, ".required")) {
+				value := ""
+				if strings.HasSuffix(key, ".required") {
+					value = "false"
+				}
+				s.config = append(s.config, "-c", v+"="+value)
 			}
-			s.config = append(s.config, "-c", v+"="+value)
 		}
 	}
-	base, err := r.run(ctx, nil, "rev-parse", "--verify", "HEAD")
+	base, err := r.run(ctx, nil, "rev-parse", "--verify", "HEAD^{tree}")
 	if err != nil {
 		// A symbolic HEAD with no target is an unborn branch. Git always
 		// recognizes the empty tree of the current object format.
-		if _, symErr := r.run(ctx, nil, "symbolic-ref", "-q", "HEAD"); symErr != nil {
+		ref, symErr := r.run(ctx, nil, "symbolic-ref", "-q", "HEAD")
+		if symErr != nil {
+			return diffSource{}, err
+		}
+		_, refErr := r.run(ctx, nil, "show-ref", "--verify", "--quiet", strings.TrimSpace(string(ref)))
+		var missing *exec.ExitError
+		if !errors.As(refErr, &missing) || missing.ExitCode() != 1 {
 			return diffSource{}, err
 		}
 		base, err = r.run(ctx, nil, "hash-object", "-t", "tree", "--stdin")
