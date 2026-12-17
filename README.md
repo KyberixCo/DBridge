@@ -115,6 +115,13 @@ Files are merged (other servers untouched), written atomically, and the original
 - Severity (`must`, `should`, `info`), priority, category, tags and enable toggle. A more specific rule replaces generic rules that share its `key` (e.g. a repository `tests` rule overrides the global `tests` rule).
 - Workspaces are the projects described above. **RULES** page: global and path rule management, effective-rules preview for any folder, JSON export/import (merge or replace).
 
+### 10. Agent Harness (mandatory contract for IDE agents)
+- From a project's **Connect agent** tab, **Install** writes the DBridge contract into the instruction files GitHub Copilot (VS Code and IntelliJ) loads by itself: the mandatory session-start protocol (`hardening_get_rules`, `mem_context`), the methodology, an explicit exemption for tasks outside the codebase, and a snapshot of the MUST rules.
+- Two levels, so rules are injected whether you open a multi-repo master folder or a single repository: every project root gets the workspace contract plus `.github/instructions/dbridge-repo-*.instructions.md` files (`applyTo` each repository, holding only the rules that repository adds), and every repository below a root gets its own contract.
+- Files: `.github/copilot-instructions.md` (default), `AGENTS.md` (optional). Content lives between `<!-- dbridge:harness:begin … -->` / `<!-- dbridge:harness:end -->` markers; your own text is never touched. Each file shows *up to date*, *outdated*, *missing* or *edited by hand*; sync keeps hand-edited blocks unless you force it, and uninstall removes only DBridge content.
+- Auto-sync rewrites the files when rules, the project or the harness settings change. *Keep out of git* lists written files in `.git/info/exclude`.
+- MCP: the server instructions state the contract is mandatory, and the `dbridge_start` prompt returns the protocol with the rules of a path.
+
 ## MCP Tools
 
 dbridge exposes the following Model Context Protocol tools to connected AI models:

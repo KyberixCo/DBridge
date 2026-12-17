@@ -115,6 +115,13 @@ Los archivos se fusionan (otros servidores intactos), se escriben de forma atóm
 - Severidad (`must`, `should`, `info`), prioridad, categoría, etiquetas y activación. Una regla más específica reemplaza a las genéricas que comparten su `key` (p. ej. una regla `tests` del repositorio sustituye a la regla global `tests`).
 - Los workspaces son los proyectos descritos arriba. Página **REGLAS**: gestión de reglas globales y por ruta, vista previa de reglas efectivas para cualquier carpeta, exportación/importación JSON (fusionar o reemplazar).
 
+### 10. Harness de agentes (contrato obligatorio para agentes del IDE)
+- Desde la pestaña **Conectar agente** de un proyecto, **Instalar** escribe el contrato de DBridge en los ficheros de instrucciones que GitHub Copilot (VS Code e IntelliJ) carga por sí mismo: el protocolo obligatorio de inicio de sesión (`hardening_get_rules`, `mem_context`), la metodología, una exención explícita para tareas ajenas al código y una copia de las reglas MUST.
+- Dos niveles, para que las reglas se inyecten tanto si abres una carpeta maestra con varios repositorios como un solo repositorio: cada raíz del proyecto recibe el contrato de workspace más ficheros `.github/instructions/dbridge-repo-*.instructions.md` (`applyTo` cada repositorio, solo con las reglas que ese repositorio añade), y cada repositorio bajo una raíz recibe su propio contrato.
+- Ficheros: `.github/copilot-instructions.md` (por defecto), `AGENTS.md` (opcional). El contenido va entre los marcadores `<!-- dbridge:harness:begin … -->` / `<!-- dbridge:harness:end -->`; tu propio texto nunca se toca. Cada fichero muestra *al día*, *desactualizado*, *falta* o *editado a mano*; sincronizar conserva los bloques editados salvo que lo fuerces, y desinstalar elimina solo el contenido de DBridge.
+- La sincronización automática reescribe los ficheros cuando cambian las reglas, el proyecto o los ajustes del harness. *Mantener fuera de git* añade los ficheros escritos a `.git/info/exclude`.
+- MCP: las instrucciones del servidor declaran el contrato obligatorio, y el prompt `dbridge_start` devuelve el protocolo con las reglas de una ruta.
+
 ## Herramientas MCP
 
 dbridge expone las siguientes herramientas del Model Context Protocol a los modelos IA conectados:
