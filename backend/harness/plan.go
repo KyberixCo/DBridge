@@ -15,6 +15,7 @@ const (
 	KindCopilot   = "copilot-instructions"
 	KindAgentsMD  = "agents-md"
 	KindRepoRules = "repo-instructions"
+	KindAgent     = "agent"
 )
 
 const (
@@ -98,7 +99,9 @@ func repoRulesPath(root, rel string) string {
 	return filepath.Join(root, ".github", "instructions", "dbridge-repo-"+repoSlug(rel)+".instructions.md")
 }
 
-func contractFiles(dir, gitRoot, level, repo string, body string, t Targets) []desired {
+func contractFiles(dir, gitRoot, level, repo string, in contractInput) []desired {
+	t := in.Settings.Targets
+	body := renderContract(in)
 	var out []desired
 	if t.CopilotInstructions {
 		out = append(out, desired{Path: filepath.Join(dir, ".github", "copilot-instructions.md"), Kind: KindCopilot, Level: level, Repo: repo, GitRoot: gitRoot, Body: body})
@@ -106,12 +109,17 @@ func contractFiles(dir, gitRoot, level, repo string, body string, t Targets) []d
 	if t.AgentsMD {
 		out = append(out, desired{Path: filepath.Join(dir, "AGENTS.md"), Kind: KindAgentsMD, Level: level, Repo: repo, GitRoot: gitRoot, Body: body})
 	}
+	if t.Agents {
+		out = append(out, agentFiles(dir, gitRoot, level, repo, in)...)
+	}
 	return out
 }
 
-// plan computes every file the harness manages for project.
-func plan(project hardening.Workspace, rules RulesSource, s Settings) ([]desired, error) {
+// plan computes every file the harness manages for project, and the folders
+// that hold a contract (project roots and repositories).
+func plan(project hardening.Workspace, rules RulesSource, s Settings) ([]desired, []string, error) {
 	var out []desired
+	var dirs []string
 	seenRepo := map[string]bool{}
 	for _, rawRoot := range project.Roots {
 		root := filepath.Clean(rawRoot)
@@ -120,8 +128,9 @@ func plan(project hardening.Workspace, rules RulesSource, s Settings) ([]desired
 		}
 		rootEff, err := rules.Effective(root)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
+		dirs = append(dirs, root)
 		repos := discoverRepos(root)
 		rels := make([]string, 0, len(repos))
 		for _, r := range repos {
@@ -133,8 +142,7 @@ func plan(project hardening.Workspace, rules RulesSource, s Settings) ([]desired
 			level, gitRoot, repoName = LevelWorkspaceRepo, root, filepath.Base(root)
 			seenRepo[root] = true
 		}
-		body := renderContract(contractInput{Level: level, ProjectName: project.Name, RepoName: repoName, Repos: rels, Rules: rootEff.Rules, Settings: s})
-		out = append(out, contractFiles(root, gitRoot, level, repoName, body, s.Targets)...)
+		out = append(out, contractFiles(root, gitRoot, level, repoName, contractInput{Level: level, ProjectName: project.Name, RepoName: repoName, Repos: rels, Rules: rootEff.Rules, Settings: s})...)
 
 		for i, repo := range repos {
 			if seenRepo[repo] {
@@ -143,8 +151,9 @@ func plan(project hardening.Workspace, rules RulesSource, s Settings) ([]desired
 			seenRepo[repo] = true
 			repoEff, err := rules.Effective(repo)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
+			dirs = append(dirs, repo)
 			rel := rels[i]
 			if s.Targets.RepoInstructions {
 				if extra := extraRules(rootEff.Rules, repoEff.Rules); len(extra) > 0 {
@@ -155,29 +164,29 @@ func plan(project hardening.Workspace, rules RulesSource, s Settings) ([]desired
 					})
 				}
 			}
-			repoBody := renderContract(contractInput{Level: LevelRepo, ProjectName: project.Name, RepoName: filepath.Base(repo), Rules: repoEff.Rules, Settings: s})
-			out = append(out, contractFiles(repo, repo, LevelRepo, rel, repoBody, s.Targets)...)
+			out = append(out, contractFiles(repo, repo, LevelRepo, rel, contractInput{Level: LevelRepo, ProjectName: project.Name, RepoName: filepath.Base(repo), Rules: repoEff.Rules, Settings: s})...)
 		}
 	}
-	return out, nil
+	return out, dirs, nil
 }
 
-// staleRepoRules lists DBridge-owned repository instruction files under the
-// project roots that the current plan no longer wants.
-func staleRepoRules(project hardening.Workspace, want []desired) []desired {
+// staleFiles lists DBridge-owned whole files (repository instructions at the
+// project roots, role agents in every contract folder) the plan no longer wants.
+func staleFiles(project hardening.Workspace, want []desired, dirs []string) []desired {
 	wanted := map[string]bool{}
 	for _, d := range want {
 		wanted[d.Path] = true
 	}
 	var out []desired
-	for _, rawRoot := range project.Roots {
-		root := filepath.Clean(rawRoot)
-		matches, _ := filepath.Glob(filepath.Join(root, ".github", "instructions", "dbridge-repo-*.instructions.md"))
-		gitRoot := ""
-		if isRepo(root) {
-			gitRoot = root
-		}
-		for _, m := range matches {
+	// scan lists dir entries named prefix*suffix (no glob: folder names may hold glob characters).
+	scan := func(dir, prefix, suffix, kind, level, gitRoot string) {
+		entries, _ := os.ReadDir(dir)
+		for _, e := range entries {
+			name := e.Name()
+			if !e.Type().IsRegular() || !strings.HasPrefix(name, prefix) || !strings.HasSuffix(name, suffix) {
+				continue
+			}
+			m := filepath.Join(dir, name)
 			if wanted[m] {
 				continue
 			}
@@ -186,9 +195,29 @@ func staleRepoRules(project hardening.Workspace, want []desired) []desired {
 				continue
 			}
 			if _, ok := findBlock(content); ok {
-				out = append(out, desired{Path: m, Kind: KindRepoRules, Level: LevelWorkspace, GitRoot: gitRoot, Whole: true})
+				out = append(out, desired{Path: m, Kind: kind, Level: level, GitRoot: gitRoot, Whole: true})
 			}
 		}
+	}
+	roots := map[string]bool{}
+	for _, rawRoot := range project.Roots {
+		root := filepath.Clean(rawRoot)
+		roots[root] = true
+		gitRoot := ""
+		if isRepo(root) {
+			gitRoot = root
+		}
+		scan(filepath.Join(root, ".github", "instructions"), "dbridge-repo-", ".instructions.md", KindRepoRules, LevelWorkspace, gitRoot)
+	}
+	for _, dir := range dirs {
+		level, gitRoot := LevelRepo, dir
+		if roots[dir] {
+			level, gitRoot = LevelWorkspace, ""
+			if isRepo(dir) {
+				level, gitRoot = LevelWorkspaceRepo, dir
+			}
+		}
+		scan(filepath.Join(dir, ".github", "agents"), "dbridge-", ".agent.md", KindAgent, level, gitRoot)
 	}
 	return out
 }

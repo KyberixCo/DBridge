@@ -72,12 +72,12 @@ func fileStatus(d desired, status string) FileStatus {
 
 // Status reports every file the harness manages for project.
 func Status(project hardening.Workspace, rules RulesSource, s Settings) ([]FileStatus, error) {
-	want, err := plan(project, rules, s)
+	want, dirs, err := plan(project, rules, s)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]FileStatus, 0, len(want))
-	for _, d := range append(want, staleRepoRules(project, want)...) {
+	for _, d := range append(want, staleFiles(project, want, dirs)...) {
 		st, _, err := statusOf(d)
 		fs := fileStatus(d, st)
 		if err != nil {
@@ -90,7 +90,7 @@ func Status(project hardening.Workspace, rules RulesSource, s Settings) ([]FileS
 
 // Preview returns the content DBridge would write to path.
 func Preview(project hardening.Workspace, rules RulesSource, s Settings, path string) (string, error) {
-	want, err := plan(project, rules, s)
+	want, _, err := plan(project, rules, s)
 	if err != nil {
 		return "", err
 	}
@@ -108,7 +108,7 @@ func Preview(project hardening.Workspace, rules RulesSource, s Settings, path st
 // Sync writes every missing or outdated file. Hand-edited blocks are kept
 // unless force is set. Repository instruction files no longer wanted are removed.
 func Sync(project hardening.Workspace, rules RulesSource, s Settings, force bool) ([]FileStatus, error) {
-	want, err := plan(project, rules, s)
+	want, dirs, err := plan(project, rules, s)
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +116,7 @@ func Sync(project hardening.Workspace, rules RulesSource, s Settings, force bool
 	for _, d := range want {
 		out = append(out, apply(d, s, force))
 	}
-	for _, d := range staleRepoRules(project, want) {
+	for _, d := range staleFiles(project, want, dirs) {
 		out = append(out, remove(d, force))
 	}
 	return out, nil
@@ -126,13 +126,16 @@ func Sync(project hardening.Workspace, rules RulesSource, s Settings, force bool
 // hand-edited blocks unless force is set. Content outside blocks is kept.
 func Uninstall(project hardening.Workspace, rules RulesSource, s Settings, force bool) ([]FileStatus, error) {
 	all := s
-	all.Targets = Targets{CopilotInstructions: true, AgentsMD: true, RepoInstructions: true}
-	want, err := plan(project, rules, all)
+	all.Targets = Targets{CopilotInstructions: true, AgentsMD: true, RepoInstructions: true, Agents: true}
+	for _, r := range all.Agents.all() {
+		r.Enabled = true
+	}
+	want, dirs, err := plan(project, rules, all)
 	if err != nil {
 		return nil, err
 	}
 	var out []FileStatus
-	for _, d := range append(want, staleRepoRules(project, want)...) {
+	for _, d := range append(want, staleFiles(project, want, dirs)...) {
 		r := remove(d, force)
 		if r.Action == ActionNone && r.Status == StatusMissing {
 			continue // never installed here
@@ -223,7 +226,7 @@ func remove(d desired, force bool) FileStatus {
 			switch d.Kind {
 			case KindCopilot:
 				removeEmptyDirs(filepath.Dir(d.Path), filepath.Dir(filepath.Dir(d.Path)))
-			case KindRepoRules:
+			case KindRepoRules, KindAgent:
 				removeEmptyDirs(filepath.Dir(d.Path), filepath.Dir(filepath.Dir(filepath.Dir(d.Path))))
 			}
 		}

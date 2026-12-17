@@ -220,6 +220,60 @@ export namespace hardening {
 
 export namespace harness {
 	
+	export class RoleConfig {
+	    enabled: boolean;
+	    models: string[];
+	    effort: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RoleConfig(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.enabled = source["enabled"];
+	        this.models = source["models"];
+	        this.effort = source["effort"];
+	    }
+	}
+	export class AgentRoles {
+	    orchestrator: RoleConfig;
+	    explorer: RoleConfig;
+	    implementer: RoleConfig;
+	    verifier: RoleConfig;
+	    reviewer: RoleConfig;
+	
+	    static createFrom(source: any = {}) {
+	        return new AgentRoles(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.orchestrator = this.convertValues(source["orchestrator"], RoleConfig);
+	        this.explorer = this.convertValues(source["explorer"], RoleConfig);
+	        this.implementer = this.convertValues(source["implementer"], RoleConfig);
+	        this.verifier = this.convertValues(source["verifier"], RoleConfig);
+	        this.reviewer = this.convertValues(source["reviewer"], RoleConfig);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class FileStatus {
 	    path: string;
 	    kind: string;
@@ -262,10 +316,12 @@ export namespace harness {
 	        this.closeReport = source["closeReport"];
 	    }
 	}
+	
 	export class Targets {
 	    copilotInstructions: boolean;
 	    agentsMd: boolean;
 	    repoInstructions: boolean;
+	    agents: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new Targets(source);
@@ -276,6 +332,7 @@ export namespace harness {
 	        this.copilotInstructions = source["copilotInstructions"];
 	        this.agentsMd = source["agentsMd"];
 	        this.repoInstructions = source["repoInstructions"];
+	        this.agents = source["agents"];
 	    }
 	}
 	export class Settings {
@@ -285,6 +342,7 @@ export namespace harness {
 	    localOnly: boolean;
 	    targets: Targets;
 	    methodology: Methodology;
+	    agents: AgentRoles;
 	    exemption: string;
 	
 	    static createFrom(source: any = {}) {
@@ -299,6 +357,7 @@ export namespace harness {
 	        this.localOnly = source["localOnly"];
 	        this.targets = this.convertValues(source["targets"], Targets);
 	        this.methodology = this.convertValues(source["methodology"], Methodology);
+	        this.agents = this.convertValues(source["agents"], AgentRoles);
 	        this.exemption = source["exemption"];
 	    }
 	

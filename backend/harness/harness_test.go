@@ -3,6 +3,7 @@ package harness
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -260,7 +261,7 @@ func TestMethodologyTogglesShapeContract(t *testing.T) {
 func TestSettingsRoundTrip(t *testing.T) {
 	f := newFixture(t)
 	s, err := LoadSettings(f.store, f.project.ID)
-	if err != nil || s != DefaultSettings() {
+	if err != nil || !reflect.DeepEqual(s, DefaultSettings()) {
 		t.Fatalf("unsaved settings must be the defaults: %+v %v", s, err)
 	}
 	s.Enabled, s.Targets.AgentsMD = true, true
@@ -268,7 +269,7 @@ func TestSettingsRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := LoadSettings(f.store, f.project.ID)
-	if err != nil || got != s {
+	if err != nil || !reflect.DeepEqual(got, s) {
 		t.Fatalf("round trip: %+v %v", got, err)
 	}
 }
@@ -373,5 +374,116 @@ func TestMalformedMarkersAreNeverDuplicated(t *testing.T) {
 	}
 	if got := read(t, p); got != broken {
 		t.Fatalf("broken file changed: %q", got)
+	}
+}
+
+// --- Phase 2: role agents ---
+
+func agentsSettings() Settings {
+	s := DefaultSettings()
+	s.Targets.Agents = true
+	s.Agents.Explorer.Models = []string{"Claude Haiku 4.5 (copilot)", "GPT-5 mini (copilot)"}
+	s.Agents.Explorer.Effort = "low"
+	s.Agents.Implementer.Models = []string{"Claude Sonnet 4.5 (copilot)"}
+	return s
+}
+
+func TestRoleAgentsAreWrittenAtBothLevels(t *testing.T) {
+	f := newFixture(t)
+	res, err := Sync(f.project, f.store, agentsSettings(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := byPath(res)
+	for _, dir := range []string{f.master, f.api, f.web} {
+		for _, role := range []string{"orchestrator", "explorer", "implementer", "verifier", "reviewer"} {
+			p := filepath.Join(dir, ".github", "agents", "dbridge-"+role+".agent.md")
+			if got[p].Action != ActionWritten || got[p].Kind != KindAgent {
+				t.Fatalf("%s: %+v", p, got[p])
+			}
+		}
+	}
+	explorer := read(t, filepath.Join(f.api, ".github", "agents", "dbridge-explorer.agent.md"))
+	for _, want := range []string{
+		"---\nname: dbridge-explorer\n",
+		"model: ['Claude Haiku 4.5 (copilot)', 'GPT-5 mini (copilot)']\n",
+		"reasoning-effort: low\n",
+		"tools: ['read', 'search', 'dbridge/hardening_get_rules', 'dbridge/mem_context', 'dbridge/mem_search', 'dbridge/mem_get']\n",
+		"user-invocable: false\n",
+		"governed by DBridge",
+		"API handlers validate input", // MUST snapshot of the repository
+	} {
+		if !strings.Contains(explorer, want) {
+			t.Errorf("explorer agent lacks %q:\n%s", want, explorer)
+		}
+	}
+	if strings.Contains(explorer, "'edit'") || strings.Contains(explorer, "'execute'") {
+		t.Error("explorer must be read-only")
+	}
+	impl := read(t, filepath.Join(f.api, ".github", "agents", "dbridge-implementer.agent.md"))
+	if !strings.Contains(impl, "model: Claude Sonnet 4.5 (copilot)\n") || !strings.Contains(impl, "'edit'") {
+		t.Errorf("implementer: single model as a string and edit tool expected:\n%s", impl)
+	}
+	if !strings.Contains(read(t, filepath.Join(f.master, ".github", "copilot-instructions.md")), "`dbridge-orchestrator`") {
+		t.Error("the contract must point to the orchestrator agent when role agents are on")
+	}
+	orch := read(t, filepath.Join(f.master, ".github", "agents", "dbridge-orchestrator.agent.md"))
+	if strings.Contains(orch, "model:") || strings.Contains(orch, "user-invocable: false") {
+		t.Errorf("orchestrator without models inherits the chat model and stays in the picker:\n%s", orch)
+	}
+	if !strings.Contains(orch, "'agent'") || !strings.Contains(orch, "agents: ['dbridge-explorer', 'dbridge-implementer', 'dbridge-verifier', 'dbridge-reviewer']") {
+		t.Errorf("orchestrator must be able to delegate to its workers:\n%s", orch)
+	}
+}
+
+func TestDisabledRolesAndTargetRemoveAgents(t *testing.T) {
+	f := newFixture(t)
+	s := agentsSettings()
+	if _, err := Sync(f.project, f.store, s, false); err != nil {
+		t.Fatal(err)
+	}
+	reviewer := filepath.Join(f.web, ".github", "agents", "dbridge-reviewer.agent.md")
+	s.Agents.Reviewer.Enabled = false
+	res, _ := Sync(f.project, f.store, s, false)
+	if r := byPath(res)[reviewer]; r.Action != ActionRemoved {
+		t.Fatalf("disabled role: %+v", r)
+	}
+	orch := read(t, filepath.Join(f.web, ".github", "agents", "dbridge-orchestrator.agent.md"))
+	if strings.Contains(orch, "dbridge-reviewer") {
+		t.Error("orchestrator must not list a disabled worker")
+	}
+	s.Targets.Agents = false
+	if _, err := Sync(f.project, f.store, s, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(f.web, ".github", "agents")); !os.IsNotExist(err) {
+		t.Fatal("turning the target off must remove the agents folder")
+	}
+	if _, err := os.Stat(filepath.Join(f.web, ".github", "copilot-instructions.md")); err != nil {
+		t.Fatal("contract must survive agent removal")
+	}
+}
+
+func TestUninstallRemovesAgents(t *testing.T) {
+	f := newFixture(t)
+	if _, err := Sync(f.project, f.store, agentsSettings(), false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Uninstall(f.project, f.store, DefaultSettings(), false); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{f.master, f.api, f.web} {
+		if _, err := os.Stat(filepath.Join(dir, ".github")); !os.IsNotExist(err) {
+			t.Errorf("%s/.github should be gone after uninstall", dir)
+		}
+	}
+}
+
+func TestModelListsAreCleaned(t *testing.T) {
+	if got := cleanModels([]string{" a ", "", "b", "a"}); strings.Join(got, "|") != "a|b" {
+		t.Fatalf("cleanModels = %q", got)
+	}
+	if yamlQuote("it's") != "'it''s'" {
+		t.Fatal("single quotes must be doubled in YAML")
 	}
 }
