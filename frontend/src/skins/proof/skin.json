@@ -1,0 +1,12 @@
+{
+  "appName": "DBridge",
+  "tagline": "ORACLE AI BRIDGE",
+  "logoLetter": "K",
+  "brandUppercase": true,
+  "binary": "dbridge",
+  "mcpServer": "dbridge",
+  "windowTitle": "KYBERIX // DBRIDGE",
+  "htmlTitle": "dbridge // ORACLE AI BRIDGE",
+  "windowBackground": "#070b14",
+  "theme": "dark"
+}
