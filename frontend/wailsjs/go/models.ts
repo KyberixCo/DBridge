@@ -1,5 +1,23 @@
 export namespace hardening {
 	
+	export class RuleCheck {
+	    kind: string;
+	    glob?: string;
+	    regex?: string;
+	    argv?: string[];
+
+	    static createFrom(source: any = {}) {
+	        return new RuleCheck(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kind = source["kind"];
+	        this.glob = source["glob"];
+	        this.regex = source["regex"];
+	        this.argv = source["argv"];
+	    }
+	}
 	export class Rule {
 	    id: string;
 	    key: string;
@@ -17,6 +35,7 @@ export namespace hardening {
 	    createdAt: any;
 	    // Go type: time
 	    updatedAt: any;
+	    check?: RuleCheck;
 	
 	    static createFrom(source: any = {}) {
 	        return new Rule(source);
@@ -38,6 +57,7 @@ export namespace hardening {
 	        this.tags = source["tags"];
 	        this.createdAt = this.convertValues(source["createdAt"], null);
 	        this.updatedAt = this.convertValues(source["updatedAt"], null);
+	        this.check = this.convertValues(source["check"], RuleCheck);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -195,6 +215,7 @@ export namespace hardening {
 	    }
 	}
 	
+
 	export class RuleFilter {
 	    scope: string;
 	    workspaceId: string;

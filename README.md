@@ -122,6 +122,7 @@ Files are merged (other servers untouched), written atomically, and the original
 - Auto-sync rewrites the files when rules, the project or the harness settings change. *Keep out of git* lists written files in `.git/info/exclude`. Untagged entries, including legacy DBridge exclusions, are left in place; review and remove any obsolete legacy patterns manually.
 - **Role agents** (optional): `.github/agents/dbridge-{orchestrator,explorer,implementer,verifier,reviewer}.agent.md` at both levels. The orchestrator delegates only for a named reason; explorer and reviewer are read-only. Each role has its own ordered model list (the name shown in Copilot's model picker; empty uses the chat's model) and reasoning effort, so cheap models handle reading and capable ones the decisions.
   DBridge protects the entire generated agent, including its YAML header. It never replaces an unmanaged file at the same path. If an older agent's header cannot be verified, review the file before using Force Sync or removing it manually.
+- Rule export files may include an optional `check`: `{"kind":"forbidden_path","glob":"**/generated/*.go"}`, `{"kind":"forbidden_diff","regex":"DEBUG"}`, or `{"kind":"command","argv":["formatter","--check"]}`. An omitted or null check is prompt-only. These are check definitions; importing a command never grants permission to execute it.
 - MCP: the server instructions state the contract is mandatory, and the `dbridge_start` prompt returns the protocol with the rules of a path.
 
 ## MCP Tools

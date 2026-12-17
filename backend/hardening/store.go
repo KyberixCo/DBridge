@@ -65,7 +65,8 @@ CREATE TABLE IF NOT EXISTS rules (
 	enabled      INTEGER NOT NULL DEFAULT 1,
 	tags         TEXT NOT NULL DEFAULT '[]',
 	created_at   TEXT NOT NULL,
-	updated_at   TEXT NOT NULL
+	updated_at   TEXT NOT NULL,
+	check_json   TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_rules_scope ON rules(scope);
 CREATE INDEX IF NOT EXISTS idx_rules_workspace ON rules(workspace_id);
@@ -111,41 +112,35 @@ func Open(dbPath string) (*Store, error) {
 	return &Store{db: db}, nil
 }
 
-// addedColumns are workspace columns introduced after the first schema; they are
+// addedColumns are columns introduced after the first schema; they are
 // added in place to databases created by older versions.
-var addedColumns = []struct{ name, ddl string }{
-	{"connection_ids", `ALTER TABLE workspaces ADD COLUMN connection_ids TEXT NOT NULL DEFAULT '[]'`},
-	{"ssh_profile_ids", `ALTER TABLE workspaces ADD COLUMN ssh_profile_ids TEXT NOT NULL DEFAULT '[]'`},
-	{"default_connection_id", `ALTER TABLE workspaces ADD COLUMN default_connection_id TEXT NOT NULL DEFAULT ''`},
+var addedColumns = []struct{ table, name, ddl string }{
+	{"workspaces", "connection_ids", `ALTER TABLE workspaces ADD COLUMN connection_ids TEXT NOT NULL DEFAULT '[]'`},
+	{"workspaces", "ssh_profile_ids", `ALTER TABLE workspaces ADD COLUMN ssh_profile_ids TEXT NOT NULL DEFAULT '[]'`},
+	{"workspaces", "default_connection_id", `ALTER TABLE workspaces ADD COLUMN default_connection_id TEXT NOT NULL DEFAULT ''`},
+	{"rules", "check_json", `ALTER TABLE rules ADD COLUMN check_json TEXT`},
 }
 
 func migrateColumns(db *sql.DB) error {
-	rows, err := db.Query(`PRAGMA table_info(workspaces)`)
+	// Open sets immediate transaction locking, so the CLI and desktop
+	// cannot both decide to add the same column at startup.
+	tx, err := db.Begin()
 	if err != nil {
 		return err
 	}
-	have := map[string]bool{}
-	for rows.Next() {
-		var cid, notnull, pk int
-		var name, typ string
-		var dflt sql.NullString
-		if err := rows.Scan(&cid, &name, &typ, &notnull, &dflt, &pk); err != nil {
-			rows.Close()
+	defer tx.Rollback()
+	for _, c := range addedColumns {
+		var count int
+		if err := tx.QueryRow(`SELECT count(*) FROM pragma_table_info(?) WHERE name = ?`, c.table, c.name).Scan(&count); err != nil {
 			return err
 		}
-		have[name] = true
-	}
-	if err := rows.Close(); err != nil {
-		return err
-	}
-	for _, c := range addedColumns {
-		if !have[c.name] {
-			if _, err := db.Exec(c.ddl); err != nil {
+		if count == 0 {
+			if _, err := tx.Exec(c.ddl); err != nil {
 				return err
 			}
 		}
 	}
-	return nil
+	return tx.Commit()
 }
 
 // Close closes the underlying database.

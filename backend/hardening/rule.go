@@ -2,6 +2,7 @@ package hardening
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -13,20 +14,21 @@ import (
 
 // Rule is a single hardening rule.
 type Rule struct {
-	ID          string    `json:"id"`
-	Key         string    `json:"key"`
-	Scope       string    `json:"scope"`
-	WorkspaceID string    `json:"workspaceId"`
-	Path        string    `json:"path"`
-	Title       string    `json:"title"`
-	Content     string    `json:"content"`
-	Category    string    `json:"category"`
-	Severity    string    `json:"severity"`
-	Priority    int       `json:"priority"`
-	Enabled     bool      `json:"enabled"`
-	Tags        []string  `json:"tags"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
+	ID          string     `json:"id"`
+	Key         string     `json:"key"`
+	Scope       string     `json:"scope"`
+	WorkspaceID string     `json:"workspaceId"`
+	Path        string     `json:"path"`
+	Title       string     `json:"title"`
+	Content     string     `json:"content"`
+	Category    string     `json:"category"`
+	Severity    string     `json:"severity"`
+	Priority    int        `json:"priority"`
+	Enabled     bool       `json:"enabled"`
+	Tags        []string   `json:"tags"`
+	CreatedAt   time.Time  `json:"createdAt"`
+	UpdatedAt   time.Time  `json:"updatedAt"`
+	Check       *RuleCheck `json:"check,omitempty"`
 }
 
 // RuleFilter narrows ListRules results.
@@ -40,15 +42,24 @@ type RuleFilter struct {
 
 var keyRe = regexp.MustCompile(`^[a-z0-9]+(?:[._:/-][a-z0-9]+)*$`)
 
-const ruleCols = `id, key, scope, COALESCE(workspace_id, ''), path, title, content, category, severity, priority, enabled, tags, created_at, updated_at`
+const ruleCols = `id, key, scope, COALESCE(workspace_id, ''), path, title, content, category, severity, priority, enabled, tags, created_at, updated_at, check_json`
 
 func scanRule(sc scanner) (Rule, error) {
 	var r Rule
 	var en int
 	var tags, c, u string
+	var check sql.NullString
 	if err := sc.Scan(&r.ID, &r.Key, &r.Scope, &r.WorkspaceID, &r.Path, &r.Title, &r.Content,
-		&r.Category, &r.Severity, &r.Priority, &en, &tags, &c, &u); err != nil {
+		&r.Category, &r.Severity, &r.Priority, &en, &tags, &c, &u, &check); err != nil {
 		return Rule{}, err
+	}
+	if check.Valid {
+		if err := json.Unmarshal([]byte(check.String), &r.Check); err != nil {
+			return Rule{}, fmt.Errorf("decode check for rule %q: %w", r.ID, err)
+		}
+		if err := r.Check.Validate(); err != nil {
+			return Rule{}, fmt.Errorf("rule %q: %w", r.ID, err)
+		}
 	}
 	r.Enabled = en != 0
 	r.Tags = unmarshalList(tags)
@@ -63,6 +74,9 @@ func validScope(s string) bool {
 // normalizeRule validates and cleans a rule (without touching ID/timestamps or
 // checking that the workspace exists).
 func normalizeRule(r Rule) (Rule, error) {
+	if err := r.Check.Validate(); err != nil {
+		return r, err
+	}
 	r.Key = strings.ToLower(strings.TrimSpace(r.Key))
 	if r.Key != "" && !keyRe.MatchString(r.Key) {
 		return r, fmt.Errorf("invalid key %q: use a lowercase slug (letters, digits, . _ : / -)", r.Key)
@@ -128,6 +142,14 @@ func normalizeRule(r Rule) (Rule, error) {
 // putRule upserts an already normalized rule after checking its workspace.
 func putRule(tx *sql.Tx, r Rule) error {
 	var ws any
+	var check any
+	if r.Check != nil {
+		raw, err := json.Marshal(r.Check)
+		if err != nil {
+			return err
+		}
+		check = string(raw)
+	}
 	if r.Scope == ScopeWorkspace {
 		var one int
 		err := tx.QueryRow(`SELECT 1 FROM workspaces WHERE id = ?`, r.WorkspaceID).Scan(&one)
@@ -143,14 +165,14 @@ func putRule(tx *sql.Tx, r Rule) error {
 	if r.Enabled {
 		en = 1
 	}
-	_, err := tx.Exec(`INSERT INTO rules (id, key, scope, workspace_id, path, title, content, category, severity, priority, enabled, tags, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	_, err := tx.Exec(`INSERT INTO rules (id, key, scope, workspace_id, path, title, content, category, severity, priority, enabled, tags, created_at, updated_at, check_json)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET key=excluded.key, scope=excluded.scope, workspace_id=excluded.workspace_id,
 		path=excluded.path, title=excluded.title, content=excluded.content, category=excluded.category,
 		severity=excluded.severity, priority=excluded.priority, enabled=excluded.enabled, tags=excluded.tags,
-		updated_at=excluded.updated_at`,
+		updated_at=excluded.updated_at, check_json=excluded.check_json`,
 		r.ID, r.Key, r.Scope, ws, r.Path, r.Title, r.Content, r.Category, r.Severity, r.Priority, en,
-		marshalList(r.Tags), fmtTime(r.CreatedAt), fmtTime(r.UpdatedAt))
+		marshalList(r.Tags), fmtTime(r.CreatedAt), fmtTime(r.UpdatedAt), check)
 	return err
 }
 
