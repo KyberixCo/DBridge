@@ -407,7 +407,7 @@ func TestRoleAgentsAreWrittenAtBothLevels(t *testing.T) {
 	for _, want := range []string{
 		"---\nname: dbridge-explorer\n",
 		"model: ['Claude Haiku 4.5 (copilot)', 'GPT-5 mini (copilot)']\n",
-		"reasoning-effort: low\n",
+		"reasoning-effort: 'low'\n",
 		"tools: ['read', 'search', 'dbridge/hardening_get_rules', 'dbridge/mem_context', 'dbridge/mem_search', 'dbridge/mem_get']\n",
 		"user-invocable: false\n",
 		"governed by DBridge",
@@ -421,7 +421,7 @@ func TestRoleAgentsAreWrittenAtBothLevels(t *testing.T) {
 		t.Error("explorer must be read-only")
 	}
 	impl := read(t, filepath.Join(f.api, ".github", "agents", "dbridge-implementer.agent.md"))
-	if !strings.Contains(impl, "model: Claude Sonnet 4.5 (copilot)\n") || !strings.Contains(impl, "'edit'") {
+	if !strings.Contains(impl, "model: 'Claude Sonnet 4.5 (copilot)'\n") || !strings.Contains(impl, "'edit'") {
 		t.Errorf("implementer: single model as a string and edit tool expected:\n%s", impl)
 	}
 	if !strings.Contains(read(t, filepath.Join(f.master, ".github", "copilot-instructions.md")), "`dbridge-orchestrator`") {
@@ -486,4 +486,252 @@ func TestModelListsAreCleaned(t *testing.T) {
 	if yamlQuote("it's") != "'it''s'" {
 		t.Fatal("single quotes must be doubled in YAML")
 	}
+}
+
+func verificationWrite(t *testing.T, p, s string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(p), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(s), 0644); err != nil {
+		t.Fatal(err)
+	}
+}
+func verificationAbsent(t *testing.T, p string) {
+	t.Helper()
+	if _, err := os.Lstat(p); !os.IsNotExist(err) {
+		t.Errorf("%s should be absent; stat: %v", p, err)
+	}
+}
+func verificationSync(t *testing.T, f fixture, s Settings) map[string]FileStatus {
+	t.Helper()
+	rows, err := Sync(f.project, f.store, s, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range rows {
+		if row.Action == ActionFailed {
+			t.Errorf("sync failed: %+v", row)
+		}
+	}
+	return byPath(rows)
+}
+func TestVerificationAgentLifecycle(t *testing.T) {
+	f := newFixture(t)
+	// Literal brackets must not make the stale scan interpret a directory as a glob.
+	root := f.master + "[QA]"
+	if err := os.Rename(f.master, root); err != nil {
+		t.Fatal(err)
+	}
+	f.project.Roots = []string{root}
+	api := filepath.Join(root, "services", "api")
+	s := DefaultSettings()
+	s.LocalOnly = true
+	verificationSync(t, f, s)
+	verificationAbsent(t, agentPath(root, RoleExplorer))
+	s.Targets.Agents = true
+	first := verificationSync(t, f, s)
+	for _, dir := range []string{root, api, filepath.Join(root, "web")} {
+		for _, role := range []string{RoleOrchestrator, RoleExplorer, RoleImplementer, RoleVerifier, RoleReviewer} {
+			p := agentPath(dir, role)
+			if first[p].Action != ActionWritten {
+				t.Errorf("%s: %+v", p, first[p])
+			}
+		}
+	}
+	s.Agents.Explorer.Enabled = false
+	rows := verificationSync(t, f, s)
+	for _, dir := range []string{root, api} {
+		p := agentPath(dir, RoleExplorer)
+		verificationAbsent(t, p)
+		if rows[p].Action != ActionRemoved {
+			t.Errorf("%s: %+v", p, rows[p])
+		}
+		if strings.Contains(read(t, agentPath(dir, RoleOrchestrator)), "dbridge-explorer") {
+			t.Error("disabled worker still referenced")
+		}
+	}
+	excluded := read(t, filepath.Join(api, ".git", "info", "exclude"))
+	if strings.Contains(excluded, "dbridge-explorer.agent.md") || !strings.Contains(excluded, "dbridge-orchestrator.agent.md") {
+		t.Errorf("exclude inconsistent: %s", excluded)
+	}
+	s.Agents.Explorer.Enabled = true
+	verificationSync(t, f, s)
+	keep := filepath.Join(root, ".github", "agents", "dbridge-user.agent.md")
+	verificationWrite(t, keep, "own agent")
+	s.Targets.Agents = false
+	verificationSync(t, f, s)
+	verificationAbsent(t, filepath.Join(api, ".github", "agents"))
+	if read(t, keep) != "own agent" {
+		t.Error("lost user agent")
+	}
+	s.Targets.Agents = true
+	verificationSync(t, f, s)
+	s.Targets.Agents = false // Uninstall must see all files even when role settings are now off.
+	s.Agents.Explorer.Enabled = false
+	if _, err := Uninstall(f.project, f.store, s, false); err != nil {
+		t.Fatal(err)
+	}
+	verificationAbsent(t, filepath.Join(api, ".github"))
+	if read(t, keep) != "own agent" {
+		t.Error("uninstall lost user agent")
+	}
+}
+func TestVerificationAgentNameCollision(t *testing.T) {
+	f := newFixture(t)
+	s := DefaultSettings()
+	s.Targets.Agents = true
+	p := agentPath(f.master, RoleExplorer)
+	own := "---\nname: My Explorer\n---\nOwn instructions\n"
+	verificationWrite(t, p, own)
+	row := verificationSync(t, f, s)[p]
+	if got := read(t, p); got != own || row.Action != ActionSkipped {
+		t.Fatalf("expected unmanaged collision to be skipped; action=%s status=%s, content %q", row.Action, row.Status, got)
+	}
+	rows, err := Sync(f.project, f.store, s, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if byPath(rows)[p].Action != ActionSkipped || read(t, p) != own {
+		t.Fatal("force must not overwrite an unmanaged file")
+	}
+}
+func TestVerificationAgentFrontMatterEdits(t *testing.T) {
+	for _, operation := range []string{"sync", "disable", "uninstall"} {
+		t.Run(operation, func(t *testing.T) {
+			f := newFixture(t)
+			s := DefaultSettings()
+			s.Targets.Agents = true
+			p := agentPath(f.master, RoleExplorer)
+			verificationSync(t, f, s)
+			before := strings.Replace(read(t, p), "name: dbridge-explorer", "name: My Explorer", 1)
+			verificationWrite(t, p, before)
+			switch operation {
+			case "disable":
+				s.Agents.Explorer.Enabled = false
+				verificationSync(t, f, s)
+			case "uninstall":
+				if _, err := Uninstall(f.project, f.store, s, false); err != nil {
+					t.Fatal(err)
+				}
+			case "sync":
+				verificationSync(t, f, s)
+			}
+			got, err := os.ReadFile(p)
+			if err != nil {
+				t.Fatalf("edited front matter deleted: %v", err)
+			}
+			if string(got) != before {
+				t.Error("edited front matter overwritten")
+			}
+			if operation == "sync" {
+				rows, err := Sync(f.project, f.store, s, true)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if row := byPath(rows)[p]; row.Action != ActionWritten || row.Status != StatusCurrent {
+					t.Fatalf("force did not restore managed file: %+v", row)
+				}
+			}
+		})
+	}
+}
+func TestVerificationWindowsCaseAlias(t *testing.T) {
+	f := newFixture(t)
+	s := DefaultSettings()
+	s.Targets.Agents = true
+	verificationSync(t, f, s)
+	p := agentPath(f.master, RoleExplorer)
+	alt := filepath.Join(filepath.Dir(p), "dbridge-Explorer.agent.md")
+	if err := os.Rename(p, alt); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(p); err != nil {
+		t.Skip("filesystem is case sensitive")
+	}
+	rows := verificationSync(t, f, s)
+	if _, err := os.Stat(p); err != nil {
+		t.Errorf("an enabled role was deleted via its case alias: %v (rows %v and %v)", err, rows[p], rows[alt])
+	}
+}
+func TestVerificationAgentYAMLScalars(t *testing.T) {
+	s := agentsSettings()
+	f := newFixture(t)
+	p := agentPath(f.master, RoleExplorer)
+	for _, tt := range []struct{ model, quoted string }{
+		{"null", "'null'"},
+		{"123", "'123'"},
+		{"true", "'true'"},
+		{"? mystery", "'? mystery'"},
+		{"line\nother: field", `"line\nother: field"`},
+		{"O'Reilly: # one", "'O''Reilly: # one'"},
+	} {
+		t.Run(tt.model, func(t *testing.T) {
+			for _, models := range [][]string{{tt.model}, {tt.model, "fallback"}} {
+				s.Agents.Explorer.Models = models
+				got, err := Preview(f.project, f.store, s, p)
+				if err != nil {
+					t.Fatal(err)
+				}
+				want := tt.quoted
+				if len(models) > 1 {
+					want = "[" + want + ", 'fallback']"
+				}
+				if !strings.Contains(got, "\nmodel: "+want+"\n") {
+					t.Errorf("expected YAML string(s) %q in %s", want, got)
+				}
+			}
+		})
+	}
+}
+func TestVerificationAgentDirectorySymlink(t *testing.T) {
+	f := newFixture(t)
+	s := DefaultSettings()
+	s.Targets.Agents = true
+	shared := filepath.Join(t.TempDir(), "shared")
+	own := filepath.Join(shared, "user.agent.md")
+	verificationWrite(t, own, "untouched")
+	link := filepath.Join(f.master, ".github", "agents")
+	if err := os.MkdirAll(filepath.Dir(link), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(shared, link); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	verificationSync(t, f, s)
+	s.Targets.Agents = false
+	verificationSync(t, f, s)
+	if _, err := os.Readlink(link); err != nil {
+		t.Errorf("cleanup removed user directory symlink although target was not empty: %v", err)
+	}
+	if read(t, own) != "untouched" {
+		t.Error("user agent changed")
+	}
+}
+
+func TestLegacyAgentUpgradesOnlyWithExpectedHeader(t *testing.T) {
+	f := newFixture(t)
+	s := agentsSettings()
+	p := agentPath(f.master, RoleExplorer)
+	want, _, err := plan(f.project, f.store, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range want {
+		if d.Path != p {
+			continue
+		}
+		legacy := d.LegacyPrefix + renderBlock(d.Body) + "\n"
+		edited := strings.Replace(legacy, "name: dbridge-explorer", "name: My Explorer", 1)
+		verificationWrite(t, p, edited)
+		if row := verificationSync(t, f, s)[p]; row.Action != ActionSkipped || read(t, p) != edited {
+			t.Fatalf("edited legacy file was not preserved: %+v", row)
+		}
+		verificationWrite(t, p, legacy)
+		if row := verificationSync(t, f, s)[p]; row.Action != ActionWritten || read(t, p) != d.content() {
+			t.Fatalf("unmodified legacy agent did not upgrade: %+v", row)
+		}
+		return
+	}
+	t.Fatal("agent missing from plan")
 }

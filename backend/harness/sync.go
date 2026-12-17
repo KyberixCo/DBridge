@@ -52,15 +52,27 @@ func statusOf(d desired) (string, string, error) {
 	}
 	b, ok := findBlock(content)
 	if !ok {
+		if d.Kind == KindAgent && (content != "" || !isSymlink(d.Path)) {
+			return StatusModified, content, nil // occupied by an unmanaged file
+		}
 		return StatusMissing, content, nil
 	}
-	if bodySHA(b.body) != b.sha {
+	if d.Kind == KindAgent {
+		prefix, suffix := content[:b.start], content[b.end:]
+		signed := agentSHA(prefix, b.body, suffix) == b.sha
+		// Older versions signed only the body. Never assume changed or
+		// unverifiable legacy front matter belongs to DBridge.
+		legacy := d.LegacyPrefix != "" && prefix == d.LegacyPrefix && suffix == "\n" && bodySHA(b.body) == b.sha
+		if !signed && !legacy {
+			return StatusModified, content, nil
+		}
+	} else if bodySHA(b.body) != b.sha {
 		return StatusModified, content, nil
 	}
 	if d.Body == "" { // stale file: any content is unwanted
 		return StatusStale, content, nil
 	}
-	if b.sha != bodySHA(d.Body) || (d.Whole && content != d.content()) {
+	if b.body != d.Body || (d.Whole && content != d.content()) {
 		return StatusOutdated, content, nil
 	}
 	return StatusCurrent, content, nil
@@ -159,6 +171,9 @@ func apply(d desired, s Settings, force bool) FileStatus {
 	case st == StatusBroken:
 		fs.Action, fs.Error = ActionSkipped, "DBridge markers are damaged; fix or remove them by hand"
 		return fs
+	case d.Kind == KindAgent && st == StatusModified && !strings.Contains(content, beginPrefix):
+		fs.Action, fs.Error = ActionSkipped, "An unmanaged file already uses this agent path"
+		return fs
 	case st == StatusCurrent:
 		fs.Action = ActionNone
 		if err := syncExclude(d, s); err != nil {
@@ -217,7 +232,14 @@ func remove(d desired, force bool) FileStatus {
 		return fs
 	}
 	b, _ := findBlock(content)
+	if d.Kind == KindAgent && b.end == 0 {
+		fs.Action, fs.Error = ActionSkipped, "An unmanaged file already uses this agent path"
+		return fs
+	}
 	rest := content[:b.start] + strings.TrimLeft(content[b.end:], "\n")
+	if d.Kind == KindAgent {
+		rest = "" // All verified agent content is managed, including YAML.
+	}
 	if (d.Whole || strings.TrimSpace(rest) == "") && !isSymlink(d.Path) {
 		err = os.Remove(d.Path)
 		if err == nil {

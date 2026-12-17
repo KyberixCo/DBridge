@@ -121,6 +121,7 @@ Los archivos se fusionan (otros servidores intactos), se escriben de forma atóm
 - Ficheros: `.github/copilot-instructions.md` (por defecto), `AGENTS.md` (opcional). El contenido va entre los marcadores `<!-- dbridge:harness:begin … -->` / `<!-- dbridge:harness:end -->`; tu propio texto nunca se toca. Cada fichero muestra *al día*, *desactualizado*, *falta* o *editado a mano*; sincronizar conserva los bloques editados salvo que lo fuerces, y desinstalar elimina solo el contenido de DBridge.
 - La sincronización automática reescribe los ficheros cuando cambian las reglas, el proyecto o los ajustes del harness. *Mantener fuera de git* añade los ficheros escritos a `.git/info/exclude`.
 - **Agentes por rol** (opcional): `.github/agents/dbridge-{orchestrator,explorer,implementer,verifier,reviewer}.agent.md` en ambos niveles. El orquestador delega solo con un motivo; explorador y revisor son de solo lectura. Cada rol tiene su lista ordenada de modelos (el nombre que muestra el selector de modelos de Copilot; vacío usa el modelo del chat) y su nivel de razonamiento, para que modelos baratos lean y modelos capaces decidan.
+  DBridge protects the entire generated agent, including its YAML header. It never replaces an unmanaged file at the same path. If an older agent's header cannot be verified, review the file before using Force Sync or removing it manually.
 - MCP: las instrucciones del servidor declaran el contrato obligatorio, y el prompt `dbridge_start` devuelve el protocolo con las reglas de una ruta.
 
 ## Herramientas MCP

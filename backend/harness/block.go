@@ -21,7 +21,15 @@ func bodySHA(body string) string {
 }
 
 func renderBlock(body string) string {
-	return beginPrefix + bodySHA(body) + beginSuffix + "\n" + body + "\n" + endMarker
+	return renderSignedBlock(body, bodySHA(body))
+}
+
+func renderSignedBlock(body, sha string) string {
+	return beginPrefix + sha + beginSuffix + "\n" + body + "\n" + endMarker
+}
+
+func agentSHA(prefix, body, suffix string) string {
+	return bodySHA("dbridge:agent\x00" + prefix + "\x00" + body + "\x00" + suffix)
 }
 
 type block struct {
@@ -133,6 +141,10 @@ func writeAtomic(path string, data string) error {
 // removeEmptyDirs removes dir and its parents up to (not including) stop while they are empty.
 func removeEmptyDirs(dir, stop string) {
 	for dir != stop && strings.HasPrefix(dir, stop) {
+		info, err := os.Lstat(dir)
+		if err != nil || !info.IsDir() {
+			return // Never unlink a symlink masquerading as a directory.
+		}
 		if err := os.Remove(dir); err != nil {
 			return
 		}

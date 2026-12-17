@@ -30,17 +30,21 @@ type RulesSource interface {
 
 // desired is one managed file and the content DBridge wants in it.
 type desired struct {
-	Path    string
-	Kind    string
-	Level   string
-	Repo    string // repository the file is about (relative to its root, or the repo name)
-	GitRoot string // repository that contains Path ("" when not in a repository)
-	Whole   bool   // DBridge owns the whole file
-	Prefix  string // content before the block in whole files (front matter)
-	Body    string
+	Path         string
+	Kind         string
+	Level        string
+	Repo         string // repository the file is about (relative to its root, or the repo name)
+	GitRoot      string // repository that contains Path ("" when not in a repository)
+	Whole        bool   // DBridge owns the whole file
+	Prefix       string // content before the block in whole files (front matter)
+	LegacyPrefix string // expected front matter of a legacy agent with only a body checksum
+	Body         string
 }
 
 func (d desired) content() string {
+	if d.Kind == KindAgent {
+		return d.Prefix + renderSignedBlock(d.Body, agentSHA(d.Prefix, d.Body, "\n")) + "\n"
+	}
 	return d.Prefix + renderBlock(d.Body) + "\n"
 }
 
@@ -174,8 +178,11 @@ func plan(project hardening.Workspace, rules RulesSource, s Settings) ([]desired
 // project roots, role agents in every contract folder) the plan no longer wants.
 func staleFiles(project hardening.Workspace, want []desired, dirs []string) []desired {
 	wanted := map[string]bool{}
+	byFoldedPath := map[string][]string{}
 	for _, d := range want {
 		wanted[d.Path] = true
+		key := strings.ToLower(d.Path)
+		byFoldedPath[key] = append(byFoldedPath[key], d.Path)
 	}
 	var out []desired
 	// scan lists dir entries named prefix*suffix (no glob: folder names may hold glob characters).
@@ -183,12 +190,26 @@ func staleFiles(project hardening.Workspace, want []desired, dirs []string) []de
 		entries, _ := os.ReadDir(dir)
 		for _, e := range entries {
 			name := e.Name()
-			if !e.Type().IsRegular() || !strings.HasPrefix(name, prefix) || !strings.HasSuffix(name, suffix) {
+			if (!e.Type().IsRegular() && !(kind == KindAgent && e.Type()&os.ModeSymlink != 0)) ||
+				!strings.HasPrefix(name, prefix) || !strings.HasSuffix(name, suffix) {
 				continue
 			}
 			m := filepath.Join(dir, name)
 			if wanted[m] {
 				continue
+			}
+			if aliases := byFoldedPath[strings.ToLower(m)]; len(aliases) > 0 {
+				// A case-only path alias is not stale on a case-insensitive
+				// volume. Use file identity rather than assuming from GOOS.
+				info, err := os.Stat(m)
+				alias := false
+				for _, path := range aliases {
+					other, statErr := os.Stat(path)
+					alias = alias || (err == nil && statErr == nil && os.SameFile(info, other))
+				}
+				if alias {
+					continue
+				}
 			}
 			content, _, err := readFile(m)
 			if err != nil {

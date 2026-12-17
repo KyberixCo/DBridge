@@ -3,7 +3,9 @@ package harness
 import (
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"unicode"
 )
 
 // Role identifiers (file dbridge-<id>.agent.md, agent name dbridge-<id>).
@@ -107,40 +109,54 @@ func agentPath(dir, id string) string {
 	return filepath.Join(dir, ".github", "agents", agentName(id)+".agent.md")
 }
 
-// yamlQuote renders s as a single-quoted YAML scalar.
-func yamlQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
+func yamlQuote(s string) string {
+	// Single-quoted YAML folds line breaks. Escape control characters and
+	// Unicode line separators instead so model names round-trip verbatim.
+	if strings.ContainsFunc(s, func(r rune) bool {
+		return unicode.IsControl(r) || r == '\u2028' || r == '\u2029'
+	}) {
+		return strconv.QuoteToASCII(s)
+	}
+	return legacyYAMLQuote(s)
+}
 
-func yamlList(items []string) string {
+func legacyYAMLQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
+
+func yamlList(items []string, quote func(string) string) string {
 	q := make([]string, len(items))
 	for i, it := range items {
-		q[i] = yamlQuote(it)
+		q[i] = quote(it)
 	}
 	return "[" + strings.Join(q, ", ") + "]"
 }
 
-// yamlScalar leaves plain-safe strings unquoted (model names read naturally).
-func yamlScalar(s string) string {
+// legacyYAMLScalar reproduces the old front matter for safe upgrades only.
+func legacyYAMLScalar(s string) string {
 	if s == "" || strings.ContainsAny(s, ":#'\"[]{},&*!|>%@`") || strings.TrimSpace(s) != s {
-		return yamlQuote(s)
+		return legacyYAMLQuote(s)
 	}
 	return s
 }
 
-func agentFrontMatter(spec roleSpec, cfg RoleConfig, workers []string) string {
+func agentFrontMatter(spec roleSpec, cfg RoleConfig, workers []string, legacy bool) string {
+	quote, scalar := yamlQuote, yamlQuote
+	if legacy {
+		quote, scalar = legacyYAMLQuote, legacyYAMLScalar
+	}
 	var b strings.Builder
 	b.WriteString("---\n")
 	fmt.Fprintf(&b, "name: %s\n", agentName(spec.id))
-	fmt.Fprintf(&b, "description: %s\n", yamlQuote(spec.description))
-	fmt.Fprintf(&b, "tools: %s\n", yamlList(spec.tools))
+	fmt.Fprintf(&b, "description: %s\n", quote(spec.description))
+	fmt.Fprintf(&b, "tools: %s\n", yamlList(spec.tools, quote))
 	switch models := cleanModels(cfg.Models); len(models) {
 	case 0: // inherit the chat's model
 	case 1:
-		fmt.Fprintf(&b, "model: %s\n", yamlScalar(models[0]))
+		fmt.Fprintf(&b, "model: %s\n", scalar(models[0]))
 	default:
-		fmt.Fprintf(&b, "model: %s\n", yamlList(models))
+		fmt.Fprintf(&b, "model: %s\n", yamlList(models, quote))
 	}
 	if e := strings.TrimSpace(cfg.Effort); e != "" {
-		fmt.Fprintf(&b, "reasoning-effort: %s\n", yamlScalar(e))
+		fmt.Fprintf(&b, "reasoning-effort: %s\n", scalar(e))
 	}
 	if spec.worker {
 		b.WriteString("user-invocable: false\n")
@@ -150,7 +166,7 @@ func agentFrontMatter(spec roleSpec, cfg RoleConfig, workers []string) string {
 		for i, w := range workers {
 			names[i] = agentName(w)
 		}
-		fmt.Fprintf(&b, "agents: %s\n", yamlList(names))
+		fmt.Fprintf(&b, "agents: %s\n", yamlList(names, quote))
 	}
 	b.WriteString("---\n")
 	return b.String()
@@ -195,8 +211,9 @@ func agentFiles(dir, gitRoot, level, repo string, in contractInput) []desired {
 		}
 		out = append(out, desired{
 			Path: agentPath(dir, spec.id), Kind: KindAgent, Level: level, Repo: repo, GitRoot: gitRoot, Whole: true,
-			Prefix: agentFrontMatter(spec, cfg, delegates),
-			Body:   agentBody(spec, delegates, in),
+			Prefix:       agentFrontMatter(spec, cfg, delegates, false),
+			LegacyPrefix: agentFrontMatter(spec, cfg, delegates, true),
+			Body:         agentBody(spec, delegates, in),
 		})
 	}
 	return out
