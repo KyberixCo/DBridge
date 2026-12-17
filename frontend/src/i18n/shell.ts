@@ -12,7 +12,9 @@ export interface CtxStrings {
     title: string; desc: string; installed: string; notInstalled: string; install: string; sync: string; forceSync: string; uninstall: string;
     uninstallConfirm: string; uninstallMsg: string; forceConfirm: string; forceMsg: string; saveSettings: string; saved: string;
     behaviour: string; autoSync: string; autoSyncHint: string; embedMust: string; embedMustHint: string; localOnly: string; localOnlyHint: string;
-    targets: string; tCopilot: string; tCopilotHint: string; tAgents: string; tAgentsHint: string; tRepo: string; tRepoHint: string;
+    targets: string; tCopilot: string; tCopilotHint: string; tAgents: string; tAgentsHint: string; tRepo: string; tRepoHint: string; tRoles: string; tRolesHint: string;
+    roles: string; rolesHint: string; role: string; enabled: string; models: string; effort: string; effortInherit: string; modelPlaceholder: string;
+    roleNames: Record<string, string>; roleHints: Record<string, string>;
     methodology: string; mOdd: string; mOddHint: string; mTest: string; mTestHint: string; mMemory: string; mMemoryHint: string; mClose: string; mCloseHint: string;
     exemption: string; exemptionHint: string; files: string; noFiles: string; preview: string; level: string; file: string; status: string;
     levels: Record<string, string>; statuses: Record<string, string>; actions: Record<string, string>; result: (written: number, skipped: number, failed: number) => string;
@@ -268,6 +270,24 @@ export const shellEn: ShellStrings = {
       tAgentsHint: 'For Copilot, Codex and other agents that read AGENTS.md. Duplicates the contract when Copilot also loads the file above.',
       tRepo: 'Repository rules at workspace level',
       tRepoHint: '.github/instructions/dbridge-repo-*.instructions.md with applyTo, so each repository\'s rules apply when the master folder is open.',
+      tRoles: 'Role agents',
+      tRolesHint: '.github/agents/dbridge-*.agent.md: an orchestrator that delegates to explorer, implementer, verifier and reviewer subagents.',
+      roles: 'Role agents and models',
+      rolesHint: 'Pick a cheaper model for roles that only read and a capable one for the roles that decide or write. Use the model name shown in Copilot\'s model picker; several names separated by commas are tried in order; empty uses the model selected in the chat.',
+      role: 'Role',
+      enabled: 'On',
+      models: 'Models (in order of preference)',
+      effort: 'Reasoning',
+      effortInherit: 'default',
+      modelPlaceholder: 'Model of the chat',
+      roleNames: { orchestrator: 'Orchestrator', explorer: 'Explorer', implementer: 'Implementer', verifier: 'Verifier', reviewer: 'Reviewer' },
+      roleHints: {
+        orchestrator: 'Plans, delegates and answers. Capable model.',
+        explorer: 'Read-only code mapping. Cheap, fast model.',
+        implementer: 'Writes one bounded unit, test first. Mid-tier model.',
+        verifier: 'Runs checks independently, no edits. Mid-tier model.',
+        reviewer: 'Read-only diff review. Cheap or mid-tier model.',
+      },
       methodology: 'Methodology',
       mOdd: 'Authorize, explore, classify',
       mOddHint: 'Read-only unless a change is requested; read the code first; plan work that would not survive a new session.',
@@ -636,6 +656,24 @@ export const shellEs: ShellStrings = {
       tAgentsHint: 'Para Copilot, Codex y otros agentes que leen AGENTS.md. Duplica el contrato si Copilot también carga el fichero anterior.',
       tRepo: 'Reglas de repositorio a nivel de workspace',
       tRepoHint: '.github/instructions/dbridge-repo-*.instructions.md con applyTo, para que las reglas de cada repositorio apliquen al abrir la carpeta maestra.',
+      tRoles: 'Agentes por rol',
+      tRolesHint: '.github/agents/dbridge-*.agent.md: un orquestador que delega en subagentes explorador, implementador, verificador y revisor.',
+      roles: 'Agentes por rol y modelos',
+      rolesHint: 'Elige un modelo barato para los roles que solo leen y uno capaz para los que deciden o escriben. Usa el nombre que muestra el selector de modelos de Copilot; varios nombres separados por comas se prueban en orden; vacío usa el modelo elegido en el chat.',
+      role: 'Rol',
+      enabled: 'Activo',
+      models: 'Modelos (por orden de preferencia)',
+      effort: 'Razonamiento',
+      effortInherit: 'por defecto',
+      modelPlaceholder: 'Modelo del chat',
+      roleNames: { orchestrator: 'Orquestador', explorer: 'Explorador', implementer: 'Implementador', verifier: 'Verificador', reviewer: 'Revisor' },
+      roleHints: {
+        orchestrator: 'Planifica, delega y responde. Modelo capaz.',
+        explorer: 'Mapea el código en solo lectura. Modelo barato y rápido.',
+        implementer: 'Escribe una unidad acotada, test primero. Modelo intermedio.',
+        verifier: 'Ejecuta comprobaciones de forma independiente, sin editar. Modelo intermedio.',
+        reviewer: 'Revisa el diff en solo lectura. Modelo barato o intermedio.',
+      },
       methodology: 'Metodología',
       mOdd: 'Autorizar, explorar, clasificar',
       mOddHint: 'Solo lectura salvo que se pida un cambio; leer el código primero; planificar el trabajo que no sobreviviría a una nueva sesión.',

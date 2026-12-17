@@ -15,8 +15,10 @@ import {
   InlineError,
   InlineNotice,
   Modal,
+  Segmented,
   SectionLabel,
   StatusPill,
+  inputClass,
   errorText,
   textareaClass,
   useConfirm,
@@ -34,6 +36,19 @@ const statusTone: Record<string, PillTone> = {
 };
 
 type Draft = Omit<harness.Settings, 'convertValues'>;
+
+const roleIds = ['orchestrator', 'explorer', 'implementer', 'verifier', 'reviewer'] as const;
+type RoleId = (typeof roleIds)[number];
+const efforts = ['', 'low', 'medium', 'high'] as const;
+
+/** Suggestions only: the exact names come from Copilot's model picker and change over time. */
+const modelSuggestions = [
+  'Claude Sonnet 4.5 (copilot)',
+  'Claude Haiku 4.5 (copilot)',
+  'GPT-5 (copilot)',
+  'GPT-5 mini (copilot)',
+  'Gemini 2.5 Pro (copilot)',
+];
 
 const sameSettings = (a: Draft | null, b: Draft | null) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -144,6 +159,8 @@ export const HarnessSection: React.FC<{ project: hardening.Workspace }> = ({ pro
     setDraft((d) => (d ? { ...d, targets: { ...d.targets, [key]: v } as harness.Targets } : d));
   const setMethod = (key: keyof harness.Methodology, v: boolean) =>
     setDraft((d) => (d ? { ...d, methodology: { ...d.methodology, [key]: v } as harness.Methodology } : d));
+  const setRole = (id: RoleId, patch: Partial<harness.RoleConfig>) =>
+    setDraft((d) => (d ? { ...d, agents: { ...d.agents, [id]: { ...d.agents[id], ...patch } } as harness.AgentRoles } : d));
 
   const sortedFiles = useMemo(
     () => [...files].sort((a, b) => (a.level === b.level ? a.path.localeCompare(b.path) : a.level === 'repo' ? 1 : -1)),
@@ -194,6 +211,7 @@ export const HarnessSection: React.FC<{ project: hardening.Workspace }> = ({ pro
           <Checkbox checked={draft.targets.copilotInstructions} onChange={(v) => setTarget('copilotInstructions', v)} label={h.tCopilot} hint={h.tCopilotHint} />
           <Checkbox checked={draft.targets.agentsMd} onChange={(v) => setTarget('agentsMd', v)} label={h.tAgents} hint={h.tAgentsHint} />
           <Checkbox checked={draft.targets.repoInstructions} onChange={(v) => setTarget('repoInstructions', v)} label={h.tRepo} hint={h.tRepoHint} />
+          <Checkbox checked={draft.targets.agents} onChange={(v) => setTarget('agents', v)} label={h.tRoles} hint={h.tRolesHint} />
         </div>
         <div className="space-y-2">
           <SectionLabel>{h.methodology}</SectionLabel>
@@ -203,6 +221,69 @@ export const HarnessSection: React.FC<{ project: hardening.Workspace }> = ({ pro
           <Checkbox checked={draft.methodology.closeReport} onChange={(v) => setMethod('closeReport', v)} label={h.mClose} hint={h.mCloseHint} />
         </div>
       </div>
+
+      {draft.targets.agents && (
+        <div className="space-y-2">
+          <SectionLabel>{h.roles}</SectionLabel>
+          <p className="text-[10px] font-mono text-fg-subtle leading-snug">{h.rolesHint}</p>
+          <datalist id="dbridge-model-suggestions">
+            {modelSuggestions.map((m) => (
+              <option key={m} value={m} />
+            ))}
+          </datalist>
+          <table className="w-full text-xs font-mono">
+            <thead>
+              <tr className="text-left text-fg-subtle border-b border-border-subtle">
+                <th className="py-1.5 pr-2 font-normal">{h.role}</th>
+                <th className="py-1.5 pr-2 font-normal">{h.enabled}</th>
+                <th className="py-1.5 font-normal">{h.models}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {roleIds.map((id) => {
+                const role = draft.agents[id];
+                return (
+                  <tr key={id} className="border-b border-border-subtle last:border-b-0 align-top">
+                    <td className="py-2 pr-2 min-w-[9rem]">
+                      <span className="text-fg font-bold">{h.roleNames[id]}</span>
+                      <span className="block text-[10px] text-fg-subtle leading-snug">{h.roleHints[id]}</span>
+                    </td>
+                    <td className="py-2 pr-2">
+                      <input
+                        type="checkbox"
+                        aria-label={`${h.enabled}: ${h.roleNames[id]}`}
+                        checked={role.enabled}
+                        onChange={(e) => setRole(id, { enabled: e.target.checked })}
+                        className="mt-1 accent-accent cursor-pointer"
+                      />
+                    </td>
+                    <td className="py-2 w-full space-y-1.5">
+                      <input
+                        className={inputClass}
+                        list="dbridge-model-suggestions"
+                        aria-label={`${h.models}: ${h.roleNames[id]}`}
+                        disabled={!role.enabled}
+                        placeholder={h.modelPlaceholder}
+                        value={(role.models || []).join(',')}
+                        onChange={(e) => setRole(id, { models: e.target.value === '' ? [] : e.target.value.split(',') })}
+                      />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[10px] text-fg-subtle">{h.effort}</span>
+                        <Segmented
+                          size="sm"
+                          items={efforts.map((e) => ({ id: e, label: e || h.effortInherit }))}
+                          value={(efforts as readonly string[]).includes(role.effort) ? (role.effort as (typeof efforts)[number]) : ''}
+                          onChange={(e) => role.enabled && setRole(id, { effort: e })}
+                        />
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       <label className="block space-y-1">
         <SectionLabel>{h.exemption}</SectionLabel>
