@@ -82,7 +82,47 @@ func (s *Store) Effective(path string) (Effective, error) {
 	if _, err := os.Stat(path); err != nil && !os.IsNotExist(err) {
 		return Effective{}, err
 	}
-	target := canon(path)
+	return s.effective(canon(path), canon)
+}
+
+// EffectiveGitPath resolves scopes against a Git path, not against the
+// working-tree symlink at that path. The repository root must be canonical.
+func (s *Store) EffectiveGitPath(root, path string) (Effective, error) {
+	if !filepath.IsAbs(path) {
+		return Effective{}, fmt.Errorf("Git path must be absolute")
+	}
+	return s.effective(filepath.Clean(path), func(configured string) string {
+		configured = filepath.Clean(configured)
+		fold := runtime.GOOS == "windows"
+		if within(root, configured, fold) {
+			return configured
+		}
+		// Normalize aliases at or above the repository boundary (e.g.
+		// macOS /var), never a live symlink inside the worktree.
+		var resolved string
+		for p := configured; ; p = filepath.Dir(p) {
+			if resolvedPath, err := filepath.EvalSymlinks(p); err == nil && within(root, resolvedPath, fold) && within(resolvedPath, root, fold) {
+				rel, err := filepath.Rel(p, configured)
+				if err == nil {
+					resolved = filepath.Join(root, rel)
+				}
+			}
+			if p == filepath.Dir(p) {
+				break
+			}
+		}
+		if resolved != "" {
+			return resolved
+		}
+		// A workspace root can also contain the repository.
+		if ancestor := canon(configured); within(ancestor, root, fold) {
+			return ancestor
+		}
+		return configured
+	})
+}
+
+func (s *Store) effective(target string, policyPath func(string) string) (Effective, error) {
 	fold := runtime.GOOS == "windows"
 	out := Effective{Path: target, Workspaces: []Workspace{}, Rules: []EffectiveRule{}, GeneratedAt: now()}
 
@@ -93,7 +133,7 @@ func (s *Store) Effective(path string) (Effective, error) {
 	matched := map[string]Workspace{}
 	for _, ws := range wss {
 		for _, root := range ws.Roots {
-			if within(canon(root), target, fold) {
+			if within(policyPath(root), target, fold) {
 				matched[ws.ID] = ws
 				out.Workspaces = append(out.Workspaces, ws)
 				break
@@ -115,7 +155,7 @@ func (s *Store) Effective(path string) (Effective, error) {
 				cands = append(cands, cand{r, "workspace:" + ws.Name, 1, 0})
 			}
 		case ScopePath:
-			rp := canon(r.Path)
+			rp := policyPath(r.Path)
 			if within(rp, target, fold) {
 				cands = append(cands, cand{r, "path:" + r.Path, 2, pathDepth(rp)})
 			}

@@ -18,6 +18,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
 
 	"oramcp/backend/audit"
+	"oramcp/backend/hardening"
 	"oramcp/backend/mcp"
 	"oramcp/backend/oracle"
 	"oramcp/backend/sshbridge"
@@ -79,6 +80,13 @@ func macAppearance() mac.AppearanceType {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "check" {
+		initConsole()
+		os.Exit(runCheckCLI(context.Background(), os.Args[2:], os.Stdin, os.Stdout, os.Stderr, func() (*hardening.Store, error) {
+			return hardening.Open(hardening.DefaultPath())
+		}))
+	}
+
 	// Check for headless stdio MCP server mode (e.g. `dbridge --mcp` or `dbridge stdio`)
 	if stdioModeIndex(os.Args[1:]) >= 0 {
 		initConsole()
