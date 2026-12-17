@@ -315,6 +315,8 @@ cd dbridge
 wails dev
 ```
 
+Para desarrollo o pruebas sin la bóveda del sistema (por ejemplo con un `HOME` aislado, donde macOS indica "keychain not found"), arranca con `DBRIDGE_SECRET_STORE=memory wails dev`. Los secretos quedan solo en la memoria del proceso y se pierden al salir; no lo uses para credenciales reales que debas conservar.
+
 ### Compilación para Producción
 
 Genera los binarios empaquetados e instaladores:

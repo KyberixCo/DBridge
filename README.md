@@ -314,6 +314,8 @@ cd dbridge
 wails dev
 ```
 
+For development or testing without the OS vault (for example with an isolated `HOME`, where macOS reports "keychain not found"), start with `DBRIDGE_SECRET_STORE=memory wails dev`. Secrets then live in process memory only and are lost on exit; never use it for real credentials you need to keep.
+
 ### Production Build
 
 Package self-contained binaries:
