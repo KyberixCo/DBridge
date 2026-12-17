@@ -218,8 +218,145 @@ export namespace hardening {
 
 }
 
+export namespace harness {
+	
+	export class FileStatus {
+	    path: string;
+	    kind: string;
+	    level: string;
+	    repo: string;
+	    status: string;
+	    action?: string;
+	    error?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new FileStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.kind = source["kind"];
+	        this.level = source["level"];
+	        this.repo = source["repo"];
+	        this.status = source["status"];
+	        this.action = source["action"];
+	        this.error = source["error"];
+	    }
+	}
+	export class Methodology {
+	    odd: boolean;
+	    testFirst: boolean;
+	    memory: boolean;
+	    closeReport: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Methodology(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.odd = source["odd"];
+	        this.testFirst = source["testFirst"];
+	        this.memory = source["memory"];
+	        this.closeReport = source["closeReport"];
+	    }
+	}
+	export class Targets {
+	    copilotInstructions: boolean;
+	    agentsMd: boolean;
+	    repoInstructions: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Targets(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.copilotInstructions = source["copilotInstructions"];
+	        this.agentsMd = source["agentsMd"];
+	        this.repoInstructions = source["repoInstructions"];
+	    }
+	}
+	export class Settings {
+	    enabled: boolean;
+	    autoSync: boolean;
+	    embedMustRules: boolean;
+	    localOnly: boolean;
+	    targets: Targets;
+	    methodology: Methodology;
+	    exemption: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Settings(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.enabled = source["enabled"];
+	        this.autoSync = source["autoSync"];
+	        this.embedMustRules = source["embedMustRules"];
+	        this.localOnly = source["localOnly"];
+	        this.targets = this.convertValues(source["targets"], Targets);
+	        this.methodology = this.convertValues(source["methodology"], Methodology);
+	        this.exemption = source["exemption"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
 export namespace main {
 	
+	export class HarnessProjectStatus {
+	    settings: harness.Settings;
+	    files: harness.FileStatus[];
+	
+	    static createFrom(source: any = {}) {
+	        return new HarnessProjectStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.settings = this.convertValues(source["settings"], harness.Settings);
+	        this.files = this.convertValues(source["files"], harness.FileStatus);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class MemoryChainInfo {
 	    path: string;
 	    // Go type: memory
@@ -1313,11 +1450,11 @@ export namespace models {
 	    durationMs: number;
 	    request: string;
 	    response: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new TraceEntry(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
@@ -1344,11 +1481,11 @@ export namespace models {
 	    project: string;
 	    tool: string;
 	    outcome: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new TraceFilter(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.beforeId = source["beforeId"];

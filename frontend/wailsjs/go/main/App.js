@@ -138,6 +138,34 @@ export function HardeningSetRuleEnabled(arg1, arg2) {
   return window['go']['main']['App']['HardeningSetRuleEnabled'](arg1, arg2);
 }
 
+export function HarnessDefaults() {
+  return window['go']['main']['App']['HarnessDefaults']();
+}
+
+export function HarnessInstall(arg1) {
+  return window['go']['main']['App']['HarnessInstall'](arg1);
+}
+
+export function HarnessPreview(arg1, arg2) {
+  return window['go']['main']['App']['HarnessPreview'](arg1, arg2);
+}
+
+export function HarnessSaveSettings(arg1, arg2) {
+  return window['go']['main']['App']['HarnessSaveSettings'](arg1, arg2);
+}
+
+export function HarnessStatus(arg1) {
+  return window['go']['main']['App']['HarnessStatus'](arg1);
+}
+
+export function HarnessSync(arg1, arg2) {
+  return window['go']['main']['App']['HarnessSync'](arg1, arg2);
+}
+
+export function HarnessUninstall(arg1, arg2) {
+  return window['go']['main']['App']['HarnessUninstall'](arg1, arg2);
+}
+
 export function ListTraces(arg1) {
   return window['go']['main']['App']['ListTraces'](arg1);
 }

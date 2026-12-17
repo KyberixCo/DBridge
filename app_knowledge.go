@@ -180,7 +180,11 @@ func (a *App) HardeningSaveWorkspace(ws hardening.Workspace) (hardening.Workspac
 	if err != nil {
 		return hardening.Workspace{}, err
 	}
-	return store.SaveWorkspace(ws)
+	saved, err := store.SaveWorkspace(ws)
+	if err == nil {
+		a.harnessAutoSync()
+	}
+	return saved, err
 }
 
 func (a *App) HardeningDeleteWorkspace(id string) error {
@@ -188,6 +192,7 @@ func (a *App) HardeningDeleteWorkspace(id string) error {
 	if err != nil {
 		return err
 	}
+	a.harnessForget(id)
 	return store.DeleteWorkspace(id)
 }
 
@@ -204,7 +209,11 @@ func (a *App) HardeningSaveRule(rule hardening.Rule) (hardening.Rule, error) {
 	if err != nil {
 		return hardening.Rule{}, err
 	}
-	return store.SaveRule(rule)
+	saved, err := store.SaveRule(rule)
+	if err == nil {
+		a.harnessAutoSync()
+	}
+	return saved, err
 }
 
 func (a *App) HardeningDeleteRule(id string) error {
@@ -212,7 +221,11 @@ func (a *App) HardeningDeleteRule(id string) error {
 	if err != nil {
 		return err
 	}
-	return store.DeleteRule(id)
+	if err := store.DeleteRule(id); err != nil {
+		return err
+	}
+	a.harnessAutoSync()
+	return nil
 }
 
 func (a *App) HardeningSetRuleEnabled(id string, enabled bool) error {
@@ -220,7 +233,11 @@ func (a *App) HardeningSetRuleEnabled(id string, enabled bool) error {
 	if err != nil {
 		return err
 	}
-	return store.SetRuleEnabled(id, enabled)
+	if err := store.SetRuleEnabled(id, enabled); err != nil {
+		return err
+	}
+	a.harnessAutoSync()
+	return nil
 }
 
 func (a *App) HardeningPreview(path string) (hardening.Effective, error) {
@@ -285,6 +302,7 @@ func (a *App) HardeningImport(replace bool) (hardening.ImportResult, error) {
 		return hardening.ImportResult{}, err
 	}
 	res.Path = source
+	a.harnessAutoSync()
 	return res, nil
 }
 
