@@ -212,6 +212,7 @@ export const HarnessSection: React.FC<{ project: hardening.Workspace }> = ({ pro
           <Checkbox checked={draft.targets.agentsMd} onChange={(v) => setTarget('agentsMd', v)} label={h.tAgents} hint={h.tAgentsHint} />
           <Checkbox checked={draft.targets.repoInstructions} onChange={(v) => setTarget('repoInstructions', v)} label={h.tRepo} hint={h.tRepoHint} />
           <Checkbox checked={draft.targets.agents} onChange={(v) => setTarget('agents', v)} label={h.tRoles} hint={h.tRolesHint} />
+          <Checkbox checked={draft.targets.copilotHook} onChange={(v) => setTarget('copilotHook', v)} label={h.tCopilotHook} hint={h.tCopilotHookHint} />
         </div>
         <div className="space-y-2">
           <SectionLabel>{h.methodology}</SectionLabel>

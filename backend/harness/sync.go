@@ -47,6 +47,15 @@ func statusOf(d desired) (string, string, error) {
 	if !exists {
 		return StatusMissing, content, nil
 	}
+	if d.Kind == KindHook {
+		if content == d.Body {
+			return StatusCurrent, content, nil
+		}
+		if hookOwned(content) {
+			return StatusOutdated, content, nil
+		}
+		return StatusModified, content, nil
+	}
 	if hasBrokenMarkers(content) {
 		return StatusBroken, content, nil
 	}
@@ -138,7 +147,7 @@ func Sync(project hardening.Workspace, rules RulesSource, s Settings, force bool
 // hand-edited blocks unless force is set. Content outside blocks is kept.
 func Uninstall(project hardening.Workspace, rules RulesSource, s Settings, force bool) ([]FileStatus, error) {
 	all := s
-	all.Targets = Targets{CopilotInstructions: true, AgentsMD: true, RepoInstructions: true, Agents: true}
+	all.Targets = Targets{CopilotInstructions: true, AgentsMD: true, RepoInstructions: true, Agents: true, CopilotHook: true}
 	for _, r := range all.Agents.all() {
 		r.Enabled = true
 	}
@@ -173,6 +182,9 @@ func apply(d desired, s Settings, force bool) FileStatus {
 		return fs
 	case d.Kind == KindAgent && st == StatusModified && !strings.Contains(content, beginPrefix):
 		fs.Action, fs.Error = ActionSkipped, "An unmanaged file already uses this agent path"
+		return fs
+	case d.Kind == KindHook && st == StatusModified:
+		fs.Action, fs.Error = ActionSkipped, "An unmanaged file already uses this hook path"
 		return fs
 	case st == StatusCurrent:
 		fs.Action = ActionNone
@@ -231,14 +243,18 @@ func remove(d desired, force bool) FileStatus {
 		fs.Action = ActionSkipped
 		return fs
 	}
+	if d.Kind == KindHook && content != d.Body && !hookOwned(content) {
+		fs.Action, fs.Error = ActionSkipped, "An unmanaged file already uses this hook path"
+		return fs
+	}
 	b, _ := findBlock(content)
 	if d.Kind == KindAgent && b.end == 0 {
 		fs.Action, fs.Error = ActionSkipped, "An unmanaged file already uses this agent path"
 		return fs
 	}
 	rest := content[:b.start] + strings.TrimLeft(content[b.end:], "\n")
-	if d.Kind == KindAgent {
-		rest = "" // All verified agent content is managed, including YAML.
+	if d.Kind == KindAgent || d.Kind == KindHook {
+		rest = "" // All verified agent content and the hook file are managed.
 	}
 	if (d.Whole || strings.TrimSpace(rest) == "") && !isSymlink(d.Path) {
 		err = os.Remove(d.Path)
@@ -246,7 +262,7 @@ func remove(d desired, force bool) FileStatus {
 			// Only the .github folders DBridge may have created; never the
 			// folder that holds them.
 			switch d.Kind {
-			case KindCopilot:
+			case KindCopilot, KindHook:
 				removeEmptyDirs(filepath.Dir(d.Path), filepath.Dir(filepath.Dir(d.Path)))
 			case KindRepoRules, KindAgent:
 				removeEmptyDirs(filepath.Dir(d.Path), filepath.Dir(filepath.Dir(filepath.Dir(d.Path))))

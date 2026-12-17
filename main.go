@@ -86,6 +86,12 @@ func main() {
 			return hardening.Open(hardening.DefaultPath())
 		}))
 	}
+	if len(os.Args) > 1 && os.Args[1] == "hook" {
+		initConsole()
+		os.Exit(runHookCLI(context.Background(), os.Stdin, os.Stdout, os.Stderr, func() (*hardening.Store, error) {
+			return hardening.Open(hardening.DefaultPath())
+		}))
+	}
 
 	// Check for headless stdio MCP server mode (e.g. `dbridge --mcp` or `dbridge stdio`)
 	if stdioModeIndex(os.Args[1:]) >= 0 {

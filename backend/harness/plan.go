@@ -43,6 +43,9 @@ type desired struct {
 }
 
 func (d desired) content() string {
+	if d.Kind == KindHook {
+		return d.Body
+	}
 	if d.Kind == KindAgent {
 		return d.Prefix + renderSignedBlock(d.Body, agentSHA(d.Prefix, d.Body, "\n")) + "\n"
 	}
@@ -159,6 +162,12 @@ func contractFiles(dir, gitRoot, level, repo string, in contractInput) []desired
 	if t.Agents {
 		out = append(out, agentFiles(dir, gitRoot, level, repo, in)...)
 	}
+	if t.CopilotHook {
+		out = append(out, desired{
+			Path: hookPath(dir), Kind: KindHook, Level: level, Repo: repo, GitRoot: gitRoot, Whole: true,
+			Body: hookContent(in.Executable),
+		})
+	}
 	return out
 }
 
@@ -168,6 +177,13 @@ func plan(project hardening.Workspace, rules RulesSource, s Settings) ([]desired
 	var out []desired
 	var dirs []string
 	seenRepo := map[string]bool{}
+	executable := ""
+	if s.Targets.CopilotHook {
+		var err error
+		if executable, err = executablePath(); err != nil {
+			return nil, nil, err
+		}
+	}
 	for _, rawRoot := range project.Roots {
 		root := filepath.Clean(rawRoot)
 		if fi, err := os.Stat(root); err != nil || !fi.IsDir() {
@@ -189,7 +205,7 @@ func plan(project hardening.Workspace, rules RulesSource, s Settings) ([]desired
 			level, gitRoot, repoName = LevelWorkspaceRepo, root, filepath.Base(root)
 			seenRepo[root] = true
 		}
-		out = append(out, contractFiles(root, gitRoot, level, repoName, contractInput{Level: level, ProjectName: project.Name, RepoName: repoName, Repos: rels, Rules: rootEff.Rules, Settings: s})...)
+		out = append(out, contractFiles(root, gitRoot, level, repoName, contractInput{Level: level, ProjectName: project.Name, RepoName: repoName, Repos: rels, Rules: rootEff.Rules, Settings: s, Executable: executable})...)
 
 		for i, repo := range repos {
 			if seenRepo[repo] {
@@ -211,7 +227,7 @@ func plan(project hardening.Workspace, rules RulesSource, s Settings) ([]desired
 					})
 				}
 			}
-			out = append(out, contractFiles(repo, repo, LevelRepo, rel, contractInput{Level: LevelRepo, ProjectName: project.Name, RepoName: filepath.Base(repo), Rules: repoEff.Rules, Settings: s})...)
+			out = append(out, contractFiles(repo, repo, LevelRepo, rel, contractInput{Level: LevelRepo, ProjectName: project.Name, RepoName: filepath.Base(repo), Rules: repoEff.Rules, Settings: s, Executable: executable})...)
 		}
 	}
 	return out, dirs, nil
@@ -230,6 +246,7 @@ func staleFiles(project hardening.Workspace, want []desired, dirs []string) []de
 	var out []desired
 	// scan lists dir entries named prefix*suffix (no glob: folder names may hold glob characters).
 	scan := func(dir, prefix, suffix, kind, level, gitRoot string) {
+
 		entries, _ := os.ReadDir(dir)
 		for _, e := range entries {
 			name := e.Name()
@@ -258,7 +275,13 @@ func staleFiles(project hardening.Workspace, want []desired, dirs []string) []de
 			if err != nil {
 				continue
 			}
-			if _, ok := findBlock(content); ok {
+			owned := false
+			if kind == KindHook {
+				owned = hookOwned(content)
+			} else {
+				_, owned = findBlock(content)
+			}
+			if owned {
 				out = append(out, desired{Path: m, Kind: kind, Level: level, GitRoot: gitRoot, Whole: true})
 			}
 		}
@@ -282,6 +305,7 @@ func staleFiles(project hardening.Workspace, want []desired, dirs []string) []de
 			}
 		}
 		scan(filepath.Join(dir, ".github", "agents"), "dbridge-", ".agent.md", KindAgent, level, gitRoot)
+		scan(filepath.Join(dir, ".github", "hooks"), "dbridge-", ".json", KindHook, level, gitRoot)
 	}
 	return out
 }

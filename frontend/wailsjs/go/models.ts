@@ -343,6 +343,7 @@ export namespace harness {
 	    agentsMd: boolean;
 	    repoInstructions: boolean;
 	    agents: boolean;
+	    copilotHook: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new Targets(source);
@@ -354,6 +355,7 @@ export namespace harness {
 	        this.agentsMd = source["agentsMd"];
 	        this.repoInstructions = source["repoInstructions"];
 	        this.agents = source["agents"];
+	        this.copilotHook = source["copilotHook"];
 	    }
 	}
 	export class Settings {

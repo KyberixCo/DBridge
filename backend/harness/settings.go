@@ -20,6 +20,9 @@ type Targets struct {
 	RepoInstructions bool `json:"repoInstructions"`
 	// Agents manages .github/agents/dbridge-<role>.agent.md role agents.
 	Agents bool `json:"agents"`
+	// CopilotHook manages an optional, advisory VS Code Copilot harness hook
+	// (.github/hooks/dbridge-advisory.json) that calls `dbridge hook`.
+	CopilotHook bool `json:"copilotHook"`
 }
 
 // RoleConfig configures one role agent.

@@ -23,6 +23,7 @@ type contractInput struct {
 	Repos       []string // repositories below a project root, relative, slash-separated
 	Rules       []hardening.EffectiveRule
 	Settings    Settings
+	Executable  string // DBridge executable used by the advisory hook
 }
 
 // renderContract renders the master contract body (without markers).

@@ -12,6 +12,7 @@ export interface CtxStrings {
     title: string; desc: string; installed: string; notInstalled: string; install: string; sync: string; forceSync: string; uninstall: string;
     uninstallConfirm: string; uninstallMsg: string; forceConfirm: string; forceMsg: string; saveSettings: string; saved: string;
     behaviour: string; autoSync: string; autoSyncHint: string; embedMust: string; embedMustHint: string; localOnly: string; localOnlyHint: string;
+    targets: string; tCopilot: string; tCopilotHint: string; tAgents: string; tAgentsHint: string; tRepo: string; tRepoHint: string; tRoles: string; tRolesHint: string; tCopilotHook: string; tCopilotHookHint: string;
     roles: string; rolesHint: string; role: string; enabled: string; models: string; effort: string; effortInherit: string; modelPlaceholder: string;
     roleNames: Record<string, string>; roleHints: Record<string, string>;
     methodology: string; mOdd: string; mOddHint: string; mTest: string; mTestHint: string; mMemory: string; mMemoryHint: string; mClose: string; mCloseHint: string;
@@ -278,6 +279,8 @@ export const shellEn: ShellStrings = {
       tRepoHint: '.github/instructions/dbridge-repo-*.instructions.md with applyTo, so each repository\'s rules apply when the master folder is open.',
       tRoles: 'Role agents',
       tRolesHint: '.github/agents/dbridge-*.agent.md: an orchestrator that delegates to explorer, implementer, verifier and reviewer subagents.',
+      tCopilotHook: '.github/hooks/dbridge-advisory.json',
+      tCopilotHookHint: 'Advisory VS Code Copilot harness hook that calls dbridge hook at session start. Off by default; never enforces or changes IDE settings.',
       roles: 'Role agents and models',
       rolesHint: 'Pick a cheaper model for roles that only read and a capable one for the roles that decide or write. Use the model name shown in Copilot\'s model picker; several names separated by commas are tried in order; empty uses the model selected in the chat.',
       role: 'Role',
@@ -673,6 +676,8 @@ export const shellEs: ShellStrings = {
       tRepoHint: '.github/instructions/dbridge-repo-*.instructions.md con applyTo, para que las reglas de cada repositorio apliquen al abrir la carpeta maestra.',
       tRoles: 'Agentes por rol',
       tRolesHint: '.github/agents/dbridge-*.agent.md: un orquestador que delega en subagentes explorador, implementador, verificador y revisor.',
+      tCopilotHook: '.github/hooks/dbridge-advisory.json',
+      tCopilotHookHint: 'Hook asesor del harness Copilot de VS Code que ejecuta dbridge hook al inicio de sesión. Desactivado por defecto; nunca impone reglas ni cambia ajustes del IDE.',
       roles: 'Agentes por rol y modelos',
       rolesHint: 'Elige un modelo barato para los roles que solo leen y uno capaz para los que deciden o escriben. Usa el nombre que muestra el selector de modelos de Copilot; varios nombres separados por comas se prueban en orden; vacío usa el modelo elegido en el chat.',
       role: 'Rol',
