@@ -18,7 +18,9 @@ import (
 
 // knowledgeInstructions is appended to the MCP initialize instructions so agents
 // know how to use the project memory and hardening tools.
-const knowledgeInstructions = `dbridge also exposes a layered memory and a read-only hardening rules repository.
+const knowledgeInstructions = `Repositories registered in DBridge projects are governed by DBridge: the session-start protocol, the methodology and the hardening rules below are mandatory for any task that reads or changes such a codebase, not optional guidance. A task that does not touch the codebase (an isolated script, a one-off shell command, a general question) may skip them; say "DBridge exemption: <reason>" when you do. The dbridge_start prompt returns the whole protocol with the rules of a path.
+
+dbridge also exposes a layered memory and a read-only hardening rules repository.
 
 At the start of every session:
 1. Call hardening_get_rules with project_path set to the absolute path of the repository you work in, and follow those rules for the whole session. MUST rules are mandatory.

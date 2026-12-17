@@ -608,7 +608,14 @@ func (s *MCPServer) processRequest(ctx context.Context, req JSONRPCRequest, clie
 		return respond(req.ID, map[string]interface{}{"resourceTemplates": []interface{}{}}, nil)
 
 	case "prompts/list":
-		return respond(req.ID, map[string]interface{}{"prompts": []interface{}{}}, nil)
+		return respond(req.ID, map[string]interface{}{"prompts": s.promptsList()}, nil)
+
+	case "prompts/get":
+		result, err := s.getPrompt(ctx, req.Params)
+		if err != nil {
+			return respond(req.ID, nil, &RPCError{Code: -32602, Message: err.Error()})
+		}
+		return respond(req.ID, result, nil)
 
 	case "logging/setLevel":
 		return respond(req.ID, map[string]interface{}{}, nil)

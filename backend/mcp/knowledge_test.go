@@ -283,3 +283,33 @@ func TestAuditSummaryRedactsPrivateAndKeepsUTF8(t *testing.T) {
 		t.Fatal("audit summary is not valid UTF-8")
 	}
 }
+
+func TestInitializeStatesContractIsMandatory(t *testing.T) {
+	f := newKnowledgeFixture(t)
+	raw := string(f.server.ProcessJSONRPC(context.Background(), []byte(`{"jsonrpc":"2.0","id":1,"method":"initialize"}`), "test"))
+	for _, want := range []string{"governed by DBridge", "mandatory", "DBridge exemption", "dbridge_start"} {
+		if !strings.Contains(raw, want) {
+			t.Errorf("instructions missing %q", want)
+		}
+	}
+}
+
+func TestStartPromptReturnsProtocolAndRules(t *testing.T) {
+	f := newKnowledgeFixture(t)
+	raw := string(f.server.ProcessJSONRPC(context.Background(), []byte(`{"jsonrpc":"2.0","id":1,"method":"prompts/list"}`), "test"))
+	if !strings.Contains(raw, `"name":"dbridge_start"`) || !strings.Contains(raw, `"project_path"`) {
+		t.Fatalf("prompts/list must expose dbridge_start with project_path: %s", raw)
+	}
+	req, _ := json.Marshal(map[string]interface{}{"jsonrpc": "2.0", "id": 2, "method": "prompts/get",
+		"params": map[string]interface{}{"name": "dbridge_start", "arguments": map[string]string{"project_path": f.project}}})
+	raw = string(f.server.ProcessJSONRPC(context.Background(), req, "test"))
+	for _, want := range []string{`"role":"user"`, "hardening_get_rules", "mem_context", "# Hardening rules"} {
+		if !strings.Contains(raw, want) {
+			t.Errorf("dbridge_start missing %q: %s", want, raw)
+		}
+	}
+	raw = string(f.server.ProcessJSONRPC(context.Background(), []byte(`{"jsonrpc":"2.0","id":3,"method":"prompts/get","params":{"name":"nope"}}`), "test"))
+	if !strings.Contains(raw, `"error"`) {
+		t.Errorf("unknown prompt must be an error: %s", raw)
+	}
+}
