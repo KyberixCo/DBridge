@@ -30,6 +30,7 @@ const statusTone: Record<string, PillTone> = {
   modified: 'info',
   stale: 'warn',
   missing: 'neutral',
+  broken: 'danger',
 };
 
 type Draft = Omit<harness.Settings, 'convertValues'>;

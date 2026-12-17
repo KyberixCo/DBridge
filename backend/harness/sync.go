@@ -16,6 +16,7 @@ const (
 	StatusOutdated = "outdated" // block written by DBridge, rules or settings changed since
 	StatusModified = "modified" // block edited by hand; sync keeps it unless forced
 	StatusStale    = "stale"    // DBridge file no longer wanted (repository rules gone)
+	StatusBroken   = "broken"   // DBridge markers damaged; the file is never touched
 )
 
 // Actions reported by Sync and Uninstall.
@@ -45,6 +46,9 @@ func statusOf(d desired) (string, string, error) {
 	}
 	if !exists {
 		return StatusMissing, content, nil
+	}
+	if hasBrokenMarkers(content) {
+		return StatusBroken, content, nil
 	}
 	b, ok := findBlock(content)
 	if !ok {
@@ -149,8 +153,14 @@ func apply(d desired, s Settings, force bool) FileStatus {
 		return fail(err)
 	}
 	switch {
+	case st == StatusBroken:
+		fs.Action, fs.Error = ActionSkipped, "DBridge markers are damaged; fix or remove them by hand"
+		return fs
 	case st == StatusCurrent:
 		fs.Action = ActionNone
+		if err := syncExclude(d, s); err != nil {
+			return fail(err)
+		}
 		return fs
 	case st == StatusModified && !force:
 		fs.Action = ActionSkipped
@@ -167,16 +177,25 @@ func apply(d desired, s Settings, force bool) FileStatus {
 		// The contract goes first so it frames the rest of the file.
 		next = renderBlock(d.Body) + "\n\n" + content
 	}
-	if err := writeAtomic(d.Path, next); err != nil {
+	if err := writeContent(d.Path, next, isCRLF(d.Path)); err != nil {
 		return fail(err)
 	}
-	if s.LocalOnly && d.GitRoot != "" {
-		if err := addExclude(d.GitRoot, d.Path); err != nil {
-			return fail(fmt.Errorf("written, but .git/info/exclude update failed: %w", err))
-		}
+	if err := syncExclude(d, s); err != nil {
+		return fail(fmt.Errorf("written, but .git/info/exclude update failed: %w", err))
 	}
 	fs.Status, fs.Action = StatusCurrent, ActionWritten
 	return fs
+}
+
+// syncExclude keeps the file's .git/info/exclude entry in line with LocalOnly.
+func syncExclude(d desired, s Settings) error {
+	if d.GitRoot == "" {
+		return nil
+	}
+	if s.LocalOnly {
+		return addExclude(d.GitRoot, d.Path)
+	}
+	return removeExclude(d.GitRoot, d.Path)
 }
 
 func remove(d desired, force bool) FileStatus {
@@ -190,13 +209,13 @@ func remove(d desired, force bool) FileStatus {
 		fs.Action = ActionNone
 		return fs
 	}
-	if st == StatusModified && !force {
+	if st == StatusBroken || (st == StatusModified && !force) {
 		fs.Action = ActionSkipped
 		return fs
 	}
 	b, _ := findBlock(content)
 	rest := content[:b.start] + strings.TrimLeft(content[b.end:], "\n")
-	if d.Whole || strings.TrimSpace(rest) == "" {
+	if (d.Whole || strings.TrimSpace(rest) == "") && !isSymlink(d.Path) {
 		err = os.Remove(d.Path)
 		if err == nil {
 			// Only the .github folders DBridge may have created; never the
@@ -209,7 +228,7 @@ func remove(d desired, force bool) FileStatus {
 			}
 		}
 	} else {
-		err = writeAtomic(d.Path, rest)
+		err = writeContent(d.Path, rest, isCRLF(d.Path))
 	}
 	if err != nil {
 		fs.Action, fs.Error = ActionFailed, err.Error()

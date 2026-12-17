@@ -173,17 +173,20 @@ func (a *App) harnessAutoSync() {
 			return
 		}
 		synced := 0
-		for _, ws := range wss {
-			s, err := harness.LoadSettings(store, ws.ID)
-			if err != nil || !s.Enabled || !s.AutoSync {
-				continue
-			}
+		for _, listed := range wss {
+			// Reload under the lock: an uninstall or edit may have happened since listing.
 			harnessMu.Lock()
-			_, err = harness.Sync(ws, store, s, false)
-			harnessMu.Unlock()
+			ws, err := store.GetWorkspace(listed.ID)
+			var s harness.Settings
 			if err == nil {
-				synced++
+				s, err = harness.LoadSettings(store, ws.ID)
 			}
+			if err == nil && s.Enabled && s.AutoSync {
+				if _, err = harness.Sync(ws, store, s, false); err == nil {
+					synced++
+				}
+			}
+			harnessMu.Unlock()
 		}
 		if synced > 0 && a.ctx != nil {
 			runtime.EventsEmit(a.ctx, "harness:synced", synced)

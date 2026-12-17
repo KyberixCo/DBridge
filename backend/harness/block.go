@@ -66,6 +66,36 @@ func readFile(path string) (string, bool, error) {
 	return strings.ReplaceAll(string(data), "\r\n", "\n"), true, nil
 }
 
+// isCRLF reports whether the file at path uses CRLF line endings.
+func isCRLF(path string) bool {
+	data, err := os.ReadFile(path)
+	return err == nil && strings.Contains(string(data), "\r\n")
+}
+
+// hasBrokenMarkers reports DBridge markers that do not form a valid block, so
+// nothing can tell which part of the file is ours.
+func hasBrokenMarkers(content string) bool {
+	_, ok := findBlock(content)
+	return !ok && (strings.Contains(content, beginPrefix) || strings.Contains(content, endMarker))
+}
+
+// writeContent writes LF content to path keeping the file's CRLF line endings
+// and writing through a symlink to its target instead of replacing the link.
+func writeContent(path, content string, crlf bool) error {
+	if crlf {
+		content = strings.ReplaceAll(content, "\n", "\r\n")
+	}
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		path = real
+	}
+	return writeAtomic(path, content)
+}
+
+func isSymlink(path string) bool {
+	fi, err := os.Lstat(path)
+	return err == nil && fi.Mode()&os.ModeSymlink != 0
+}
+
 // writeAtomic writes data through a temporary file in the same directory.
 func writeAtomic(path string, data string) error {
 	mode := os.FileMode(0o644)

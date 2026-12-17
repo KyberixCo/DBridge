@@ -272,3 +272,106 @@ func TestSettingsRoundTrip(t *testing.T) {
 		t.Fatalf("round trip: %+v %v", got, err)
 	}
 }
+
+// Regression probes from the independent verification (D1, D2, D4, malformed markers).
+
+func TestSyncKeepsCRLFLineEndings(t *testing.T) {
+	f := newFixture(t)
+	p := filepath.Join(f.web, "AGENTS.md")
+	if err := os.WriteFile(p, []byte("# mine\r\nline two\r\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := DefaultSettings()
+	s.Targets.AgentsMD = true
+	if _, err := Sync(f.project, f.store, s, false); err != nil {
+		t.Fatal(err)
+	}
+	got := read(t, p)
+	if strings.Contains(strings.ReplaceAll(got, "\r\n", ""), "\n") {
+		t.Fatalf("CRLF file got bare LF line endings: %q", got)
+	}
+	if st, _ := Status(f.project, f.store, s); byPath(st)[p].Status != StatusCurrent {
+		t.Fatalf("CRLF file status %q, want current", byPath(st)[p].Status)
+	}
+	if _, err := Uninstall(f.project, f.store, s, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, p); got != "# mine\r\nline two\r\n" {
+		t.Fatalf("uninstall must restore the CRLF file byte for byte, got %q", got)
+	}
+}
+
+func TestSyncWritesThroughSymlinks(t *testing.T) {
+	f := newFixture(t)
+	target := filepath.Join(f.web, "CLAUDE.md")
+	link := filepath.Join(f.web, "AGENTS.md")
+	if err := os.WriteFile(target, []byte("# shared\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("CLAUDE.md", link); err != nil {
+		t.Skip("symlinks unavailable:", err)
+	}
+	s := DefaultSettings()
+	s.Targets.AgentsMD = true
+	if _, err := Sync(f.project, f.store, s, false); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Fatal("AGENTS.md must stay a symlink")
+	}
+	if !strings.Contains(read(t, target), "governed by DBridge") {
+		t.Fatal("the contract must be written to the symlink target")
+	}
+	if _, err := Uninstall(f.project, f.store, s, false); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Fatal("uninstall must keep the symlink")
+	}
+	if got := read(t, target); got != "# shared\n" {
+		t.Fatalf("uninstall must restore the target, got %q", got)
+	}
+}
+
+func TestLocalOnlyFollowsSettingOnCurrentFiles(t *testing.T) {
+	f := newFixture(t)
+	s := DefaultSettings()
+	s.LocalOnly = false
+	if _, err := Sync(f.project, f.store, s, false); err != nil {
+		t.Fatal(err)
+	}
+	exclude := filepath.Join(f.api, ".git", "info", "exclude")
+	s.LocalOnly = true
+	if _, err := Sync(f.project, f.store, s, false); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(read(t, exclude), "/.github/copilot-instructions.md") {
+		t.Fatal("enabling local-only must exclude files that were already current")
+	}
+	s.LocalOnly = false
+	if _, err := Sync(f.project, f.store, s, false); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(read(t, exclude), "copilot-instructions") {
+		t.Fatal("disabling local-only must drop the exclude entries")
+	}
+}
+
+func TestMalformedMarkersAreNeverDuplicated(t *testing.T) {
+	f := newFixture(t)
+	p := filepath.Join(f.web, ".github", "copilot-instructions.md")
+	mkdirs(t, filepath.Dir(p))
+	broken := beginPrefix + "0123456789abcdef -->\nhalf a block, end marker deleted\n"
+	if err := os.WriteFile(p, []byte(broken), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, force := range []bool{false, true} {
+		res, _ := Sync(f.project, f.store, DefaultSettings(), force)
+		if r := byPath(res)[p]; r.Action == ActionWritten {
+			t.Fatalf("force=%v: a file with broken markers must not be rewritten: %+v", force, r)
+		}
+	}
+	if got := read(t, p); got != broken {
+		t.Fatalf("broken file changed: %q", got)
+	}
+}
