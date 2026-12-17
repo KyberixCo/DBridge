@@ -12,7 +12,6 @@ export interface CtxStrings {
     title: string; desc: string; installed: string; notInstalled: string; install: string; sync: string; forceSync: string; uninstall: string;
     uninstallConfirm: string; uninstallMsg: string; forceConfirm: string; forceMsg: string; saveSettings: string; saved: string;
     behaviour: string; autoSync: string; autoSyncHint: string; embedMust: string; embedMustHint: string; localOnly: string; localOnlyHint: string;
-    targets: string; tCopilot: string; tCopilotHint: string; tAgents: string; tAgentsHint: string; tRepo: string; tRepoHint: string; tRoles: string; tRolesHint: string;
     roles: string; rolesHint: string; role: string; enabled: string; models: string; effort: string; effortInherit: string; modelPlaceholder: string;
     roleNames: Record<string, string>; roleHints: Record<string, string>;
     methodology: string; mOdd: string; mOddHint: string; mTest: string; mTestHint: string; mMemory: string; mMemoryHint: string; mClose: string; mCloseHint: string;
@@ -195,6 +194,13 @@ export interface ShellStrings {
     invalidDates: string; listFailed: string; detailFailed: string; verifyFailed: string; empty: string; older: string;
     session: string; unknownAgent: string; unknownMethod: string; method: string; target: string; duration: string;
     request: string; response: string; noSnapshot: string; verified: (entries: number) => string;
+    compliance: {
+      title: string; description: string; empty: string; loadFailed: string;
+      session: string; agent: string; started: string; status: string;
+      hardeningRules: string; memContext: string; firstOtherTool: string; none: string;
+      statuses: Record<'observed' | 'not_observed' | 'insufficient', string>;
+      toolStates: Record<'success' | 'late' | 'failed' | 'missing', string>;
+    };
     retention: { title: string; description: string; days: string; decreaseWarning: string; loadFailed: string; saveFailed: string; saved: string };
   };
   settings: {
@@ -576,6 +582,15 @@ export const shellEn: ShellStrings = {
     session: 'Session', unknownAgent: 'Agent not identified', unknownMethod: 'Method not recorded', method: 'Method', target: 'Resource', duration: 'Duration',
     request: 'Sanitized request', response: 'Sanitized response', noSnapshot: 'No snapshot recorded.',
     verified: (entries) => `Integrity verified for ${entries} retained ${entries === 1 ? 'exchange' : 'exchanges'}.`,
+    compliance: {
+      title: 'Session-start compliance',
+      description: 'Derived only from recorded DBridge MCP calls of each session: whether hardening_get_rules and mem_context both completed successfully before the first other tool call. It does not observe other IDE actions.',
+      empty: 'No recorded MCP sessions yet.', loadFailed: 'Could not load session compliance.',
+      session: 'Session', agent: 'Agent', started: 'Started', status: 'Status',
+      hardeningRules: 'hardening_get_rules', memContext: 'mem_context', firstOtherTool: 'First other tool', none: 'None',
+      statuses: { observed: 'Observed', not_observed: 'Not observed', insufficient: 'Insufficient evidence' },
+      toolStates: { success: 'Before other tools', late: 'After other tool', failed: 'Failed', missing: 'Not called' },
+    },
     retention: {
       title: 'MCP trace retention',
       description: `${__APP_NAME__} keeps MCP exchanges for 30 days by default. Older exchanges are removed automatically. This setting applies to desktop and stdio traces, not legacy audit history.`,
@@ -962,6 +977,15 @@ export const shellEs: ShellStrings = {
     session: 'Sesión', unknownAgent: 'Agente no identificado', unknownMethod: 'Método no registrado', method: 'Método', target: 'Recurso', duration: 'Duración',
     request: 'Solicitud sin datos sensibles', response: 'Respuesta sin datos sensibles', noSnapshot: 'No se guardó una captura.',
     verified: (entries) => `Integridad verificada: ${entries} ${entries === 1 ? 'intercambio conservado' : 'intercambios conservados'}.`,
+    compliance: {
+      title: 'Cumplimiento al inicio de sesión',
+      description: 'Se deriva solo de las llamadas MCP de DBridge registradas en cada sesión: si hardening_get_rules y mem_context se completaron con éxito antes de la primera llamada a otra herramienta. No observa otras acciones del IDE.',
+      empty: 'Aún no hay sesiones MCP registradas.', loadFailed: 'No se pudo cargar el cumplimiento de sesión.',
+      session: 'Sesión', agent: 'Agente', started: 'Inicio', status: 'Estado',
+      hardeningRules: 'hardening_get_rules', memContext: 'mem_context', firstOtherTool: 'Primera otra herramienta', none: 'Ninguna',
+      statuses: { observed: 'Observado', not_observed: 'No observado', insufficient: 'Evidencia insuficiente' },
+      toolStates: { success: 'Antes de otras herramientas', late: 'Después de otra herramienta', failed: 'Falló', missing: 'No se llamó' },
+    },
     retention: {
       title: 'Retención de registros de MCP',
       description: `${__APP_NAME__} conserva los intercambios MCP durante 30 días de forma predeterminada. Los intercambios más antiguos se eliminan automáticamente. Esta opción se aplica a los registros de escritorio y stdio, no al historial de auditoría anterior.`,

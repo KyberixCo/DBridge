@@ -95,6 +95,8 @@ export function HarnessSync(arg1:string,arg2:boolean):Promise<Array<harness.File
 
 export function HarnessUninstall(arg1:string,arg2:boolean):Promise<Array<harness.FileStatus>>;
 
+export function ListSessionCompliance(arg1:string):Promise<Array<models.SessionCompliance>>;
+
 export function ListTraces(arg1:models.TraceFilter):Promise<Array<models.TraceEntry>>;
 
 export function MemoryApproveProposal(arg1:number):Promise<memory.Observation>;

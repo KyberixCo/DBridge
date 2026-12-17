@@ -72,6 +72,16 @@ func (a *App) SetTraceRetention(days int) error {
 	return a.traces.SetRetentionDays(days)
 }
 
+// ListSessionCompliance returns the session-start compliance derived from MCP
+// traces. When project is non-empty, only sessions that touched that project
+// name are returned.
+func (a *App) ListSessionCompliance(project string) ([]models.SessionCompliance, error) {
+	if a.traces == nil {
+		return nil, errTraceUnavailable
+	}
+	return a.traces.ListSessionCompliance(project)
+}
+
 func (a *App) VerifyTraces() (models.AuditVerification, error) {
 	if a.traces == nil {
 		return models.AuditVerification{}, errTraceUnavailable

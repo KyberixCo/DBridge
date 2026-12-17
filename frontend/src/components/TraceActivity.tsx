@@ -9,6 +9,7 @@ import { Field, InlineError, inputClass } from './ui/form';
 import { Select } from './ui/Select';
 import { StatusPill } from './ui/StatusPill';
 import { TraceTimeline } from './TraceTimeline';
+import { SessionCompliancePanel } from './SessionCompliancePanel';
 
 const pageSize = 50;
 const emptyFilters = { agent: '', project: '', tool: '', outcome: '', from: '', until: '' };
@@ -40,6 +41,7 @@ export function TraceActivity({ active }: { active: boolean }) {
   const [verification, setVerification] = useState<models.AuditVerification | null>(null);
   const [verifying, setVerifying] = useState(false);
   const [verifyFailed, setVerifyFailed] = useState(false);
+  const [complianceReload, setComplianceReload] = useState(0);
 
   useEffect(() => {
     if (!active) {
@@ -75,6 +77,7 @@ export function TraceActivity({ active }: { active: boolean }) {
       setEntries([]);
       setHasMore(false);
       setOpenId(null);
+      setComplianceReload((n) => n + 1);
     }
     setQuery(next);
   }
@@ -162,7 +165,8 @@ export function TraceActivity({ active }: { active: boolean }) {
           )}
         </div>
       </div>
-      <div className="min-h-0 flex-1 overflow-auto px-8 pb-6" aria-busy={loading}>
+      <div className="min-h-0 flex-1 overflow-auto px-8 pb-6 space-y-4" aria-busy={loading}>
+        <SessionCompliancePanel refreshKey={complianceReload} active={active} />
         {listFailed && <InlineError message={labels.listFailed} />}
         {!entries.length && !listFailed && <EmptyState icon={<Activity className="w-6 h-6" />} title={loading ? t.common.loading : labels.empty} />}
         <TraceTimeline entries={entries} openId={openId} onToggle={id => setOpenId(current => current === id ? null : id)} />

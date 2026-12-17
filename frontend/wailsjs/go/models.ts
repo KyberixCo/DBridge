@@ -5,11 +5,11 @@ export namespace hardening {
 	    glob?: string;
 	    regex?: string;
 	    argv?: string[];
-
+	
 	    static createFrom(source: any = {}) {
 	        return new RuleCheck(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.kind = source["kind"];
@@ -215,7 +215,7 @@ export namespace hardening {
 	    }
 	}
 	
-
+	
 	export class RuleFilter {
 	    scope: string;
 	    workspaceId: string;
@@ -1465,6 +1465,38 @@ export namespace models {
 	        this.maxRows = source["maxRows"];
 	    }
 	}
+	export class SessionCompliance {
+	    sessionId: string;
+	    agent: string;
+	    transport: string;
+	    startedAt: number;
+	    lastAt: number;
+	    status: string;
+	    hardeningRules: string;
+	    memContext: string;
+	    firstOtherTool: string;
+	    firstOtherAt: number;
+	    reason?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SessionCompliance(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.sessionId = source["sessionId"];
+	        this.agent = source["agent"];
+	        this.transport = source["transport"];
+	        this.startedAt = source["startedAt"];
+	        this.lastAt = source["lastAt"];
+	        this.status = source["status"];
+	        this.hardeningRules = source["hardeningRules"];
+	        this.memContext = source["memContext"];
+	        this.firstOtherTool = source["firstOtherTool"];
+	        this.firstOtherAt = source["firstOtherAt"];
+	        this.reason = source["reason"];
+	    }
+	}
 	export class StagedSSHKey {
 	    token: string;
 	    fileName: string;
@@ -1581,16 +1613,16 @@ export namespace models {
 }
 
 export namespace repocheck {
-
+	
 	export class HookStatus {
 	    repository: string;
 	    state: string;
 	    message?: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new HookStatus(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.repository = source["repository"];

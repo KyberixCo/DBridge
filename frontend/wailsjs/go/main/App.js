@@ -174,6 +174,10 @@ export function HarnessUninstall(arg1, arg2) {
   return window['go']['main']['App']['HarnessUninstall'](arg1, arg2);
 }
 
+export function ListSessionCompliance(arg1) {
+  return window['go']['main']['App']['ListSessionCompliance'](arg1);
+}
+
 export function ListTraces(arg1) {
   return window['go']['main']['App']['ListTraces'](arg1);
 }
