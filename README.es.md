@@ -327,6 +327,16 @@ wails build -clean
 go test -v ./backend/...
 ```
 
+### Suite End-to-End
+
+`e2e_test.go` (build tag `e2e`) ejecuta la `App` real contra una base Oracle Free 23ai y un servidor OpenSSH desechables, definidos en `e2e/docker-compose.yml` (Docker u OrbStack). Usa un `HOME` aislado y un llavero en memoria, así que nunca toca tu configuración ni el llavero del sistema. El tráfico de agentes pasa por el transporte MCP HTTP con su token. Cubre: autenticación HTTP, los bindings de Oracle del escritorio (consultas, PL/SQL con `DBMS_OUTPUT`, exploración del esquema, errores), la política de solo lectura para agentes (DML bloqueado, varias sentencias, `max_rows` inválido, PL/SQL deshabilitado), visibilidad y cambio de conexión, el almacén de trazas MCP y su cadena de hashes, el anclaje de la clave de host SSH, el gestor de archivos del operador, la política de comandos y archivos SSH para agentes, la revocación del acceso y la memoria de proyecto con redacción de `<private>`.
+
+```bash
+docker compose -f e2e/docker-compose.yml up -d   # la primera vez descarga ~1,5 GB
+go test -tags e2e -run TestE2E -v -count=1 .
+docker compose -f e2e/docker-compose.yml down -v
+```
+
 ### Verificaciones de Tokens del Frontend
 
 La UI está preparada para skins: todo color debe provenir de un token declarado en `frontend/src/style.css`. Dos verificaciones lo garantizan:

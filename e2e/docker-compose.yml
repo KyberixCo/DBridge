@@ -1,0 +1,29 @@
+# Disposable services for the end-to-end suite (go test -tags e2e).
+# Credentials are throwaway test values for these local containers only.
+name: dbridge-e2e
+services:
+  oracle:
+    image: gvenzl/oracle-free:23-slim-faststart
+    environment:
+      ORACLE_PASSWORD: e2e_sys_pw
+      APP_USER: dbridge_e2e
+      APP_USER_PASSWORD: e2e_app_pw
+    ports:
+      - "127.0.0.1:15210:1521"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 20s
+  ssh:
+    image: linuxserver/openssh-server:latest
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      USER_NAME: e2e
+      USER_PASSWORD: e2e_ssh_pw
+      PASSWORD_ACCESS: "true"
+      SUDO_ACCESS: "false"
+    ports:
+      - "127.0.0.1:12222:2222"
