@@ -73,7 +73,10 @@ func hookOwned(content string) bool {
 		return false
 	}
 	e := cfg.Hooks.SessionStart[0]
-	return e.Type == "command" && strings.HasSuffix(e.Command, " hook") && (e.TimeoutSec == 0 || e.TimeoutSec == 10)
+	// Only the exact generated shape (`'<path>' hook`, timeout 10) is owned;
+	// a loosely similar user hook stays classified as modified.
+	return e.Type == "command" && e.TimeoutSec == 10 &&
+		strings.HasPrefix(e.Command, "'") && strings.HasSuffix(e.Command, "' hook")
 }
 
 func executablePath() (string, error) {

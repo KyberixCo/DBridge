@@ -29,14 +29,17 @@ func TestHookCLIAdvisorySessionStart(t *testing.T) {
 	for _, input := range []string{
 		`{"sessionId":"s1","timestamp":1700000000000,"cwd":"/work","source":"startup"}`,
 		`{"hook_event_name":"SessionStart","session_id":"s1","timestamp":"2026-01-01T00:00:00Z","cwd":"/work","source":"new"}`,
+		`{"HookEventName":"SessionStart","SessionId":"s1","Cwd":"/work"}`,
+		`{"hookEventName":"sessionStart","cwd":"/work","source":"resume"}`,
 	} {
 		code, decoded, raw := runHook(t, input, noStore)
-		text, _ := decoded["additionalContext"].(string)
-		if code != 0 || !strings.Contains(text, "hardening_get_rules") || !strings.Contains(text, "mem_context") {
+		specific, _ := decoded["hookSpecificOutput"].(map[string]any)
+		text, _ := specific["additionalContext"].(string)
+		if code != 0 || specific["hookEventName"] != "SessionStart" || !strings.Contains(text, "hardening_get_rules") || !strings.Contains(text, "mem_context") {
 			t.Fatalf("sessionStart hook must only add advisory context: code=%d %s", code, raw)
 		}
-		if strings.Contains(raw, "permissionDecision") || strings.Contains(raw, "decision") {
-			t.Fatalf("advisory hook must not decide permissions: %s", raw)
+		if _, top := decoded["additionalContext"]; top || strings.Contains(raw, "permissionDecision") || strings.Contains(raw, "decision") {
+			t.Fatalf("advisory hook must use hookSpecificOutput only and never decide permissions: %s", raw)
 		}
 	}
 }
@@ -59,7 +62,8 @@ func TestHookCLIProjectsAndOtherEvents(t *testing.T) {
 	store.Close()
 
 	code, decoded, raw := runHook(t, `{"sessionId":"s1","timestamp":1,"cwd":"`+filepath.ToSlash(filepath.Join(projectRoot, "sub"))+`","source":"startup"}`, open)
-	text, _ := decoded["additionalContext"].(string)
+	specific, _ := decoded["hookSpecificOutput"].(map[string]any)
+	text, _ := specific["additionalContext"].(string)
 	if code != 0 || !strings.Contains(text, "Shop") {
 		t.Fatalf("expected project name in advisory context: %s", raw)
 	}
@@ -67,6 +71,7 @@ func TestHookCLIProjectsAndOtherEvents(t *testing.T) {
 		`{"sessionId":"s1","timestamp":1,"cwd":"` + filepath.ToSlash(projectRoot) + `","toolName":"bash","toolArgs":{}}`,
 		`{"hook_event_name":"PreToolUse","session_id":"s1","tool_name":"Bash","tool_input":[]}`,
 		`{"hook_event_name":"SessionEnd","reason":"complete"}`,
+		`{"HookEventName":"SessionEnd","Cwd":"/work","Source":"startup"}`,
 		`not json`,
 		``,
 	} {

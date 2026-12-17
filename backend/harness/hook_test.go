@@ -94,7 +94,7 @@ func TestCopilotHookLifecycleOutdatedModifiedAndRemoval(t *testing.T) {
 	}
 
 	// Any other file at the hook path is unmanaged: kept on sync, force and uninstall.
-	custom := []byte(`{"version":1,"hooks":{}}`)
+	custom := []byte(`{"version":1,"hooks":{"sessionStart":[{"type":"command","command":"my-script hook"}]}}`)
 	if err := os.WriteFile(path, custom, 0o644); err != nil {
 		t.Fatal(err)
 	}
