@@ -1,0 +1,274 @@
+package harness
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"oramcp/backend/hardening"
+)
+
+type fixture struct {
+	store   *hardening.Store
+	project hardening.Workspace
+	master  string // project root (not a repository)
+	api     string // repository below master
+	web     string // repository below master
+}
+
+func mkdirs(t *testing.T, paths ...string) {
+	t.Helper()
+	for _, p := range paths {
+		if err := os.MkdirAll(p, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func newFixture(t *testing.T) fixture {
+	t.Helper()
+	base := t.TempDir()
+	st, err := hardening.Open(filepath.Join(base, "hardening.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	master := filepath.Join(base, "master")
+	api := filepath.Join(master, "services", "api")
+	web := filepath.Join(master, "web")
+	mkdirs(t, filepath.Join(api, ".git", "info"), filepath.Join(web, ".git", "info"), filepath.Join(master, "node_modules", "dep", ".git"))
+	ws, err := st.SaveWorkspace(hardening.Workspace{Name: "Shop", Roots: []string{master}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustRule := func(r hardening.Rule) {
+		t.Helper()
+		r.Enabled = true
+		if _, err := st.SaveRule(r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustRule(hardening.Rule{Scope: hardening.ScopeGlobal, Title: "No secrets in code", Content: "Never commit credentials.", Severity: hardening.SeverityMust})
+	mustRule(hardening.Rule{Scope: hardening.ScopeWorkspace, WorkspaceID: ws.ID, Title: "Use conventional commits", Content: "feat/fix/chore.", Severity: hardening.SeverityShould})
+	mustRule(hardening.Rule{Scope: hardening.ScopePath, Path: api, Title: "API handlers validate input", Content: "Validate every request body.", Severity: hardening.SeverityMust})
+	return fixture{store: st, project: ws, master: master, api: api, web: web}
+}
+
+func read(t *testing.T, p string) string {
+	t.Helper()
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func byPath(fs []FileStatus) map[string]FileStatus {
+	m := map[string]FileStatus{}
+	for _, f := range fs {
+		m[f.Path] = f
+	}
+	return m
+}
+
+func TestSyncWritesWorkspaceAndRepoLevels(t *testing.T) {
+	f := newFixture(t)
+	res, err := Sync(f.project, f.store, DefaultSettings(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := byPath(res)
+	rootFile := filepath.Join(f.master, ".github", "copilot-instructions.md")
+	apiFile := filepath.Join(f.api, ".github", "copilot-instructions.md")
+	webFile := filepath.Join(f.web, ".github", "copilot-instructions.md")
+	apiRules := filepath.Join(f.master, ".github", "instructions", "dbridge-repo-services-api.instructions.md")
+	for _, p := range []string{rootFile, apiFile, webFile, apiRules} {
+		if got[p].Action != ActionWritten {
+			t.Fatalf("%s: action %q, want written (all: %+v)", p, got[p].Action, res)
+		}
+	}
+	if _, ok := got[filepath.Join(f.master, ".github", "instructions", "dbridge-repo-web.instructions.md")]; ok {
+		t.Fatal("web has no extra rules; no repository instructions file expected")
+	}
+	if _, ok := got[filepath.Join(f.master, "node_modules", "dep", ".github", "copilot-instructions.md")]; ok {
+		t.Fatal("repositories inside node_modules must be skipped")
+	}
+
+	root := read(t, rootFile)
+	for _, want := range []string{"governed by DBridge", "mandatory", "hardening_get_rules", "DBridge exemption", "`services/api`", "`web`", "No secrets in code"} {
+		if !strings.Contains(root, want) {
+			t.Errorf("workspace contract lacks %q:\n%s", want, root)
+		}
+	}
+	if strings.Contains(root, "API handlers validate input") {
+		t.Error("path rule of a repository must not appear in the workspace snapshot")
+	}
+	if !strings.Contains(read(t, apiFile), "API handlers validate input") {
+		t.Error("repo-level contract must embed the repository's MUST rules")
+	}
+	rules := read(t, apiRules)
+	if !strings.HasPrefix(rules, "---\napplyTo: \"services/api/**\"\n---\n") || !strings.Contains(rules, "API handlers validate input") || strings.Contains(rules, "No secrets in code") {
+		t.Errorf("repository instructions must target its folder and hold only its extra rules:\n%s", rules)
+	}
+	if ex := read(t, filepath.Join(f.api, ".git", "info", "exclude")); !strings.Contains(ex, "/.github/copilot-instructions.md\n") {
+		t.Errorf("local-only must exclude the written file, exclude=%q", ex)
+	}
+
+	again, _ := Sync(f.project, f.store, DefaultSettings(), false)
+	for _, r := range again {
+		if r.Action != ActionNone || r.Status != StatusCurrent {
+			t.Fatalf("second sync must be a no-op, got %+v", r)
+		}
+	}
+}
+
+func TestSyncPreservesUserContentAndDetectsDrift(t *testing.T) {
+	f := newFixture(t)
+	rootFile := filepath.Join(f.master, ".github", "copilot-instructions.md")
+	mkdirs(t, filepath.Dir(rootFile))
+	if err := os.WriteFile(rootFile, []byte("# Team notes\nUse tabs.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Sync(f.project, f.store, DefaultSettings(), false); err != nil {
+		t.Fatal(err)
+	}
+	content := read(t, rootFile)
+	if !strings.HasPrefix(content, beginPrefix) || !strings.HasSuffix(content, "# Team notes\nUse tabs.\n") {
+		t.Fatalf("contract must be prepended and user content kept:\n%s", content)
+	}
+
+	// A rule change makes the block outdated.
+	if _, err := f.store.SaveRule(hardening.Rule{Scope: hardening.ScopeGlobal, Title: "Run the linter", Content: "make lint", Severity: hardening.SeverityMust, Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := Status(f.project, f.store, DefaultSettings())
+	if s := byPath(st)[rootFile].Status; s != StatusOutdated {
+		t.Fatalf("status %q, want outdated", s)
+	}
+
+	// A hand edit inside the block is kept unless forced.
+	edited := strings.Replace(read(t, rootFile), "governed by DBridge", "governed by me", 1)
+	if err := os.WriteFile(rootFile, []byte(edited), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, _ := Sync(f.project, f.store, DefaultSettings(), false)
+	if r := byPath(res)[rootFile]; r.Status != StatusModified || r.Action != ActionSkipped {
+		t.Fatalf("hand-edited block: %+v, want modified/skipped", r)
+	}
+	if !strings.Contains(read(t, rootFile), "governed by me") {
+		t.Fatal("unforced sync overwrote a hand edit")
+	}
+	res, _ = Sync(f.project, f.store, DefaultSettings(), true)
+	if r := byPath(res)[rootFile]; r.Action != ActionWritten || !strings.Contains(read(t, rootFile), "Run the linter") {
+		t.Fatalf("forced sync: %+v", r)
+	}
+}
+
+func TestUninstallRemovesOnlyDBridgeContent(t *testing.T) {
+	f := newFixture(t)
+	rootFile := filepath.Join(f.master, ".github", "copilot-instructions.md")
+	mkdirs(t, filepath.Dir(rootFile))
+	if err := os.WriteFile(rootFile, []byte("# Team notes\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := DefaultSettings()
+	s.Targets.AgentsMD = true
+	if _, err := Sync(f.project, f.store, s, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Uninstall(f.project, f.store, DefaultSettings(), false); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, rootFile); got != "# Team notes\n" {
+		t.Fatalf("user content must survive uninstall, got %q", got)
+	}
+	for _, p := range []string{
+		filepath.Join(f.api, ".github"),
+		filepath.Join(f.api, "AGENTS.md"),
+		filepath.Join(f.master, "AGENTS.md"),
+		filepath.Join(f.master, ".github", "instructions"),
+	} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Errorf("%s should be removed (err=%v)", p, err)
+		}
+	}
+	if _, err := os.Stat(f.api); err != nil {
+		t.Fatal("repository folder must never be removed")
+	}
+	if ex := read(t, filepath.Join(f.api, ".git", "info", "exclude")); strings.Contains(ex, "copilot-instructions") {
+		t.Errorf("exclude entries must be removed, got %q", ex)
+	}
+}
+
+func TestStaleRepoRulesAreRemoved(t *testing.T) {
+	f := newFixture(t)
+	if _, err := Sync(f.project, f.store, DefaultSettings(), false); err != nil {
+		t.Fatal(err)
+	}
+	apiRules := filepath.Join(f.master, ".github", "instructions", "dbridge-repo-services-api.instructions.md")
+	rules, _ := f.store.ListRules(hardening.RuleFilter{Scope: hardening.ScopePath})
+	for _, r := range rules {
+		if err := f.store.DeleteRule(r.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res, err := Sync(f.project, f.store, DefaultSettings(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := byPath(res)[apiRules]; r.Action != ActionRemoved {
+		t.Fatalf("stale repository instructions: %+v", r)
+	}
+	if _, err := os.Stat(apiRules); !os.IsNotExist(err) {
+		t.Fatal("stale file still present")
+	}
+}
+
+func TestRootThatIsARepoGetsCombinedBlock(t *testing.T) {
+	f := newFixture(t)
+	mkdirs(t, filepath.Join(f.master, ".git", "info"))
+	res, err := Sync(f.project, f.store, DefaultSettings(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := byPath(res)[filepath.Join(f.master, ".github", "copilot-instructions.md")]
+	if r.Level != LevelWorkspaceRepo {
+		t.Fatalf("level %q, want %q", r.Level, LevelWorkspaceRepo)
+	}
+	if ex := read(t, filepath.Join(f.master, ".git", "info", "exclude")); !strings.Contains(ex, "/.github/instructions/dbridge-repo-services-api.instructions.md") {
+		t.Errorf("files in a repository root are excluded locally, got %q", ex)
+	}
+}
+
+func TestMethodologyTogglesShapeContract(t *testing.T) {
+	s := DefaultSettings()
+	s.Methodology = Methodology{}
+	s.EmbedMustRules = false
+	s.Exemption = "Only shell one-liners."
+	body := renderContract(contractInput{Level: LevelWorkspace, ProjectName: "P", Settings: s})
+	for _, absent := range []string{"mem_context", "Test first", "## Methodology", "MUST rules (snapshot)"} {
+		if strings.Contains(body, absent) {
+			t.Errorf("contract should not contain %q:\n%s", absent, body)
+		}
+	}
+	if !strings.Contains(body, "Only shell one-liners.") || !strings.Contains(body, "hardening_get_rules") {
+		t.Errorf("custom exemption and rules call expected:\n%s", body)
+	}
+}
+
+func TestSettingsRoundTrip(t *testing.T) {
+	f := newFixture(t)
+	s, err := LoadSettings(f.store, f.project.ID)
+	if err != nil || s != DefaultSettings() {
+		t.Fatalf("unsaved settings must be the defaults: %+v %v", s, err)
+	}
+	s.Enabled, s.Targets.AgentsMD = true, true
+	if err := SaveSettings(f.store, f.project.ID, s); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadSettings(f.store, f.project.ID)
+	if err != nil || got != s {
+		t.Fatalf("round trip: %+v %v", got, err)
+	}
+}

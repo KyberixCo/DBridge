@@ -100,6 +100,10 @@ func Open(dbPath string) (*Store, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("init hardening schema: %w", err)
 	}
+	if _, err := db.Exec(settingsSchema); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("init hardening settings: %w", err)
+	}
 	if err := migrateColumns(db); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("migrate hardening schema: %w", err)

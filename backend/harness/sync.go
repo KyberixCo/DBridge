@@ -1,0 +1,223 @@
+package harness
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"oramcp/backend/hardening"
+)
+
+// File statuses.
+const (
+	StatusMissing  = "missing"  // file or managed block absent
+	StatusCurrent  = "current"  // block matches what DBridge would write
+	StatusOutdated = "outdated" // block written by DBridge, rules or settings changed since
+	StatusModified = "modified" // block edited by hand; sync keeps it unless forced
+	StatusStale    = "stale"    // DBridge file no longer wanted (repository rules gone)
+)
+
+// Actions reported by Sync and Uninstall.
+const (
+	ActionNone    = "none"
+	ActionWritten = "written"
+	ActionRemoved = "removed"
+	ActionSkipped = "skipped" // hand-edited block left untouched
+	ActionFailed  = "failed"
+)
+
+// FileStatus describes one managed file.
+type FileStatus struct {
+	Path   string `json:"path"`
+	Kind   string `json:"kind"`
+	Level  string `json:"level"`
+	Repo   string `json:"repo"`
+	Status string `json:"status"`
+	Action string `json:"action,omitempty"`
+	Error  string `json:"error,omitempty"`
+}
+
+func statusOf(d desired) (string, string, error) {
+	content, exists, err := readFile(d.Path)
+	if err != nil {
+		return "", "", err
+	}
+	if !exists {
+		return StatusMissing, content, nil
+	}
+	b, ok := findBlock(content)
+	if !ok {
+		return StatusMissing, content, nil
+	}
+	if bodySHA(b.body) != b.sha {
+		return StatusModified, content, nil
+	}
+	if d.Body == "" { // stale file: any content is unwanted
+		return StatusStale, content, nil
+	}
+	if b.sha != bodySHA(d.Body) || (d.Whole && content != d.content()) {
+		return StatusOutdated, content, nil
+	}
+	return StatusCurrent, content, nil
+}
+
+func fileStatus(d desired, status string) FileStatus {
+	return FileStatus{Path: d.Path, Kind: d.Kind, Level: d.Level, Repo: d.Repo, Status: status}
+}
+
+// Status reports every file the harness manages for project.
+func Status(project hardening.Workspace, rules RulesSource, s Settings) ([]FileStatus, error) {
+	want, err := plan(project, rules, s)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]FileStatus, 0, len(want))
+	for _, d := range append(want, staleRepoRules(project, want)...) {
+		st, _, err := statusOf(d)
+		fs := fileStatus(d, st)
+		if err != nil {
+			fs.Status, fs.Error = StatusMissing, err.Error()
+		}
+		out = append(out, fs)
+	}
+	return out, nil
+}
+
+// Preview returns the content DBridge would write to path.
+func Preview(project hardening.Workspace, rules RulesSource, s Settings, path string) (string, error) {
+	want, err := plan(project, rules, s)
+	if err != nil {
+		return "", err
+	}
+	for _, d := range want {
+		if filepath.Clean(path) == d.Path {
+			if d.Whole {
+				return d.content(), nil
+			}
+			return renderBlock(d.Body) + "\n", nil
+		}
+	}
+	return "", fmt.Errorf("%s is not managed by the DBridge harness", path)
+}
+
+// Sync writes every missing or outdated file. Hand-edited blocks are kept
+// unless force is set. Repository instruction files no longer wanted are removed.
+func Sync(project hardening.Workspace, rules RulesSource, s Settings, force bool) ([]FileStatus, error) {
+	want, err := plan(project, rules, s)
+	if err != nil {
+		return nil, err
+	}
+	var out []FileStatus
+	for _, d := range want {
+		out = append(out, apply(d, s, force))
+	}
+	for _, d := range staleRepoRules(project, want) {
+		out = append(out, remove(d, force))
+	}
+	return out, nil
+}
+
+// Uninstall removes every DBridge block and file of project, keeping
+// hand-edited blocks unless force is set. Content outside blocks is kept.
+func Uninstall(project hardening.Workspace, rules RulesSource, s Settings, force bool) ([]FileStatus, error) {
+	all := s
+	all.Targets = Targets{CopilotInstructions: true, AgentsMD: true, RepoInstructions: true}
+	want, err := plan(project, rules, all)
+	if err != nil {
+		return nil, err
+	}
+	var out []FileStatus
+	for _, d := range append(want, staleRepoRules(project, want)...) {
+		r := remove(d, force)
+		if r.Action == ActionNone && r.Status == StatusMissing {
+			continue // never installed here
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+func apply(d desired, s Settings, force bool) FileStatus {
+	st, content, err := statusOf(d)
+	fs := fileStatus(d, st)
+	fail := func(err error) FileStatus {
+		fs.Action, fs.Error = ActionFailed, err.Error()
+		return fs
+	}
+	if err != nil {
+		return fail(err)
+	}
+	switch {
+	case st == StatusCurrent:
+		fs.Action = ActionNone
+		return fs
+	case st == StatusModified && !force:
+		fs.Action = ActionSkipped
+		return fs
+	}
+	var next string
+	if d.Whole {
+		next = d.content()
+	} else if b, ok := findBlock(content); ok {
+		next = content[:b.start] + renderBlock(d.Body) + content[b.end:]
+	} else if strings.TrimSpace(content) == "" {
+		next = renderBlock(d.Body) + "\n"
+	} else {
+		// The contract goes first so it frames the rest of the file.
+		next = renderBlock(d.Body) + "\n\n" + content
+	}
+	if err := writeAtomic(d.Path, next); err != nil {
+		return fail(err)
+	}
+	if s.LocalOnly && d.GitRoot != "" {
+		if err := addExclude(d.GitRoot, d.Path); err != nil {
+			return fail(fmt.Errorf("written, but .git/info/exclude update failed: %w", err))
+		}
+	}
+	fs.Status, fs.Action = StatusCurrent, ActionWritten
+	return fs
+}
+
+func remove(d desired, force bool) FileStatus {
+	st, content, err := statusOf(d)
+	fs := fileStatus(d, st)
+	if err != nil {
+		fs.Action, fs.Error = ActionFailed, err.Error()
+		return fs
+	}
+	if st == StatusMissing {
+		fs.Action = ActionNone
+		return fs
+	}
+	if st == StatusModified && !force {
+		fs.Action = ActionSkipped
+		return fs
+	}
+	b, _ := findBlock(content)
+	rest := content[:b.start] + strings.TrimLeft(content[b.end:], "\n")
+	if d.Whole || strings.TrimSpace(rest) == "" {
+		err = os.Remove(d.Path)
+		if err == nil {
+			// Only the .github folders DBridge may have created; never the
+			// folder that holds them.
+			switch d.Kind {
+			case KindCopilot:
+				removeEmptyDirs(filepath.Dir(d.Path), filepath.Dir(filepath.Dir(d.Path)))
+			case KindRepoRules:
+				removeEmptyDirs(filepath.Dir(d.Path), filepath.Dir(filepath.Dir(filepath.Dir(d.Path))))
+			}
+		}
+	} else {
+		err = writeAtomic(d.Path, rest)
+	}
+	if err != nil {
+		fs.Action, fs.Error = ActionFailed, err.Error()
+		return fs
+	}
+	if d.GitRoot != "" {
+		_ = removeExclude(d.GitRoot, d.Path)
+	}
+	fs.Status, fs.Action = StatusMissing, ActionRemoved
+	return fs
+}
