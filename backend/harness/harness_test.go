@@ -2,8 +2,10 @@ package harness
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -734,4 +736,118 @@ func TestLegacyAgentUpgradesOnlyWithExpectedHeader(t *testing.T) {
 		return
 	}
 	t.Fatal("agent missing from plan")
+}
+
+func TestLocalOnlyPreservesUnownedExcludeLines(t *testing.T) {
+	f := newFixture(t)
+	s := DefaultSettings()
+	p := filepath.Join(f.api, ".git", "info", "exclude")
+	const plain = "/.github/copilot-instructions.md"
+	const userContent = "# user entries\r\n" + plain + "\r\n/.cache/\r\n"
+	for _, setup := range []string{"preexisting", "added after sync"} {
+		t.Run(setup, func(t *testing.T) {
+			if setup == "preexisting" {
+				verificationWrite(t, p, userContent)
+			} else {
+				verificationWrite(t, p, "# user entries\r\n/.cache/\r\n")
+			}
+			verificationSync(t, f, s)
+			before := read(t, p)
+			verificationSync(t, f, s)
+			if before != read(t, p) {
+				t.Fatal("applying local-only twice changed exclude")
+			}
+			want := userContent
+			if setup == "added after sync" {
+				raw, err := os.ReadFile(p)
+				if err != nil {
+					t.Fatal(err)
+				}
+				verificationWrite(t, p, string(raw)+plain+"\r\n")
+				want = "# user entries\r\n/.cache/\r\n" + plain + "\r\n"
+			}
+			if _, err := Uninstall(f.project, f.store, s, false); err != nil {
+				t.Fatal(err)
+			}
+			got, err := os.ReadFile(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(got) != want {
+				t.Fatalf("exclude after uninstall = %q, want user lines %q", got, want)
+			}
+		})
+	}
+}
+
+func TestExcludeMatchesLiteralPathInGit(t *testing.T) {
+	if testing.Short() || runtime.GOOS == "windows" {
+		t.Skip("requires Git and Unix filenames")
+	}
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("git unavailable:", err)
+	}
+	root := t.TempDir()
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_TEMPLATE_DIR", "")
+	run := func(args ...string) int {
+		t.Helper()
+		cmd := exec.Command(git, args...)
+		cmd.Dir = root
+		out, err := cmd.CombinedOutput()
+		if err == nil {
+			return 0
+		}
+		if exit, ok := err.(*exec.ExitError); ok && args[0] == "check-ignore" {
+			return exit.ExitCode()
+		}
+		t.Fatalf("git %v: %v: %s", args, err, out)
+		return -1
+	}
+	run("init", "-q")
+	const literal = `#!a[bc]*?\ file `
+	target := filepath.Join(root, literal)
+	if err := addExclude(root, target); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		name string
+		code int
+	}{{literal, 0}, {`#!ab-any-x file`, 1}, {strings.TrimSuffix(literal, " "), 1}} {
+		if code := run("check-ignore", "--no-index", "-q", "--", tt.name); code != tt.code {
+			t.Errorf("check-ignore %q exit %d, want %d", tt.name, code, tt.code)
+		}
+	}
+	if err := removeExclude(root, target); err != nil {
+		t.Fatal(err)
+	}
+	if code := run("check-ignore", "--no-index", "-q", "--", literal); code != 1 {
+		t.Fatalf("removed exclusion still applies: git exit %d", code)
+	}
+}
+
+func TestApplyToEscapesFolderNames(t *testing.T) {
+	f := newFixture(t)
+	repoName := "#!a[b],{c}'"
+	want := `#!a[[]b[]][,][{]{,}c[}]'/**`
+	if runtime.GOOS != "windows" {
+		repoName += `*?"`
+		want = `#!a[[]b[]][,][{]{,}c[}]'[*][?]\"/**`
+	}
+	repo := filepath.Join(f.master, "services", repoName)
+	mkdirs(t, filepath.Join(repo, ".git", "info"))
+	if _, err := f.store.SaveRule(hardening.Rule{
+		Scope: hardening.ScopePath, Path: repo, Title: "Scope this rule", Content: "A rule only for this repository.",
+		Severity: hardening.SeverityMust, Enabled: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	p := repoRulesPath(f.master, "services/"+repoName)
+	verificationSync(t, f, DefaultSettings())
+	got := read(t, p)
+	if !strings.HasPrefix(got, "---\napplyTo: \"services/"+want+"\"\n---\n") {
+		t.Fatalf("applyTo must target the literal repository path: %q", strings.SplitN(got, "\n", 3)[1])
+	}
 }

@@ -36,12 +36,27 @@ func gitDir(root string) (string, error) {
 	return filepath.Clean(dir), nil
 }
 
+const excludeMarker = "# dbridge:harness:exclude "
+
 func excludeLine(root, path string) (string, bool) {
 	rel, err := filepath.Rel(root, path)
-	if err != nil || strings.HasPrefix(rel, "..") {
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) ||
+		strings.ContainsAny(rel, "\r\n") {
 		return "", false
 	}
-	return "/" + filepath.ToSlash(rel), true
+	var line strings.Builder
+	line.WriteByte('/')
+	for _, r := range filepath.ToSlash(rel) {
+		if strings.ContainsRune(`\[]*?#! `, r) {
+			line.WriteByte('\\')
+		}
+		line.WriteRune(r)
+	}
+	return line.String(), true
+}
+
+func excludeLineText(line string) string {
+	return strings.TrimSuffix(strings.TrimSuffix(line, "\n"), "\r")
 }
 
 func addExclude(root, path string) error {
@@ -54,19 +69,26 @@ func addExclude(root, path string) error {
 		return err
 	}
 	file := filepath.Join(dir, "info", "exclude")
-	content, _, err := readFile(file)
-	if err != nil {
+	data, err := os.ReadFile(file)
+	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	for _, l := range strings.Split(content, "\n") {
-		if strings.TrimSpace(l) == line {
+	content := string(data)
+	for _, l := range strings.SplitAfter(content, "\n") {
+		if excludeLineText(l) == line {
+			// A pre-existing literal line (including a legacy DBridge
+			// line) is already effective. Never claim ownership of it.
 			return nil
 		}
 	}
-	if content != "" && !strings.HasSuffix(content, "\n") {
-		content += "\n"
+	eol := "\n"
+	if strings.Contains(content, "\r\n") {
+		eol = "\r\n"
 	}
-	return writeAtomic(file, content+line+"\n")
+	if content != "" && !strings.HasSuffix(content, "\n") {
+		content += eol
+	}
+	return writeContent(file, content+excludeMarker+line+eol+line+eol, false)
 }
 
 func removeExclude(root, path string) error {
@@ -79,22 +101,25 @@ func removeExclude(root, path string) error {
 		return err
 	}
 	file := filepath.Join(dir, "info", "exclude")
-	content, exists, err := readFile(file)
-	if err != nil || !exists {
-		return err
-	}
-	lines := strings.Split(content, "\n")
-	kept := lines[:0]
-	changed := false
-	for _, l := range lines {
-		if strings.TrimSpace(l) == line {
-			changed = true
-			continue
-		}
-		kept = append(kept, l)
-	}
-	if !changed {
+	data, err := os.ReadFile(file)
+	if os.IsNotExist(err) {
 		return nil
 	}
-	return writeAtomic(file, strings.Join(kept, "\n"))
+	if err != nil {
+		return err
+	}
+	lines := strings.SplitAfter(string(data), "\n")
+	kept := lines[:0]
+	for i := 0; i < len(lines); i++ {
+		if excludeLineText(lines[i]) == excludeMarker+line && i+1 < len(lines) &&
+			excludeLineText(lines[i+1]) == line {
+			i++
+			continue
+		}
+		kept = append(kept, lines[i])
+	}
+	if len(kept) == len(lines) {
+		return nil
+	}
+	return writeContent(file, strings.Join(kept, ""), false)
 }

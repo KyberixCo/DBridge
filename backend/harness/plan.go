@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"oramcp/backend/hardening"
@@ -103,6 +104,27 @@ func repoRulesPath(root, rel string) string {
 	return filepath.Join(root, ".github", "instructions", "dbridge-repo-"+repoSlug(rel)+".instructions.md")
 }
 
+// applyTo escapes the repository path for VS Code globs before quoting it as YAML.
+func applyTo(rel string) string {
+	var glob strings.Builder
+	for _, r := range rel {
+		switch r {
+		case '{':
+			// The VS Code glob splitter tracks braces even inside a
+			// character class. An empty alternation closes that state
+			// without matching an extra character.
+			glob.WriteString("[{]{,}")
+		case '}', '[', ']', '*', '?', ',', ' ':
+			glob.WriteByte('[')
+			glob.WriteRune(r)
+			glob.WriteByte(']')
+		default:
+			glob.WriteRune(r)
+		}
+	}
+	return strconv.Quote(glob.String() + "/**")
+}
+
 func contractFiles(dir, gitRoot, level, repo string, in contractInput) []desired {
 	t := in.Settings.Targets
 	body := renderContract(in)
@@ -163,7 +185,7 @@ func plan(project hardening.Workspace, rules RulesSource, s Settings) ([]desired
 				if extra := extraRules(rootEff.Rules, repoEff.Rules); len(extra) > 0 {
 					out = append(out, desired{
 						Path: repoRulesPath(root, rel), Kind: KindRepoRules, Level: LevelWorkspace, Repo: rel, GitRoot: gitRoot, Whole: true,
-						Prefix: "---\napplyTo: \"" + rel + "/**\"\n---\n",
+						Prefix: "---\napplyTo: " + applyTo(rel) + "\n---\n",
 						Body:   renderRepoRules(project.Name, rel, extra),
 					})
 				}
