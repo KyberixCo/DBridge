@@ -6,6 +6,7 @@ import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { InlineError, InfoRow } from '../ui/form';
 import { useI18n } from '../../i18n/LanguageContext';
+import { errorText } from '../ui/errorText';
 import { ConnectionFields, blankConnection, patchConnection } from './ConnectionFields';
 import { ConnectionImport, ImportSource } from './ConnectionImport';
 import { TestBanner } from './TestBanner';
@@ -51,7 +52,7 @@ export const DatabaseWizard: React.FC<Props> = ({ onClose, onSave }) => {
     try {
       setResult(await TestConnection(form));
     } catch (err: any) {
-      setError(err?.message || String(err));
+      setError(errorText(err, t));
     } finally {
       setTesting(false);
     }
@@ -64,7 +65,7 @@ export const DatabaseWizard: React.FC<Props> = ({ onClose, onSave }) => {
       await onSave(form);
       onClose();
     } catch (err: any) {
-      setError(err?.message || String(err));
+      setError(errorText(err, t));
     } finally {
       setSaving(false);
     }

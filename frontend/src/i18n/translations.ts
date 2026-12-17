@@ -18,6 +18,7 @@ export interface Translations {
     clear: string;
     copy: string;
     copied: string;
+    keychainError: string;
     close: string;
     all: string;
   };
@@ -440,8 +441,10 @@ export interface Translations {
     testBtn: string;
     testing: string;
     trustBtn: string;
-    trustConfirm: (fp: string) => string;
+    trustConfirm: (fp: string, keyFile: string) => string;
     mismatchWarning: string;
+    verifyHostKeyHint: string;
+    connectedTrusted: string;
     knownHostsMatch: string;
     knownHostsNoMatch: string;
     confirmDelete: string;
@@ -532,6 +535,7 @@ export const translations: Record<Language, Translations> = {
       clear: 'CLEAR',
       copy: 'COPY',
       copied: 'COPIED',
+      keychainError: 'The operating system vault could not store or read the secret. Unlock your keychain (macOS Keychain or Windows Credential Manager) and allow access when the system asks, then try again.',
       close: 'CLOSE',
       all: 'ALL',
     },
@@ -954,7 +958,9 @@ export const translations: Record<Language, Translations> = {
       testBtn: 'TEST',
       testing: 'TESTING...',
       trustBtn: 'TRUST THIS FINGERPRINT',
-      trustConfirm: (fp) => `Only trust this key if it matches the server's real fingerprint (e.g. ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub on the server):\n\n${fp}\n\nTrust it?`,
+      trustConfirm: (fp, keyFile) => `Only trust this key if it matches the server's real fingerprint (e.g. ssh-keygen -lf ${keyFile} on the server):\n\n${fp}\n\nTrust it?`,
+      verifyHostKeyHint: 'Host reachable. Verify this fingerprint out of band and trust it before credentials are sent.',
+      connectedTrusted: 'Connected and authenticated; the host key matches the pinned fingerprint.',
       mismatchWarning: 'HOST KEY CHANGED. The server presented a different key than the pinned one. Do not trust it unless the server was legitimately reinstalled.',
       knownHostsMatch: 'Matches ~/.ssh/known_hosts',
       knownHostsNoMatch: 'Not in ~/.ssh/known_hosts',
@@ -1044,6 +1050,7 @@ export const translations: Record<Language, Translations> = {
       clear: 'LIMPIAR',
       copy: 'COPIAR',
       copied: 'COPIADO',
+      keychainError: 'El almacén seguro del sistema no pudo guardar o leer el secreto. Desbloquea tu llavero (Llavero de macOS o Administrador de credenciales de Windows) y permite el acceso cuando el sistema lo pida; luego inténtalo de nuevo.',
       close: 'CERRAR',
       all: 'TODOS',
     },
@@ -1466,7 +1473,9 @@ export const translations: Record<Language, Translations> = {
       testBtn: 'PROBAR',
       testing: 'PROBANDO...',
       trustBtn: 'CONFIAR EN ESTA HUELLA',
-      trustConfirm: (fp) => `Confía en esta clave solo si coincide con la huella real del servidor (p. ej. ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub en el servidor):\n\n${fp}\n\n¿Confiar?`,
+      trustConfirm: (fp, keyFile) => `Confía en esta clave solo si coincide con la huella real del servidor (p. ej. ssh-keygen -lf ${keyFile} en el servidor):\n\n${fp}\n\n¿Confiar?`,
+      verifyHostKeyHint: 'Host accesible. Verifica esta huella por otro canal y confía en ella antes de enviar credenciales.',
+      connectedTrusted: 'Conectado y autenticado; la clave del host coincide con la huella fijada.',
       mismatchWarning: 'LA CLAVE DEL HOST CAMBIÓ. El servidor presentó una clave distinta a la fijada. No confíes salvo que el servidor se haya reinstalado legítimamente.',
       knownHostsMatch: 'Coincide con ~/.ssh/known_hosts',
       knownHostsNoMatch: 'No está en ~/.ssh/known_hosts',

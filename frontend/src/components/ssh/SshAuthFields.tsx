@@ -6,6 +6,7 @@ import { Field, SectionLabel, inputClass, textareaClass } from '../ui/form';
 import { Segmented } from '../ui/Segmented';
 import { Button } from '../ui/Button';
 import { useI18n } from '../../i18n/LanguageContext';
+import { errorText } from '../ui/errorText';
 
 interface CommonProps {
   form: models.SSHProfile;
@@ -56,7 +57,7 @@ export const SshAuthFields: React.FC<AuthProps> = ({ form, onChange, staged, onS
         onChange({ privateKey: '' });
       }
     } catch (err: any) {
-      onError(err?.message || String(err));
+      onError(errorText(err, t));
     }
   };
 

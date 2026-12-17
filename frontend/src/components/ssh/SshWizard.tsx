@@ -5,6 +5,7 @@ import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { InlineError, InfoRow } from '../ui/form';
 import { useI18n } from '../../i18n/LanguageContext';
+import { errorText } from '../ui/errorText';
 import { SshConnectionFields, SshAuthFields } from './SshAuthFields';
 import { SshPolicyEditor } from './SshPolicyEditor';
 import { blankSsh, patchSsh, sshPayload } from './sshModel';
@@ -58,7 +59,7 @@ export const SshWizard: React.FC<Props> = ({ onClose, onSave, onCreated }) => {
       if (saved) onCreated(saved);
       onClose();
     } catch (err: any) {
-      setError(err?.message || String(err));
+      setError(errorText(err, t));
     } finally {
       setSaving(false);
     }

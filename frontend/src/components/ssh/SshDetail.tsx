@@ -8,12 +8,13 @@ import { StatusPill } from '../ui/StatusPill';
 import { InfoRow, InlineError, SectionLabel, Checkbox } from '../ui/form';
 import { useConfirm } from '../ui/ConfirmDialog';
 import { useI18n } from '../../i18n/LanguageContext';
+import { errorText } from '../ui/errorText';
 import { formatDate } from '../memory/ui';
 import { SshConnectionFields, SshAuthFields } from './SshAuthFields';
 import { SshPolicyEditor } from './SshPolicyEditor';
 import { SshTestBanner } from './SshTestBanner';
 import { VisibilityBlock } from '../projects/VisibilityBlock';
-import { auditMatchesHost, patchSsh, sshPayload } from './sshModel';
+import { auditMatchesHost, hostKeyFile, patchSsh, sshPayload } from './sshModel';
 
 interface Props {
   profile: models.SSHProfile;
@@ -47,7 +48,7 @@ export const SshDetail: React.FC<Props> = ({ profile, auditLogs, autoTest, onSav
     setStaged(null);
   }, [profile]);
 
-  const message = (err: any) => err?.message || String(err);
+  const message = (err: any) => errorText(err, t);
 
   const runTest = async (p: models.SSHProfile = profile) => {
     setTesting(true);
@@ -72,7 +73,7 @@ export const SshDetail: React.FC<Props> = ({ profile, auditLogs, autoTest, onSav
     if (!result) return;
     const ok = await confirm({
       title: t.ssh.trustBtn,
-      message: t.ssh.trustConfirm(result.hostKeyFingerprint),
+      message: t.ssh.trustConfirm(result.hostKeyFingerprint, hostKeyFile(result.hostKeyAlgorithm)),
       confirmLabel: t.ssh.trustBtn,
     });
     if (!ok) return;
@@ -140,8 +141,8 @@ export const SshDetail: React.FC<Props> = ({ profile, auditLogs, autoTest, onSav
 
   return (
     <div className="space-y-5">
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <div className="min-w-0 flex-1 basis-[14rem]">
           <div className="flex items-center gap-2">
             <h3 className="text-base font-black font-mono text-fg truncate">{profile.name}</h3>
             <StatusPill tone={mode === 'full' ? 'danger' : mode === 'allowlist' ? 'info' : 'ok'}>{modeLabel}</StatusPill>

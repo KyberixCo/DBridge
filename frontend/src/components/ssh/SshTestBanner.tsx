@@ -32,7 +32,7 @@ export const SshTestBanner: React.FC<Props> = ({ result, onTrust }) => {
         </span>
         <span className="text-[10px] opacity-70">{result.latencyMs}ms</span>
       </div>
-      <div className="text-[11px] text-fg/80 break-words">{mismatch ? t.ssh.mismatchWarning : result.message}</div>
+      <div className="text-[11px] text-fg/80 break-words">{mismatch ? t.ssh.mismatchWarning : unknown ? t.ssh.verifyHostKeyHint : result.success ? t.ssh.connectedTrusted : result.message}</div>
       {result.hostKeyFingerprint && result.hostKeyStatus !== 'trusted' && (
         <div className="space-y-1.5 pt-1">
           <div className="text-[10px] text-fg break-all select-all">

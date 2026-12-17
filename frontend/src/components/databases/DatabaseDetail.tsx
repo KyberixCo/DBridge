@@ -8,6 +8,7 @@ import { StatusPill } from '../ui/StatusPill';
 import { InfoRow, InlineError, SectionLabel } from '../ui/form';
 import { useConfirm } from '../ui/ConfirmDialog';
 import { useI18n } from '../../i18n/LanguageContext';
+import { errorText } from '../ui/errorText';
 import { ConnectionFields, patchConnection } from './ConnectionFields';
 import { TestBanner, failedTest } from './TestBanner';
 import { VisibilityBlock } from '../projects/VisibilityBlock';
@@ -79,7 +80,7 @@ export const DatabaseDetail: React.FC<Props> = ({
     try {
       await onSave(draft);
     } catch (err: any) {
-      setError(err?.message || String(err));
+      setError(errorText(err, t));
     } finally {
       setSaving(false);
     }
@@ -107,13 +108,13 @@ export const DatabaseDetail: React.FC<Props> = ({
 
   return (
     <div className="space-y-5">
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <div className="min-w-0 flex-1 basis-[14rem]">
           <div className="flex items-center gap-2">
             <h3 className="text-base font-black font-mono text-fg truncate">{connection.name}</h3>
             {isActive && <StatusPill tone="ok">{t.common.active}</StatusPill>}
           </div>
-          <p className="text-xs font-mono text-fg-subtle mt-0.5">
+          <p className="text-xs font-mono text-fg-subtle mt-0.5 truncate">
             {connection.username}@{connection.host}:{connection.port}
           </p>
         </div>

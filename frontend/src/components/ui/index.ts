@@ -9,3 +9,4 @@ export * from './StatusPill';
 export * from './ConfirmDialog';
 export * from './Menu';
 export * from './Segmented';
+export * from './errorText';

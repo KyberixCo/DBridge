@@ -73,8 +73,8 @@ export const ProjectDetail: React.FC<Props> = ({
 
   return (
     <div className="space-y-5">
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <div className="min-w-0 flex-1 basis-[14rem]">
           <div className="flex items-center gap-2">
             <h3 className="text-base font-black font-mono text-fg truncate">{project.name}</h3>
             {isCurrent && <StatusPill tone="ok">{c.currentContext}</StatusPill>}

@@ -136,7 +136,7 @@ export const RulesSection: React.FC<Props> = ({ workspaces, reloadKey, fixedWork
           <tbody>
             {rules.map((r) => (
               <tr key={r.id} className={`border-b border-border-subtle hover:bg-surface-3 ${r.enabled ? '' : 'opacity-50'}`}>
-                <td className="px-3 py-2"><SeverityBadge severity={r.severity} /></td>
+                <td className="px-3 py-2 whitespace-nowrap"><SeverityBadge severity={r.severity} /></td>
                 <td className="px-3 py-2 text-fg">{r.title}</td>
                 <td className="px-3 py-2 text-fg-muted break-all">{source(r)}</td>
                 <td className="px-3 py-2 text-fg-muted">{r.category || '—'}</td>
