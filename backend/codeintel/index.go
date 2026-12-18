@@ -50,7 +50,10 @@ type SkippedSource struct {
 	Reason string `json:"reason"`
 }
 
-var errParserLimit = errors.New("parser resource limit")
+var (
+	errParserLimit  = errors.New("parser resource limit")
+	errParserSyntax = errors.New("parser syntax error")
+)
 
 type extract func(string, []byte) ([]Symbol, []Reference, error)
 
@@ -108,11 +111,14 @@ func build(ctx context.Context, repository fs.FS, parserFor func(string) extract
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if errors.Is(err, errParserLimit) {
+		switch {
+		case errors.Is(err, errParserLimit):
 			index.skipped = append(index.skipped, SkippedSource{Path: name, Reason: "parser_resource_limit"})
 			return nil
-		}
-		if err != nil {
+		case errors.Is(err, errParserSyntax):
+			index.skipped = append(index.skipped, SkippedSource{Path: name, Reason: "syntax_error"})
+			return nil
+		case err != nil:
 			return fmt.Errorf("index %s: %w", name, err)
 		}
 		index.symbols = append(index.symbols, symbols...)
@@ -141,7 +147,7 @@ func parserFor(name string) extract {
 	return treeParserFor(path.Ext(name))
 }
 
-// SkippedSources returns a copy of the omissions caused by per-file limits.
+// SkippedSources returns a copy of the omissions reported by per-file parsing.
 func (i *Index) SkippedSources() []SkippedSource {
 	return slices.Clone(i.skipped)
 }

@@ -5,34 +5,54 @@ package codeintel
 import (
 	"errors"
 	"fmt"
+	"strings"
+	"unicode"
 
 	ts "github.com/odvcencio/gotreesitter"
+	"github.com/odvcencio/gotreesitter/grammars/bash"
 	"github.com/odvcencio/gotreesitter/grammars/java"
 	"github.com/odvcencio/gotreesitter/grammars/javascript"
+	"github.com/odvcencio/gotreesitter/grammars/powershell"
+	"github.com/odvcencio/gotreesitter/grammars/python"
+	"github.com/odvcencio/gotreesitter/grammars/sql"
+	"github.com/odvcencio/gotreesitter/grammars/tsx"
+	"github.com/odvcencio/gotreesitter/grammars/typescript"
 )
 
 func treeParserFor(extension string) extract {
+	var dialect treeDialect
 	switch extension {
 	case ".java":
-		return extractJava
+		dialect = treeDialect{"java", java.Language}
 	case ".js", ".mjs", ".cjs", ".jsx":
-		return extractJavaScript
+		dialect = treeDialect{"javascript", javascript.Language}
+	case ".ts", ".mts", ".cts":
+		dialect = treeDialect{"typescript", typescript.Language}
+	case ".tsx":
+		dialect = treeDialect{"typescript", tsx.Language}
+	case ".sh", ".bash":
+		dialect = treeDialect{"bash", bash.Language}
+	case ".ps1", ".psm1":
+		dialect = treeDialect{"powershell", powershell.Language}
+	case ".py", ".pyi":
+		dialect = treeDialect{"python", python.Language}
+	case ".sql":
+		return extractSQL
+	case ".plsql", ".pls", ".pks", ".pkb", ".prc", ".fnc", ".trg":
+		return extractOracle
 	default:
 		return nil
 	}
+	return func(path string, source []byte) ([]Symbol, []Reference, error) {
+		return extractTree(path, source, dialect)
+	}
 }
+
+var treeSQL = treeDialect{"sql", sql.Language}
 
 type treeDialect struct {
 	name     string
 	language func() *ts.Language
-}
-
-func extractJava(path string, source []byte) ([]Symbol, []Reference, error) {
-	return extractTree(path, source, treeDialect{"java", java.Language})
-}
-
-func extractJavaScript(path string, source []byte) ([]Symbol, []Reference, error) {
-	return extractTree(path, source, treeDialect{"javascript", javascript.Language})
 }
 
 type treeSource struct {
@@ -82,8 +102,8 @@ func extractTree(path string, source []byte, dialect treeDialect) ([]Symbol, []R
 			}
 			kind, routine := t.declaration(n, dialect.name)
 			if kind != "" {
-				id := t.field(n, "name")
-				if name := t.identifier(id); name != "" {
+				id := t.declarationName(n, dialect.name)
+				if name := t.qualified(id, 0); name != "" {
 					symbols = append(symbols, Symbol{Location: t.location(id), Name: name, Kind: kind, Language: dialect.name})
 					if routine {
 						f.caller = name
@@ -92,6 +112,12 @@ func extractTree(path string, source []byte, dialect treeDialect) ([]Symbol, []R
 			}
 			if id, target := t.call(n, dialect.name); target != "" {
 				refs = append(refs, Reference{Location: t.location(id), Name: target, Kind: "call", Caller: f.caller})
+			}
+			if dialect.name == "sql" && n.Type(t.lang) == "from_clause" {
+				id := n.NamedChild(0)
+				if target := t.qualified(id, 0); target != "" {
+					refs = append(refs, Reference{Location: t.location(id), Name: target, Kind: "relation", Caller: f.caller})
+				}
 			}
 			f.child = 0
 		}
@@ -119,6 +145,13 @@ func (t treeSource) identifier(n *ts.Node) string {
 	switch n.Type(t.lang) {
 	case "identifier", "type_identifier", "property_identifier", "private_property_identifier", "this", "super":
 		return n.Text(t.source)
+	case "word", "function_name", "command_name":
+		name := n.Text(t.source)
+		if strings.IndexFunc(name, func(r rune) bool {
+			return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("_-./", r)
+		}) == -1 {
+			return name
+		}
 	}
 	return ""
 }
@@ -128,10 +161,21 @@ func (t treeSource) location(n *ts.Node) Location {
 	return Location{Path: t.path, Line: int(p.Row) + 1, Column: int(p.Column) + 1}
 }
 
+func (t treeSource) declarationName(n *ts.Node, dialect string) *ts.Node {
+	if id := t.field(n, "name"); id != nil {
+		return id
+	}
+	switch dialect {
+	case "bash", "powershell", "sql":
+		return n.NamedChild(0)
+	}
+	return nil
+}
+
 func (t treeSource) declaration(n *ts.Node, dialect string) (kind string, routine bool) {
 	nodeType := n.Type(t.lang)
 	switch nodeType {
-	case "class_declaration":
+	case "class_declaration", "class_definition":
 		return "class", false
 	case "method_declaration", "method_definition":
 		return "method", true
@@ -143,10 +187,16 @@ func (t treeSource) declaration(n *ts.Node, dialect string) (kind string, routin
 		return "record", false
 	case "constructor_declaration", "compact_constructor_declaration":
 		return "constructor", true
-	case "generator_function_declaration", "function_declaration":
+	case "type_alias_declaration":
+		return "type", false
+	case "create_table_statement":
+		return "table", false
+	case "create_view_statement":
+		return "view", true
+	case "generator_function_declaration", "function_declaration", "function_statement", "function_definition":
 		return "function", true
 	case "variable_declarator":
-		if dialect == "javascript" {
+		if dialect == "javascript" || dialect == "typescript" {
 			if value := t.field(n, "value"); value != nil {
 				switch value.Type(t.lang) {
 				case "arrow_function", "function_expression", "generator_function":
@@ -174,8 +224,20 @@ func (t treeSource) call(n *ts.Node, dialect string) (*ts.Node, string) {
 			return nil, ""
 		}
 		return id, name
-	case dialect == "javascript" && n.Type(t.lang) == "call_expression":
+	case (dialect == "javascript" || dialect == "typescript") && n.Type(t.lang) == "call_expression",
+		dialect == "python" && n.Type(t.lang) == "call":
 		id := t.field(n, "function")
+		return id, t.qualified(id, 0)
+	case (dialect == "bash" || dialect == "powershell") && n.Type(t.lang) == "command":
+		id := t.field(n, "name")
+		if id == nil {
+			id = n.NamedChild(0)
+		}
+		if id != nil && id.Type(t.lang) == "command_name" {
+			return id, t.identifier(id)
+		}
+	case dialect == "sql" && n.Type(t.lang) == "function_call":
+		id := n.NamedChild(0)
 		return id, t.qualified(id, 0)
 	}
 	return nil, ""
@@ -190,6 +252,22 @@ func (t treeSource) qualified(n *ts.Node, depth int) string {
 	}
 	var member *ts.Node
 	switch n.Type(t.lang) {
+	case "attribute":
+		member = t.field(n, "attribute")
+	case "dotted_name":
+		parts := make([]string, 0, 3)
+		for i := 0; i < n.ChildCount(); i++ {
+			child := n.Child(i)
+			if child == nil || !child.IsNamed() {
+				continue
+			}
+			name := t.qualified(child, depth+1)
+			if name == "" || len(parts) >= 16 {
+				return ""
+			}
+			parts = append(parts, name)
+		}
+		return strings.Join(parts, ".")
 	case "member_expression":
 		member = t.field(n, "property")
 	case "field_access":
