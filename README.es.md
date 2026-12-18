@@ -331,7 +331,7 @@ Genera los binarios empaquetados e instaladores:
 
 ```bash
 # Compilar para el sistema operativo actual (macOS o Windows)
-wails build -clean
+wails build -clean -tags gotreesitter_no_copyleft
 
 # Ubicación del ejecutable generado:
 # macOS:   build/bin/dbridge.app

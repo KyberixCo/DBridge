@@ -6,11 +6,11 @@ import (
 	"go/token"
 )
 
-func extractGo(name string, source []byte) ([]Symbol, []Reference) {
+func extractGo(name string, source []byte) ([]Symbol, []Reference, error) {
 	set := token.NewFileSet()
 	file, _ := parser.ParseFile(set, name, source, parser.SkipObjectResolution|parser.AllErrors)
 	if file == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 
 	at := func(pos token.Pos) Location {
@@ -62,7 +62,7 @@ func extractGo(name string, source []byte) ([]Symbol, []Reference) {
 			}
 		}
 	}
-	return symbols, refs
+	return symbols, refs, nil
 }
 
 func goCallName(x ast.Expr) string {

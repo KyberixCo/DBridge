@@ -91,6 +91,7 @@ try {
         "build",
         "-platform", "windows/$Arch",
         "-skipbindings",
+        "-tags", "gotreesitter_no_copyleft",
         "-o", "$binary.exe",
         "-ldflags", $ldflags
     )

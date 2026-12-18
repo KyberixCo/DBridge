@@ -3,6 +3,7 @@ module oramcp
 go 1.26.0
 
 require (
+	github.com/odvcencio/gotreesitter v0.58.0
 	github.com/pkg/sftp v1.13.13
 	github.com/sijms/go-ora/v2 v2.9.0
 	github.com/wailsapp/wails/v2 v2.16.0

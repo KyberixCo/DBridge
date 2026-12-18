@@ -4,10 +4,12 @@ package codeintel
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"path"
+	"slices"
 	"strings"
 )
 
@@ -42,18 +44,31 @@ type Reference struct {
 	Caller string `json:"caller,omitempty"`
 }
 
-type extract func(string, []byte) ([]Symbol, []Reference)
+// SkippedSource identifies a supported source omitted from this snapshot.
+type SkippedSource struct {
+	Path   string `json:"path"`
+	Reason string `json:"reason"`
+}
+
+var errParserLimit = errors.New("parser resource limit")
+
+type extract func(string, []byte) ([]Symbol, []Reference, error)
 
 // Index is one immutable snapshot of source. It retains extracted metadata,
 // not source contents.
 type Index struct {
 	symbols    []Symbol
 	references []Reference
+	skipped    []SkippedSource
 }
 
 // Build indexes supported regular files from repository. The filesystem must
 // already be confined by its owner; Build does not follow directory symlinks.
 func Build(ctx context.Context, repository fs.FS) (*Index, error) {
+	return build(ctx, repository, parserFor)
+}
+
+func build(ctx context.Context, repository fs.FS, parserFor func(string) extract) (*Index, error) {
 	index := &Index{}
 	var entries, totalBytes int
 	err := fs.WalkDir(repository, ".", func(name string, entry fs.DirEntry, err error) error {
@@ -86,9 +101,20 @@ func Build(ctx context.Context, repository fs.FS) (*Index, error) {
 			return fmt.Errorf("source index exceeds %d bytes", maxIndexBytes)
 		}
 		if len(content) > maxFileBytes {
+			index.skipped = append(index.skipped, SkippedSource{Path: name, Reason: "file_size_limit"})
 			return nil
 		}
-		symbols, refs := parse(name, content)
+		symbols, refs, err := parse(name, content)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if errors.Is(err, errParserLimit) {
+			index.skipped = append(index.skipped, SkippedSource{Path: name, Reason: "parser_resource_limit"})
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("index %s: %w", name, err)
+		}
 		index.symbols = append(index.symbols, symbols...)
 		index.references = append(index.references, refs...)
 		return nil
@@ -112,7 +138,12 @@ func parserFor(name string) extract {
 	if path.Ext(name) == ".go" {
 		return extractGo
 	}
-	return nil
+	return treeParserFor(path.Ext(name))
+}
+
+// SkippedSources returns a copy of the omissions caused by per-file limits.
+func (i *Index) SkippedSources() []SkippedSource {
+	return slices.Clone(i.skipped)
 }
 
 // Symbols returns declarations matching an exact name.
