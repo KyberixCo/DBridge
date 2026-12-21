@@ -212,9 +212,22 @@ Cada operación MCP tiene un plazo predeterminado de 30 segundos; `--timeout` pe
 
 Después de actualizar el ejecutable, reiniciar el servidor desde **MCP: List Servers** y ejecutar **MCP: Reset Cached Tools**. Comprobar que Copilot usa las herramientas MCP, no la terminal para lanzar Python. Las decisiones de confianza y aprobación siguen perteneciendo a VS Code. Opcionalmente, macOS y Linux permiten `sandboxEnabled`; configurar el acceso a `.oramcp`, wallets, credenciales del sistema y los hosts Oracle, y validar la conexión antes de activarlo. Ver la [configuración MCP oficial de VS Code](https://code.visualstudio.com/docs/agents/reference/mcp-configuration).
 
+### Navegación de código local por STDIO
+
+Agregue `--code-root` y la ruta absoluta de la raíz Git a los argumentos del
+cliente STDIO: `dbridge --mcp --code-root /ruta/absoluta/al/repositorio`.
+DBridge usa Git local para validar la raíz al iniciar. Habilita `code_symbols` (declaraciones), `code_references` (referencias
+sintácticas) y `code_calls` (llamadas salientes). Cada consulta recibe un
+`name` exacto y un `limit` opcional (1–100; 25 por defecto).
+
+El cliente no puede cambiar el repositorio. Las consultas devuelven rutas
+relativas y posiciones, no código fuente ni destinos de llamadas confirmados.
+Las herramientas no están habilitadas por defecto, en el HTTP de escritorio
+ni con `--inspect`. Consulte los [lenguajes compatibles](backend/codeintel/README.md).
+
 ### Herramientas de Memoria de Proyecto y Hardening
 
-Todas aceptan un `project_path` opcional (ruta absoluta del repositorio). Es **obligatorio sobre HTTP/SSE**, donde el servidor no conoce el directorio de trabajo del agente; en stdio toma el directorio de trabajo del proceso. La respuesta de `initialize` incluye instrucciones para que los agentes llamen a `hardening_get_rules` y `mem_context` al iniciar sesión.
+Las herramientas de memoria y hardening aceptan un `project_path` opcional (ruta absoluta del repositorio). Es **obligatorio sobre HTTP/SSE**, donde el servidor no conoce el directorio de trabajo del agente; en stdio toma el directorio de trabajo del proceso. La respuesta de `initialize` incluye instrucciones para que los agentes llamen a `hardening_get_rules` y `mem_context` al iniciar sesión.
 
 | Herramienta | Descripción | Parámetros |
 | :--- | :--- | :--- |

@@ -1,7 +1,7 @@
 # Local source index
 
-The index is an internal DBridge backend; it is not exposed by MCP yet. It
-extracts source positions, declarations and syntactic calls without running
+The index powers the optional [STDIO code tools](../../README.md#local-code-navigation-over-stdio).
+It extracts source positions, declarations and syntactic calls without running
 repository code or requiring language runtimes.
 
 | Language | Files | Extracted declarations |
