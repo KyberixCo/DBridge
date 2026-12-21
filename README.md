@@ -227,8 +227,9 @@ Each takes an exact `name` and an optional `limit` (1–100, default 25).
 For example, call `code_symbols` with `{"name":"Run","limit":10}`.
 
 The client cannot change the repository or supply a file path. Each query
-scans current working-tree files under the pinned root and returns relative
-paths and positions—not source text or resolved call targets. The tool
+scans current working-tree files under the pinned root and reuses in-memory
+analysis for unchanged files. Results contain relative paths and positions,
+not source text or resolved call targets. The tool
 ignores symlinks, hidden paths, `vendor` and `node_modules`; it does not use
 Git's ignore rules. Tools are not enabled by default, in desktop HTTP, or in
 `--inspect` mode. See the [supported languages](backend/codeintel/README.md).

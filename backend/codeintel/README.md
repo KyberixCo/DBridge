@@ -33,3 +33,8 @@ Run the parser fixtures with
 `go test -tags gotreesitter_no_copyleft ./backend/codeintel`.
 Per-file parser limits, oversized sources and Oracle syntax errors are reported
 through `SkippedSources` without discarding healthy files.
+
+Each STDIO process keeps one in-memory cache for its approved worktree.
+Queries still walk and read supported files, so edits with unchanged size
+or timestamps are detected. Only changed or new files and previous omissions
+need parsing again; deleted files disappear from the refreshed results.

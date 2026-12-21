@@ -20,7 +20,10 @@ const (
 	codeMaxOmissions = 25
 )
 
-type codeRepository struct{ root *os.Root }
+type codeRepository struct {
+	root  *os.Root
+	index *codeintel.RepositoryIndex
+}
 
 // ConfigureCodeRepository opts in to a single, operator-selected Git root.
 // Call it before starting the dedicated STDIO transport.
@@ -68,7 +71,7 @@ func (s *MCPServer) ConfigureCodeRepository(path string) error {
 		root.Close()
 		return fmt.Errorf("code root changed during validation")
 	}
-	s.codeRepository = &codeRepository{root: root}
+	s.codeRepository = &codeRepository{root: root, index: codeintel.NewRepositoryIndex(root.FS())}
 	return nil
 }
 
@@ -125,7 +128,7 @@ func (s *MCPServer) callCodeTool(ctx context.Context, tool string, args map[stri
 	if n, ok := args["limit"].(float64); ok {
 		limit = int(n)
 	}
-	index, err := codeintel.Build(ctx, s.codeRepository.root.FS())
+	index, err := s.codeRepository.index.Refresh(ctx)
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err().Error(), true

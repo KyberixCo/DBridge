@@ -220,7 +220,8 @@ DBridge usa Git local para validar la raíz al iniciar. Habilita `code_symbols` 
 sintácticas) y `code_calls` (llamadas salientes). Cada consulta recibe un
 `name` exacto y un `limit` opcional (1–100; 25 por defecto).
 
-El cliente no puede cambiar el repositorio. Las consultas devuelven rutas
+El cliente no puede cambiar el repositorio. Cada consulta comprueba los archivos
+actuales y reutiliza el análisis en memoria de los que no cambiaron. Devuelve rutas
 relativas y posiciones, no código fuente ni destinos de llamadas confirmados.
 Las herramientas no están habilitadas por defecto, en el HTTP de escritorio
 ni con `--inspect`. Consulte los [lenguajes compatibles](backend/codeintel/README.md).
