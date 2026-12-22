@@ -19,6 +19,7 @@ type treeResolver struct {
 	javaOwners               map[string]javaOwnerCandidate
 	javaLocalMemberUncertain bool
 	imports                  map[string]declarationKey
+	jsNamespaces             map[string]jsNamespace
 	locals                   map[string]jsLocalFunction
 	blocked                  map[string]bool
 	importRefs               map[uint32]Reference
@@ -32,6 +33,7 @@ func (t treeSource) scopeResolver(root *ts.Node, dialect string) *treeResolver {
 	r := &treeResolver{treeSource: t, dialect: dialect}
 	if dialect == "javascript" {
 		r.locals = t.jsLocalFunctions(root)
+		r.jsNamespaces = t.jsNamespaceImports(root)
 	}
 	for i := 0; i < root.ChildCount(); i++ {
 		n := root.Child(i)
@@ -146,6 +148,12 @@ func (r *treeResolver) call(n *ts.Node, ref *Reference) {
 			ref.key = r.imports[ref.Name]
 			if ref.key.domain == "" {
 				ref.key = r.locals[ref.Name].key
+			}
+		} else if len(r.jsNamespaces) != 0 {
+			if object, member := r.jsNamespaceCallee(n); object != nil {
+				if binding, ok := r.jsNamespaces[r.identifier(object)]; ok {
+					ref.key = declarationKey{"js-export", binding.module, member}
+				}
 			}
 		}
 		return
@@ -269,30 +277,38 @@ func (r *treeResolver) finish(refs []Reference) {
 	}
 }
 
-func (r *treeResolver) bindImports(n *ts.Node) {
+func (r treeSource) jsImportModule(n *ts.Node) string {
 	if path.Ext(r.path) == ".cjs" {
-		return
+		return ""
 	}
 	source := r.field(n, "source")
 	if source == nil || source.EndByte()-source.StartByte() > 4096 {
-		return
+		return ""
 	}
 	raw := source.Text(r.source)
 	if len(raw) < 3 || raw[0] != raw[len(raw)-1] || (raw[0] != '\'' && raw[0] != '"') {
-		return
+		return ""
 	}
 	module := raw[1 : len(raw)-1]
 	if (!strings.HasPrefix(module, "./") && !strings.HasPrefix(module, "../")) || strings.ContainsAny(module, "\\?#%") {
-		return
+		return ""
 	}
 	// Check the raw final segment, before Join removes directory syntax.
 	switch path.Ext(module) {
 	case ".js", ".mjs", ".jsx":
 	default:
-		return
+		return ""
 	}
 	module = path.Join(path.Dir(r.path), module)
 	if !fs.ValidPath(module) {
+		return ""
+	}
+	return module
+}
+
+func (r *treeResolver) bindImports(n *ts.Node) {
+	module := r.jsImportModule(n)
+	if module == "" {
 		return
 	}
 	list := r.direct(r.direct(n, "import_clause"), "named_imports")

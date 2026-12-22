@@ -169,6 +169,21 @@ func TestJavaNavigationThroughStdioRefresh(t *testing.T) {
 	}
 }
 
+func TestJavaScriptNamespaceTargetThroughStdio(t *testing.T) {
+	matches, payload, root := codeTargetMatchesThroughStdio(t, codeCallTargetRequest, map[string]string{
+		"main.mjs": "import * as api from './io.mjs'; function run() { api.send(); api.missing(); }",
+		"io.mjs":   "export function send() {}",
+	})
+	if len(matches) != 2 || matches[0].Name != "api.send" || matches[0].Kind != "call" ||
+		matches[1].Name != "api.missing" || matches[1].Target != nil || strings.Contains(payload, root) {
+		t.Fatalf("invalid JavaScript namespace calls: %s", payload)
+	}
+	got := matches[0].Target
+	if got == nil || got.Name != "send" || got.Kind != "function" || got.Language != "javascript" || got.Path != "io.mjs" {
+		t.Fatalf("incorrect JavaScript namespace destination: %s", payload)
+	}
+}
+
 func codeTargetMatchesThroughStdio(t *testing.T, request string, sources map[string]string) ([]codeintel.Reference, string, string) {
 	t.Helper()
 	server, root := newCodeTargetTestServer(t, sources)

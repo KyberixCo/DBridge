@@ -54,8 +54,11 @@ relative path, 1-based line and byte column, name, language and kind.
   Direct identifier calls to top-level function declarations in the same
   JavaScript file can also resolve without an import. Local resolution
   abstains if it sees possible shadowing, escaped bindings, `with`, or `eval`.
-  Re-exports, package imports, CommonJS and dynamic member calls are not
-  resolved. The target identifies the static binding, not a guarantee of
+  Direct `api.send()` calls through `import * as api from "./module.js"`
+  can also resolve a unique directly exported named function when the
+  namespace binding is unambiguous and the import has no attributes.
+  Re-exports, package imports, CommonJS, and optional, computed or dynamic
+  namespace calls are not resolved. The target identifies the static binding, not a guarantee of
   the runtime function value.
 
 Unresolved references retain their source location and have no `target`.
