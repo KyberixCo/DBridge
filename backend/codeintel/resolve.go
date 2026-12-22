@@ -22,10 +22,11 @@ func (i *Index) collectTargets(ctx context.Context) error {
 		if symbol.jsDefaultExport {
 			key := declarationKey{"js-export", symbol.Path, "default"}
 			symbol.eligible = true
+			symbol.jsReexportable = true
 			i.addTarget(key, symbol)
 		}
 	}
-	return ctx.Err()
+	return i.collectJSReexportTargets(ctx)
 }
 
 func (i *Index) addTarget(key declarationKey, symbol Symbol) {

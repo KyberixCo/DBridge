@@ -35,7 +35,7 @@ func (t treeSource) jsTopLevelBindingCounts(root *ts.Node, forDefault bool) map[
 			n = decl
 		}
 		switch t.kind(n) {
-		case "lexical_declaration", "variable_declaration":
+		case "lexical_declaration", "variable_declaration", "using_declaration":
 			for j := 0; j < n.ChildCount(); j++ {
 				item := n.Child(j)
 				if t.kind(item) != "variable_declarator" {

@@ -67,8 +67,14 @@ relative path, 1-based line and byte column, name, language and kind.
   Direct `api.send()` calls through `import * as api from "./module.js"`
   can also resolve a unique directly exported named function when the
   namespace binding is unambiguous and the import has no attributes.
-  Re-exports, package imports, CommonJS, and optional, computed or dynamic
-  namespace calls are not resolved. The target identifies the static binding, not a guarantee of
+  Explicit re-exports such as `export {send as deliver} from "./io.mjs"`
+  can be followed through forwarding modules to the original function.
+  Forwarding modules must use only explicit named re-exports from supported
+  relative paths. Duplicate names, cycles, wildcard exports and mixed export
+  forms do not get a re-export target. Re-export references use the outward
+  name and do not create duplicate declaration symbols.
+  Package imports, CommonJS, and optional, computed or dynamic namespace calls
+  are not resolved. A target identifies the static binding, not a guarantee of
   the runtime function value.
 
 Unresolved references retain their source location and have no `target`.

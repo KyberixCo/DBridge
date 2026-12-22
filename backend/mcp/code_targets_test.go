@@ -401,3 +401,89 @@ func TestJavaScriptLocalConstTargetThroughStdioRefresh(t *testing.T) {
 		})
 	}
 }
+
+func TestJavaScriptReexportTargetThroughStdioRefresh(t *testing.T) {
+	server, root := newCodeTargetTestServer(t, map[string]string{
+		"main.mjs":   "import * as api from './barrel.mjs'; function run() { api.send(); }",
+		"barrel.mjs": "export {work as send} from './first.mjs';",
+		"first.mjs":  "export function work() {}",
+		"second.mjs": "\nexport function work() {}",
+	})
+	path := filepath.Join(root, "barrel.mjs")
+	for _, step := range []struct {
+		name, content, target string
+		line                  int
+	}{
+		{"initial", "export {work as send} from './first.mjs';", "first.mjs", 1},
+		{"retargeted alias", "export {work as send} from './second.mjs';", "second.mjs", 2},
+		{"deleted alias file", "", "", 0},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			if step.line == 0 {
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.WriteFile(path, []byte(step.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			matches, payload := readCodeTargetMatches(t, server, codeCallTargetRequest)
+			if len(matches) != 1 || matches[0].Name != "api.send" || matches[0].Kind != "call" ||
+				strings.Contains(payload, root) {
+				t.Fatalf("wrong calls: %s", payload)
+			}
+			got := matches[0].Target
+			if step.line == 0 {
+				if got != nil {
+					t.Fatalf("stale re-export target: %+v", got)
+				}
+			} else if got == nil || got.Name != "work" || got.Kind != "function" ||
+				got.Language != "javascript" || got.Path != step.target || got.Line != step.line {
+				t.Fatalf("wrong re-export destination: %s", payload)
+			}
+		})
+	}
+}
+
+func TestJavaScriptReexportOriginThroughStdioRefresh(t *testing.T) {
+	server, root := newCodeTargetTestServer(t, map[string]string{
+		"caller.mjs":   "import go from './api.mjs'; function run() { go(); }",
+		"api.mjs":      "export {send as default} from './dispatch.mjs';",
+		"dispatch.mjs": "export {work as send} from './origin.mjs';",
+		"origin.mjs":   "export function work() {}",
+	})
+	origin := filepath.Join(root, "origin.mjs")
+	for _, step := range []struct {
+		name    string
+		content string
+		line    int
+	}{
+		{"initial", "export function work() {}", 1},
+		{"moved", "\n\nexport function work() {}", 3},
+		{"removed", "", 0},
+		{"restored", "\nexport function work() {}", 2},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			if step.content == "" {
+				if err := os.Remove(origin); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.WriteFile(origin, []byte(step.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			for _, req := range []string{codeCallTargetRequest, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"code_references","arguments":{"name":"send"}}}` + "\n"} {
+				matches, payload := readCodeTargetMatches(t, server, req)
+				if len(matches) != 1 {
+					t.Fatalf("expected one retained occurrence: %s", payload)
+				}
+				target := matches[0].Target
+				if step.line == 0 {
+					if target != nil {
+						t.Fatalf("stale destination: %s", payload)
+					}
+				} else if target == nil || target.Path != "origin.mjs" || target.Line != step.line || target.Name != "work" || target.Kind != "function" {
+					t.Fatalf("wrong destination: %s", payload)
+				}
+			}
+		})
+	}
+}

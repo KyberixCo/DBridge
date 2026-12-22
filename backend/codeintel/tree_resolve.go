@@ -21,6 +21,8 @@ type treeResolver struct {
 	imports                  map[string]declarationKey
 	jsNamespaces             map[string]jsNamespace
 	jsExportBindingCounts    map[string]int
+	jsHoisted                jsHoistedBindings
+	jsReexports              map[uint32]Reference
 	jsDefaultFunction        uint32
 	jsDefaultImports         map[string]bool
 	locals                   map[string]jsLocalFunction
@@ -38,7 +40,9 @@ func (t treeSource) scopeResolver(root *ts.Node, dialect string) *treeResolver {
 		r.locals = t.jsLocalFunctions(root)
 		r.jsNamespaces = t.jsNamespaceImports(root)
 		r.jsExportBindingCounts = t.jsTopLevelBindingCounts(root, false)
-		r.jsDefaultFunction = t.jsDefaultFunctionOffset(root)
+		r.jsHoisted = t.jsHoistedVarBindings(root)
+		r.jsReexports = t.jsNamedReexports(root)
+		r.jsDefaultFunction = t.jsDefaultFunctionOffset(root, r.jsHoisted)
 	}
 	for i := 0; i < root.ChildCount(); i++ {
 		n := root.Child(i)
@@ -78,6 +82,7 @@ func (r *treeResolver) declaration(n *ts.Node, symbol *Symbol) {
 			(r.kind(n) != "variable_declarator" || r.jsExportBindingCounts[symbol.Name] == 1) {
 			symbol.key = declarationKey{"js-export", r.path, symbol.Name}
 			symbol.eligible = true
+			symbol.jsReexportable = r.jsExportBindingCounts[symbol.Name] == 1 && !r.jsHoisted.mayBind(symbol.Name)
 		} else if r.kind(n) == "function_declaration" || (r.kind(n) == "variable_declarator" && symbol.Kind == "function") {
 			id := r.field(n, "name")
 			if r.jsDefaultFunction != 0 && id != nil && id.StartByte() == r.jsDefaultFunction {
@@ -240,6 +245,11 @@ func (r *treeResolver) observe(n *ts.Node, refs *[]Reference) {
 			}
 		}
 		return
+	}
+	if len(r.jsReexports) > 0 && r.kind(n) == "export_specifier" {
+		if ref, ok := r.jsReexports[n.StartByte()]; ok {
+			*refs = append(*refs, ref)
+		}
 	}
 	if len(r.imports) == 0 {
 		return

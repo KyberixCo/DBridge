@@ -39,6 +39,7 @@ type Symbol struct {
 	key                declarationKey
 	eligible           bool
 	jsDefaultExport    bool
+	jsReexportable     bool
 	javaPublicType     bool
 	javaStaticScope    string
 	javaStaticMethod   bool
@@ -207,7 +208,11 @@ func (i *Index) filterReferences(match func(Reference) bool) []Reference {
 	out := []Reference{}
 	for _, ref := range i.references {
 		if match(ref) {
-			if target, ok := i.referenceTarget(ref.key); ok {
+			key := ref.key
+			if ref.Kind == jsReexportKind {
+				key = ref.jsReexportKey()
+			}
+			if target, ok := i.referenceTarget(key); ok {
 				// Do not expose a pointer into the snapshot.
 				ref.Target = &target
 			}
