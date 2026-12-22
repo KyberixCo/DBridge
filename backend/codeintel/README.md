@@ -46,7 +46,8 @@ relative path, 1-based line and byte column, name, language and kind.
   targets without removing the occurrences.
   These cross-file rules abstain if the snapshot contains a Java module
   descriptor, Java Unicode escape spellings, or an omitted
-  Java file. There is no classpath lookup or dynamic dispatch.
+  Java file. DBridge analyzes the indexed source only: it does not load
+  a classpath, generate sources, run a build, or infer runtime dispatch.
 - **JavaScript:** named imports (including aliases) from explicit relative
   `.js`, `.mjs` or `.jsx` paths to directly exported named functions, and
   their direct identifier calls when no possible shadowing is detected.

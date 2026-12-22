@@ -92,7 +92,91 @@ func TestJavaInstanceMethodTargetThroughStdio(t *testing.T) {
 	}
 }
 
+func TestJavaNavigationThroughStdioRefresh(t *testing.T) {
+	const symbols = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"code_symbols","arguments":{"name":"Widget"}}}` + "\n"
+	const references = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"code_references","arguments":{"name":"Widget"}}}` + "\n"
+	const widget = "package lib;\npublic class Widget {\n public Widget() {}\n}"
+	server, root := newCodeTargetTestServer(t, map[string]string{
+		"Runner.java": "package app; import lib.Widget; class Runner { void run() { new Widget(); this.work(); } public void work() {} }",
+		"Viewer.java": "package app; import lib.Widget; class Viewer { Widget field; }",
+		"Widget.java": widget,
+	})
+	read := func(t *testing.T, request string) []codeintel.Reference {
+		t.Helper()
+		matches, payload := readCodeTargetMatches(t, server, request)
+		if strings.Contains(payload, root) {
+			t.Fatalf("server returned absolute root: %s", payload)
+		}
+		return matches
+	}
+	for _, step := range []struct {
+		name, source string
+		classLine    int
+	}{
+		{"initial declarations", widget, 2},
+		{"moved declarations", "\n" + widget, 3},
+		{"deleted declarations", "", 0},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			path := filepath.Join(root, "Widget.java")
+			if step.classLine == 0 {
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.WriteFile(path, []byte(step.source), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			declarations := read(t, symbols)
+			if step.classLine == 0 {
+				if len(declarations) != 0 {
+					t.Fatalf("stale declarations: %+v", declarations)
+				}
+			} else if len(declarations) != 2 || declarations[0].Kind != "class" ||
+				declarations[0].Path != "Widget.java" || declarations[0].Line != step.classLine ||
+				declarations[1].Kind != "constructor" || declarations[1].Line != step.classLine+1 {
+				t.Fatalf("wrong Java declarations: %+v", declarations)
+			}
+			refs := read(t, references)
+			if len(refs) != 2 || refs[0].Kind != "call" || refs[0].Path != "Runner.java" ||
+				refs[1].Kind != "type" || refs[1].Path != "Viewer.java" {
+				t.Fatalf("wrong Java references: %+v", refs)
+			}
+			calls := read(t, codeCallTargetRequest)
+			if len(calls) != 2 || calls[0].Name != "Widget" || calls[1].Name != "this.work" ||
+				calls[1].Target == nil || calls[1].Target.Kind != "method" || calls[1].Target.Path != "Runner.java" {
+				t.Fatalf("wrong Java calls: %+v", calls)
+			}
+			for _, check := range []struct {
+				ref  codeintel.Reference
+				kind string
+				line int
+			}{
+				{refs[0], "constructor", step.classLine + 1},
+				{refs[1], "class", step.classLine},
+				{calls[0], "constructor", step.classLine + 1},
+			} {
+				target := check.ref.Target
+				if step.classLine == 0 {
+					if target != nil {
+						t.Fatalf("stale Java destination: %+v", target)
+					}
+				} else if target == nil || target.Kind != check.kind || target.Name != "Widget" ||
+					target.Language != "java" || target.Path != "Widget.java" || target.Line != check.line {
+					t.Fatalf("wrong Java destination for %+v: %+v", check.ref, target)
+				}
+			}
+		})
+	}
+}
+
 func codeTargetMatchesThroughStdio(t *testing.T, request string, sources map[string]string) ([]codeintel.Reference, string, string) {
+	t.Helper()
+	server, root := newCodeTargetTestServer(t, sources)
+	matches, payload := readCodeTargetMatches(t, server, request)
+	return matches, payload, root
+}
+
+func newCodeTargetTestServer(t *testing.T, sources map[string]string) (*MCPServer, string) {
 	t.Helper()
 	root := t.TempDir()
 	codeTestGit(t, root, "init", "-q", "--template=")
@@ -106,6 +190,11 @@ func codeTargetMatchesThroughStdio(t *testing.T, request string, sources map[str
 	if err := server.ConfigureCodeRepository(root); err != nil {
 		t.Fatal(err)
 	}
+	return server, root
+}
+
+func readCodeTargetMatches(t *testing.T, server *MCPServer, request string) ([]codeintel.Reference, string) {
+	t.Helper()
 	var output bytes.Buffer
 	if err := server.runStdio(t.Context(), io.NopCloser(strings.NewReader(request)), &output); err != nil {
 		t.Fatal(err)
@@ -118,5 +207,5 @@ func codeTargetMatchesThroughStdio(t *testing.T, request string, sources map[str
 	if err := json.Unmarshal([]byte(response.Result.Content[0].Text), &payload); err != nil {
 		t.Fatalf("invalid matches: %s", response.Result.Content[0].Text)
 	}
-	return payload.Matches, response.Result.Content[0].Text, root
+	return payload.Matches, response.Result.Content[0].Text
 }
