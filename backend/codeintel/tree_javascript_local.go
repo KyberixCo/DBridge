@@ -22,22 +22,10 @@ func (t treeSource) jsLocalFunctions(root *ts.Node) map[string]jsLocalFunction {
 		return nil
 	}
 	locals := make(map[string]jsLocalFunction)
-	for i := 0; i < root.ChildCount(); i++ {
-		n := root.Child(i)
-		domain := "js-local"
-		if t.kind(n) == "export_statement" {
-			if t.direct(n, "default") == nil {
-				domain = "js-export"
-			}
-			n = t.direct(n, "function_declaration")
-		}
-		if t.kind(n) != "function_declaration" {
-			continue
-		}
-		id := t.field(n, "name")
+	add := func(id *ts.Node, domain string) {
 		name := t.identifier(id)
 		if name == "" {
-			continue
+			return
 		}
 		if _, duplicate := locals[name]; duplicate {
 			locals[name] = jsLocalFunction{}
@@ -45,6 +33,32 @@ func (t treeSource) jsLocalFunctions(root *ts.Node) map[string]jsLocalFunction {
 			locals[name] = jsLocalFunction{
 				key: declarationKey{domain, t.path, name}, nameOffset: id.StartByte(),
 			}
+		}
+	}
+	for i := 0; i < root.ChildCount(); i++ {
+		n := root.Child(i)
+		if t.kind(n) == "lexical_declaration" && t.direct(n, "const") != nil {
+			for j := 0; j < n.ChildCount(); j++ {
+				item := n.Child(j)
+				if t.kind(item) != "variable_declarator" {
+					continue
+				}
+				id := t.field(item, "name")
+				if kind, _ := t.declaration(item, "javascript"); kind == "function" && t.kind(id) == "identifier" {
+					add(id, "js-local")
+				}
+			}
+			continue
+		}
+		domain := "js-local"
+		if t.kind(n) == "export_statement" {
+			if t.direct(n, "default") == nil {
+				domain = "js-export"
+			}
+			n = t.direct(n, "function_declaration")
+		}
+		if t.kind(n) == "function_declaration" {
+			add(t.field(n, "name"), domain)
 		}
 	}
 	if len(locals) == 0 {

@@ -255,3 +255,123 @@ func readCodeTargetMatches(t *testing.T, server *MCPServer, request string) ([]c
 	}
 	return payload.Matches, response.Result.Content[0].Text
 }
+
+func TestJavaScriptNavigationThroughStdioRefresh(t *testing.T) {
+	const symbols = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"code_symbols","arguments":{"name":"send"}}}` + "\n"
+	const references = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"code_references","arguments":{"name":"helper"}}}` + "\n"
+	const module = "export const send = () => {};\nexport default function load() {}"
+	server, root := newCodeTargetTestServer(t, map[string]string{
+		"main.mjs": "import load, * as api from './io.mjs';\n" +
+			"import {send as deliver} from './io.mjs';\n" +
+			"const helper = () => {};\nfunction run() { helper(); deliver(); api.send(); load(); }",
+		"io.mjs": module,
+	})
+	read := func(t *testing.T, request string) []codeintel.Reference {
+		t.Helper()
+		matches, payload := readCodeTargetMatches(t, server, request)
+		if strings.Contains(payload, root) {
+			t.Fatalf("server returned absolute root: %s", payload)
+		}
+		return matches
+	}
+	for _, step := range []struct {
+		name, source string
+		line         int
+	}{
+		{"initial", module, 1},
+		{"moved", "\n" + module, 2},
+		{"deleted", "", 0},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			path := filepath.Join(root, "io.mjs")
+			if step.line == 0 {
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.WriteFile(path, []byte(step.source), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			syms := read(t, symbols)
+			if step.line == 0 {
+				if len(syms) != 0 {
+					t.Fatalf("stale symbols: %+v", syms)
+				}
+			} else if len(syms) != 1 || syms[0].Path != "io.mjs" || syms[0].Kind != "function" || syms[0].Line != step.line {
+				t.Fatalf("wrong symbols: %+v", syms)
+			}
+			refs := read(t, references)
+			if len(refs) != 1 || refs[0].Name != "helper" {
+				t.Fatalf("wrong local references: %+v", refs)
+			}
+			calls := read(t, codeCallTargetRequest)
+			if len(calls) != 4 {
+				t.Fatalf("wrong calls: %+v", calls)
+			}
+			for i, check := range []struct {
+				call, name, path string
+				line             int
+			}{
+				{"helper", "helper", "main.mjs", 3},
+				{"deliver", "send", "io.mjs", step.line},
+				{"api.send", "send", "io.mjs", step.line},
+				{"load", "load", "io.mjs", step.line + 1},
+				{"helper", "helper", "main.mjs", 3},
+			} {
+				ref := refs[0]
+				if i < len(calls) {
+					ref = calls[i]
+				}
+				if ref.Kind != "call" || ref.Name != check.call || ref.Path != "main.mjs" {
+					t.Fatalf("wrong occurrence: %+v", ref)
+				}
+				got := ref.Target
+				if step.line == 0 && check.path == "io.mjs" {
+					if got != nil {
+						t.Fatalf("stale destination for %s: %+v", ref.Name, got)
+					}
+				} else if got == nil || got.Name != check.name || got.Kind != "function" ||
+					got.Language != "javascript" || got.Path != check.path || got.Line != check.line {
+					t.Fatalf("wrong destination for %s: %+v", ref.Name, got)
+				}
+			}
+		})
+	}
+}
+
+func TestJavaScriptLocalConstTargetThroughStdioRefresh(t *testing.T) {
+	const getRefs = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"code_references","arguments":{"name":"render"}}}` + "\n"
+	server, root := newCodeTargetTestServer(t, map[string]string{
+		"main.mjs":  "const render = () => {};\nfunction run() { render(); }",
+		"other.mjs": "export function render() {}",
+	})
+	for _, tc := range []struct {
+		name, source string
+		wantLine     int
+	}{
+		{"initial", "const render = () => {};\nfunction run() { render(); }", 1},
+		{"moved within caller file", "// heading\nconst render = function () {};\nfunction run() { render(); }", 2},
+		{"shadowed caller", "const render = () => {};\nfunction run({callback: render}) { render(); }", 0},
+		{"deleted local declaration", "function run() { render(); }", 0},
+		{"restored", "const render = () => {};\nfunction run() { render(); }", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := os.WriteFile(filepath.Join(root, "main.mjs"), []byte(tc.source), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			for _, request := range []string{getRefs, codeCallTargetRequest} {
+				matches, _ := readCodeTargetMatches(t, server, request)
+				if len(matches) != 1 || matches[0].Name != "render" || matches[0].Caller != "run" || matches[0].Path != "main.mjs" {
+					t.Fatalf("unexpected occurrences: %+v", matches)
+				}
+				got := matches[0].Target
+				if tc.wantLine == 0 {
+					if got != nil {
+						t.Fatalf("stale or incorrect target: %+v", got)
+					}
+				} else if got == nil || got.Name != "render" || got.Kind != "function" || got.Path != "main.mjs" || got.Line != tc.wantLine {
+					t.Fatalf("wanted main.mjs:%d, got %+v", tc.wantLine, got)
+				}
+			}
+		})
+	}
+}

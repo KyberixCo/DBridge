@@ -78,7 +78,7 @@ func (r *treeResolver) declaration(n *ts.Node, symbol *Symbol) {
 			(r.kind(n) != "variable_declarator" || r.jsExportBindingCounts[symbol.Name] == 1) {
 			symbol.key = declarationKey{"js-export", r.path, symbol.Name}
 			symbol.eligible = true
-		} else if r.kind(n) == "function_declaration" {
+		} else if r.kind(n) == "function_declaration" || (r.kind(n) == "variable_declarator" && symbol.Kind == "function") {
 			id := r.field(n, "name")
 			if r.jsDefaultFunction != 0 && id != nil && id.StartByte() == r.jsDefaultFunction {
 				symbol.jsDefaultExport = true
