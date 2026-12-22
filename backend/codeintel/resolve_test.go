@@ -49,6 +49,31 @@ func TestResolveJavaReferencesAndPrivateCalls(t *testing.T) {
 	}
 }
 
+func TestResolveJavaPrivateCallsWithComments(t *testing.T) {
+	files := fstest.MapFS{
+		"Runner.java": {Data: []byte(`class Runner {
+  private void work(/* no parameters */) {}
+  void run() { this.work(/* no arguments */); work(); }
+}`)},
+	}
+	index, err := codeintel.Build(t.Context(), files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := index.Calls("run")
+	if len(calls) != 2 {
+		t.Fatalf("calls: %+v", calls)
+	}
+	for _, call := range calls {
+		wantTarget(t, call, "Runner.java", "work", "method", 2)
+	}
+	refs := index.References("this.work")
+	if len(refs) != 1 {
+		t.Fatalf("references: %+v", refs)
+	}
+	wantTarget(t, refs[0], "Runner.java", "work", "method", 2)
+}
+
 func TestResolveJavaScriptImportsAndRefreshTargets(t *testing.T) {
 	files := fstest.MapFS{
 		"src/main.js":      {Data: []byte("import {send as deliver} from './lib.js';\nimport {send as blocked} from './lib.js';\nexport function run() { deliver(); }\nfunction shadow(blocked) { blocked(); }\n")},

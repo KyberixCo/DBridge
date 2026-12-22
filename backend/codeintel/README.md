@@ -23,10 +23,11 @@ relative path, 1-based line and byte column, name, language and kind.
   no-argument, unqualified or `this` calls to a unique private method in
   the same top-level class, when that class has no explicit superclass
   or implemented interfaces. A no-argument call such as `Tools.run()` can
-  also target a unique public static method on a public, explicitly
-  imported class in another indexed file. This requires classes without
-  explicit inheritance and no potential shadowing, overloads, static or
-  wildcard imports. This cross-file case abstains across the snapshot when
+  also target a unique public static method on an indexed public class
+  identified by an explicit import or in the caller's named package.
+  Comments alone do not count as arguments or parameters. Qualified
+  calls require classes without explicit inheritance and no potential
+  shadowing, overloads, static or wildcard imports. This case abstains across the snapshot when
   it contains a Java module descriptor, Java Unicode escape spellings, or
   an omitted Java file. There is no classpath lookup or dynamic dispatch.
 - **JavaScript:** named imports (including aliases) from explicit relative

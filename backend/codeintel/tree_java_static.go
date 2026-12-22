@@ -8,10 +8,10 @@ import (
 	ts "github.com/odvcencio/gotreesitter"
 )
 
-// javaStaticImports identifies simple qualified receivers that can be tied
-// to explicit type imports. Any other occurrence of the simple name may be
-// a shadowing declaration, so resolution abstains for that name.
-func (t treeSource) javaStaticImports(root *ts.Node) map[string]string {
+// javaStaticReceivers maps unshadowed simple receivers to candidate type
+// names. An explicit type import takes precedence over the current package.
+// Any other occurrence of the simple name may be a shadowing declaration.
+func (t treeSource) javaStaticReceivers(root *ts.Node, packageName string) map[string]string {
 	imports := make(map[string]string)
 	for i := 0; i < root.ChildCount(); i++ {
 		n := root.Child(i)
@@ -31,10 +31,11 @@ func (t treeSource) javaStaticImports(root *ts.Node) map[string]string {
 			}
 		}
 	}
-	if len(imports) == 0 {
+	if len(imports) == 0 && packageName == "" {
 		return nil
 	}
 
+	seen := make(map[string]bool) // false means at least one non-receiver occurrence
 	stack := []*ts.Node{root}
 	for len(stack) > 0 {
 		last := len(stack) - 1
@@ -45,15 +46,13 @@ func (t treeSource) javaStaticImports(root *ts.Node) map[string]string {
 			continue
 		case "identifier", "type_identifier":
 			name := t.identifier(n)
-			if imports[name] != "" {
-				parent := n.Parent()
-				if t.kind(parent) != "method_invocation" || !sameSpan(t.field(parent, "object"), n) {
-					delete(imports, name)
-				}
+			if name == "" {
+				continue
 			}
-		}
-		if len(imports) == 0 {
-			return nil
+			if eligible, exists := seen[name]; !exists || eligible {
+				parent := n.Parent()
+				seen[name] = t.kind(parent) == "method_invocation" && sameSpan(t.field(parent, "object"), n)
+			}
 		}
 		for i := n.ChildCount() - 1; i >= 0; i-- {
 			if child := n.Child(i); child != nil && child.IsNamed() {
@@ -61,7 +60,20 @@ func (t treeSource) javaStaticImports(root *ts.Node) map[string]string {
 			}
 		}
 	}
-	return imports
+	owners := make(map[string]string)
+	for name, eligible := range seen {
+		if !eligible {
+			continue
+		}
+		if qualified, explicit := imports[name]; explicit {
+			if qualified != "" {
+				owners[name] = qualified
+			}
+		} else if packageName != "" {
+			owners[name] = packageName + "." + name
+		}
+	}
+	return owners
 }
 
 // Comments are AST extras, not arguments or formal parameters.

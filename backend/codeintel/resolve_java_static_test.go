@@ -58,6 +58,45 @@ func TestResolveJavaImportedStaticCalls(t *testing.T) {
 	}
 }
 
+func TestResolveJavaSamePackageStaticCalls(t *testing.T) {
+	const runner = "package app; class Runner { void call() { Tools.run(); } }"
+	const tools = "package app;\npublic class Tools { public static void run() {} }"
+	for _, tc := range []struct {
+		name, caller, declaration, wantPath string
+	}{
+		{"same package", runner, tools, "app/Tools.java"},
+		{"no simple name fallback", runner, "", ""},
+		{"explicit import takes precedence", "package app; import other.Tools; class Runner { void call() { Tools.run(); } }", tools, "other/Tools.java"},
+		{"possible receiver shadowing", "package app; class Runner { void call(Tools Tools) { Tools.run(); } }", tools, ""},
+		{"inherited receiver may shadow", "package app; class Runner extends Base { void call() { Tools.run(); } }", tools, ""},
+		{"wildcard static import may shadow the type", "package app; import static other.Holder.*; class Runner { void call() { Tools.run(); } }", tools, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := fstest.MapFS{
+				"app/Runner.java":  {Data: []byte(tc.caller)},
+				"other/Tools.java": {Data: []byte("package other;\npublic class Tools { public static void run() {} }")},
+			}
+			if tc.declaration != "" {
+				files["app/Tools.java"] = &fstest.MapFile{Data: []byte(tc.declaration)}
+			}
+			index, err := codeintel.Build(t.Context(), files)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, refs := range [][]codeintel.Reference{index.Calls("call"), index.References("Tools.run")} {
+				if len(refs) != 1 || refs[0].Path != "app/Runner.java" {
+					t.Fatalf("syntactic call: %+v", refs)
+				}
+				if tc.wantPath != "" {
+					wantTarget(t, refs[0], tc.wantPath, "run", "method", 2)
+				} else if refs[0].Target != nil {
+					t.Fatalf("incorrect static target: %+v", refs[0].Target)
+				}
+			}
+		})
+	}
+}
+
 func TestRefreshJavaImportedStaticTarget(t *testing.T) {
 	files := fstest.MapFS{
 		"app/Runner.java": {Data: []byte("package app; import lib.Tools; class Runner { void call() { Tools.run(); } }")},
