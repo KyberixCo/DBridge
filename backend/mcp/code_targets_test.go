@@ -15,12 +15,41 @@ import (
 )
 
 func TestCodeTargetsThroughStdio(t *testing.T) {
-	root := t.TempDir()
-	codeTestGit(t, root, "init", "-q", "--template=")
-	for name, body := range map[string]string{
+	matches, payload, root := codeTargetMatchesThroughStdio(t, map[string]string{
 		"main.js":   "import {send as deliver} from './module.js';\nfunction run() { deliver(); unknown(); }\n",
 		"module.js": "export function send() {}\n",
-	} {
+	})
+	if len(matches) != 2 {
+		t.Fatalf("invalid JavaScript matches: %s", payload)
+	}
+	first, second := matches[0], matches[1]
+	if first.Name != "deliver" || first.Target == nil || first.Target.Path != "module.js" ||
+		first.Target.Name != "send" || first.Target.Line != 1 || second.Name != "unknown" ||
+		second.Target != nil || strings.Contains(payload, root) {
+		t.Fatalf("incorrect target metadata: %s", payload)
+	}
+}
+
+func TestJavaConstructorTargetThroughStdio(t *testing.T) {
+	matches, payload, root := codeTargetMatchesThroughStdio(t, map[string]string{
+		"Runner.java": "package app; import lib.Widget; class Runner { void run() { new Widget(); new Missing(); } }",
+		"Widget.java": "package lib;\npublic class Widget {\n public Widget() {}\n}",
+	})
+	if len(matches) != 2 || matches[0].Name != "Widget" || matches[1].Name != "Missing" ||
+		matches[1].Target != nil || strings.Contains(payload, root) {
+		t.Fatalf("invalid Java matches: %s", payload)
+	}
+	got := matches[0].Target
+	if got == nil || got.Name != "Widget" || got.Kind != "constructor" || got.Language != "java" || got.Line != 3 || got.Path != "Widget.java" {
+		t.Fatalf("incorrect Java target metadata: %s", payload)
+	}
+}
+
+func codeTargetMatchesThroughStdio(t *testing.T, sources map[string]string) ([]codeintel.Reference, string, string) {
+	t.Helper()
+	root := t.TempDir()
+	codeTestGit(t, root, "init", "-q", "--template=")
+	for name, body := range sources {
 		if err := os.WriteFile(filepath.Join(root, name), []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -40,13 +69,8 @@ func TestCodeTargetsThroughStdio(t *testing.T) {
 		t.Fatalf("invalid response: %s", output.String())
 	}
 	var payload struct{ Matches []codeintel.Reference }
-	if err := json.Unmarshal([]byte(response.Result.Content[0].Text), &payload); err != nil || len(payload.Matches) != 2 {
+	if err := json.Unmarshal([]byte(response.Result.Content[0].Text), &payload); err != nil {
 		t.Fatalf("invalid matches: %s", response.Result.Content[0].Text)
 	}
-	first, second := payload.Matches[0], payload.Matches[1]
-	if first.Name != "deliver" || first.Target == nil || first.Target.Path != "module.js" ||
-		first.Target.Name != "send" || first.Target.Line != 1 || second.Name != "unknown" ||
-		second.Target != nil || strings.Contains(response.Result.Content[0].Text, root) {
-		t.Fatalf("incorrect target metadata: %s", response.Result.Content[0].Text)
-	}
+	return payload.Matches, response.Result.Content[0].Text, root
 }

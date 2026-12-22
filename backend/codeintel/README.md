@@ -27,9 +27,13 @@ relative path, 1-based line and byte column, name, language and kind.
   identified by an explicit import or in the caller's named package.
   Comments alone do not count as arguments or parameters. Qualified
   calls require classes without explicit inheritance and no potential
-  shadowing, overloads, static or wildcard imports. This case abstains across the snapshot when
-  it contains a Java module descriptor, Java Unicode escape spellings, or
-  an omitted Java file. There is no classpath lookup or dynamic dispatch.
+  shadowing, overloads, static or wildcard imports. Simple `new Widget()`
+  expressions are indexed as calls and can resolve to an explicit,
+  unique public no-argument constructor on an eligible non-abstract
+  class. Implicit or overloaded constructors, explicit constructor type
+  arguments, and anonymous allocations have no target. These cross-file rules abstain if the snapshot contains
+  a Java module descriptor, Java Unicode escape spellings, or an omitted
+  Java file. There is no classpath lookup or dynamic dispatch.
 - **JavaScript:** named imports (including aliases) from explicit relative
   `.js`, `.mjs` or `.jsx` paths to directly exported named functions, and
   their direct identifier calls when no possible shadowing is detected.

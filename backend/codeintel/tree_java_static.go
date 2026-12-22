@@ -8,10 +8,29 @@ import (
 	ts "github.com/odvcencio/gotreesitter"
 )
 
-// javaStaticReceivers maps unshadowed simple receivers to candidate type
-// names. An explicit type import takes precedence over the current package.
-// Any other occurrence of the simple name may be a shadowing declaration.
-func (t treeSource) javaStaticReceivers(root *ts.Node, packageName string) map[string]string {
+type javaOwnerUse uint8
+
+const (
+	javaStaticUse javaOwnerUse = 1 << iota
+	javaConstructorUse
+)
+
+type javaOwnerCandidate struct {
+	qualified string
+	uses      javaOwnerUse
+}
+
+func (c javaOwnerCandidate) forUse(use javaOwnerUse) string {
+	if c.uses&use == 0 {
+		return ""
+	}
+	return c.qualified
+}
+
+// javaReceiverOwners maps simple names to candidate types. Explicit imports
+// take precedence over the current package. Each occurrence may rule out a
+// target for one or both uses; an arbitrary occurrence might be shadowing.
+func (t treeSource) javaReceiverOwners(root *ts.Node, packageName string) map[string]javaOwnerCandidate {
 	imports := make(map[string]string)
 	for i := 0; i < root.ChildCount(); i++ {
 		n := root.Child(i)
@@ -35,7 +54,7 @@ func (t treeSource) javaStaticReceivers(root *ts.Node, packageName string) map[s
 		return nil
 	}
 
-	seen := make(map[string]bool) // false means at least one non-receiver occurrence
+	seen := make(map[string]javaOwnerUse)
 	stack := []*ts.Node{root}
 	for len(stack) > 0 {
 		last := len(stack) - 1
@@ -49,10 +68,19 @@ func (t treeSource) javaStaticReceivers(root *ts.Node, packageName string) map[s
 			if name == "" {
 				continue
 			}
-			if eligible, exists := seen[name]; !exists || eligible {
-				parent := n.Parent()
-				seen[name] = t.kind(parent) == "method_invocation" && sameSpan(t.field(parent, "object"), n)
+			parent := n.Parent()
+			var uses javaOwnerUse
+			if t.kind(parent) == "method_invocation" && sameSpan(t.field(parent, "object"), n) {
+				uses = javaStaticUse | javaConstructorUse
+			} else if t.kind(parent) == "object_creation_expression" && sameSpan(t.javaCreationType(parent), n) {
+				// This is safe for constructor binding, but does not relax
+				// the existing static-call restriction on other occurrences.
+				uses = javaConstructorUse
 			}
+			if previous, exists := seen[name]; exists {
+				uses &= previous
+			}
+			seen[name] = uses
 		}
 		for i := n.ChildCount() - 1; i >= 0; i-- {
 			if child := n.Child(i); child != nil && child.IsNamed() {
@@ -60,17 +88,17 @@ func (t treeSource) javaStaticReceivers(root *ts.Node, packageName string) map[s
 			}
 		}
 	}
-	owners := make(map[string]string)
-	for name, eligible := range seen {
-		if !eligible {
+	owners := make(map[string]javaOwnerCandidate)
+	for name, uses := range seen {
+		if uses == 0 {
 			continue
 		}
 		if qualified, explicit := imports[name]; explicit {
 			if qualified != "" {
-				owners[name] = qualified
+				owners[name] = javaOwnerCandidate{qualified, uses}
 			}
 		} else if packageName != "" {
-			owners[name] = packageName + "." + name
+			owners[name] = javaOwnerCandidate{packageName + "." + name, uses}
 		}
 	}
 	return owners
@@ -88,4 +116,17 @@ func (t treeSource) javaEmptyList(n *ts.Node) bool {
 		}
 	}
 	return true
+}
+
+// Only plain `new Identifier(...)` expressions have a simple type here.
+// Qualified inner allocation and generic types use different forms.
+func (t treeSource) javaCreationType(n *ts.Node) *ts.Node {
+	if t.kind(n.Child(0)) != "new" {
+		return nil
+	}
+	id := t.field(n, "type")
+	if t.kind(id) != "type_identifier" {
+		return nil
+	}
+	return id
 }

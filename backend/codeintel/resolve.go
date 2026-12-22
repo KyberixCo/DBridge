@@ -31,10 +31,13 @@ func (i *Index) collectTargets(ctx context.Context) error {
 	return ctx.Err()
 }
 
-const javaStaticCall = "java-static-call"
+const (
+	javaStaticCall      = "java-static-call"
+	javaConstructorCall = "java-constructor-call"
+)
 
 func (i *Index) referenceTarget(key declarationKey) (Symbol, bool) {
-	if key.domain == javaStaticCall {
+	if key.domain == javaStaticCall || key.domain == javaConstructorCall {
 		if i.javaStaticUncertain {
 			return Symbol{}, false
 		}
@@ -43,6 +46,10 @@ func (i *Index) referenceTarget(key declarationKey) (Symbol, bool) {
 		owner, ok := i.targets[declarationKey{"java-type", key.scope, ""}]
 		if !ok || owner.duplicate || owner.symbol.javaStaticScope == "" {
 			return Symbol{}, false
+		}
+		if key.domain == javaConstructorCall {
+			constructor, ok := i.targets[declarationKey{"java-constructor", owner.symbol.javaStaticScope, key.name}]
+			return constructor.symbol, ok && !constructor.duplicate && constructor.symbol.eligible
 		}
 		method, ok := i.targets[declarationKey{"java-method", owner.symbol.javaStaticScope, key.name}]
 		return method.symbol, ok && !method.duplicate && method.symbol.javaStaticMethod

@@ -15,7 +15,7 @@ import (
 type treeResolver struct {
 	treeSource
 	dialect, javaPackage string
-	javaStaticOwners     map[string]string
+	javaOwners           map[string]javaOwnerCandidate
 	imports              map[string]declarationKey
 	locals               map[string]jsLocalFunction
 	blocked              map[string]bool
@@ -41,7 +41,7 @@ func (t treeSource) scopeResolver(root *ts.Node, dialect string) *treeResolver {
 		}
 	}
 	if dialect == "java" {
-		r.javaStaticOwners = t.javaStaticReceivers(root, r.javaPackage)
+		r.javaOwners = t.javaReceiverOwners(root, r.javaPackage)
 	}
 	return r
 }
@@ -85,6 +85,14 @@ func (r *treeResolver) declaration(n *ts.Node, symbol *Symbol) {
 			if r.javaTopLevelClass(n) && r.direct(r.direct(n, "modifiers"), "public") != nil {
 				symbol.javaStaticScope = r.javaClassScope(n)
 			}
+		}
+	}
+	if r.kind(n) == "constructor_declaration" && r.kind(n.Parent()) == "class_body" {
+		if owner := r.javaOwner(n); owner != nil && symbol.Name == r.identifier(r.field(owner, "name")) {
+			symbol.key = declarationKey{"java-constructor", r.javaClassScope(owner), symbol.Name}
+			symbol.eligible = r.javaEmptyList(r.field(n, "parameters")) &&
+				r.direct(r.direct(n, "modifiers"), "public") != nil &&
+				r.direct(r.direct(owner, "modifiers"), "abstract") == nil
 		}
 	}
 	if r.kind(n) == "method_declaration" && r.kind(n.Parent()) == "class_body" {
@@ -133,6 +141,13 @@ func (r *treeResolver) call(n *ts.Node, ref *Reference) {
 		}
 		return
 	}
+	if r.kind(n) == "object_creation_expression" {
+		if owner := r.javaOwners[ref.Name].forUse(javaConstructorUse); owner != "" && r.javaOwner(n) != nil &&
+			r.javaEmptyList(r.field(n, "arguments")) && r.direct(n, "class_body") == nil && r.direct(n, "type_arguments") == nil {
+			ref.key = declarationKey{javaConstructorCall, owner, ref.Name}
+		}
+		return
+	}
 	receiver, args := r.field(n, "object"), r.field(n, "arguments")
 	if args == nil {
 		return
@@ -143,7 +158,7 @@ func (r *treeResolver) call(n *ts.Node, ref *Reference) {
 			ref.key = declarationKey{"java-method", r.javaClassScope(owner), method}
 		}
 	} else if r.kind(receiver) == "identifier" && r.javaEmptyList(args) {
-		if owner := r.javaStaticOwners[r.identifier(receiver)]; owner != "" && r.javaOwner(n) != nil {
+		if owner := r.javaOwners[r.identifier(receiver)].forUse(javaStaticUse); owner != "" && r.javaOwner(n) != nil {
 			ref.key = declarationKey{javaStaticCall, owner, method}
 		}
 	}
