@@ -16,6 +16,7 @@ type treeResolver struct {
 	treeSource
 	dialect, javaPackage string
 	imports              map[string]declarationKey
+	locals               map[string]jsLocalFunction
 	blocked              map[string]bool
 	importRefs           map[uint32]Reference
 	dynamic              bool
@@ -26,6 +27,9 @@ func (t treeSource) scopeResolver(root *ts.Node, dialect string) *treeResolver {
 		return nil
 	}
 	r := &treeResolver{treeSource: t, dialect: dialect}
+	if dialect == "javascript" {
+		r.locals = t.jsLocalFunctions(root)
+	}
 	for i := 0; i < root.ChildCount(); i++ {
 		n := root.Child(i)
 		switch {
@@ -60,6 +64,12 @@ func (r *treeResolver) declaration(n *ts.Node, symbol *Symbol) {
 			r.kind(n.Parent().Parent()) == "program" && r.direct(n.Parent(), "default") == nil && path.Ext(r.path) != ".cjs" {
 			symbol.key = declarationKey{"js-export", r.path, symbol.Name}
 			symbol.eligible = true
+		} else if r.kind(n) == "function_declaration" {
+			id := r.field(n, "name")
+			local := r.locals[symbol.Name]
+			if id != nil && local.key.domain != "" && id.StartByte() == local.nameOffset {
+				symbol.key, symbol.eligible = local.key, true
+			}
 		}
 		return
 	}
@@ -105,6 +115,9 @@ func (r *treeResolver) call(n *ts.Node, ref *Reference) {
 	if r.dialect == "javascript" {
 		if fun := r.field(n, "function"); r.kind(fun) == "identifier" {
 			ref.key = r.imports[ref.Name]
+			if ref.key.domain == "" {
+				ref.key = r.locals[ref.Name].key
+			}
 		}
 		return
 	}

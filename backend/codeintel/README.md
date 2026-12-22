@@ -27,6 +27,9 @@ relative path, 1-based line and byte column, name, language and kind.
 - **JavaScript:** named imports (including aliases) from explicit relative
   `.js`, `.mjs` or `.jsx` paths to directly exported named functions, and
   their direct identifier calls when no possible shadowing is detected.
+  Direct identifier calls to top-level function declarations in the same
+  JavaScript file can also resolve without an import. Local resolution
+  abstains if it sees possible shadowing, escaped bindings, `with`, or `eval`.
   Re-exports, package imports, CommonJS and dynamic member calls are not
   resolved. The target identifies the static binding, not a guarantee of
   the runtime function value.
