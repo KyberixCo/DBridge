@@ -13,6 +13,7 @@ type javaOwnerUse uint8
 const (
 	javaStaticUse javaOwnerUse = 1 << iota
 	javaConstructorUse
+	javaTypeUse
 )
 
 type javaOwnerCandidate struct {
@@ -29,7 +30,7 @@ func (c javaOwnerCandidate) forUse(use javaOwnerUse) string {
 
 // javaReceiverOwners maps simple names to candidate types. Explicit imports
 // take precedence over the current package. Each occurrence may rule out a
-// target for one or both uses; an arbitrary occurrence might be shadowing.
+// target for one or more uses; an arbitrary occurrence might be shadowing.
 func (t treeSource) javaReceiverOwners(root *ts.Node, packageName string) map[string]javaOwnerCandidate {
 	imports := make(map[string]string)
 	for i := 0; i < root.ChildCount(); i++ {
@@ -71,11 +72,13 @@ func (t treeSource) javaReceiverOwners(root *ts.Node, packageName string) map[st
 			parent := n.Parent()
 			var uses javaOwnerUse
 			if t.kind(parent) == "method_invocation" && sameSpan(t.field(parent, "object"), n) {
-				uses = javaStaticUse | javaConstructorUse
+				uses = javaStaticUse | javaConstructorUse | javaTypeUse
 			} else if t.kind(parent) == "object_creation_expression" && sameSpan(t.javaCreationType(parent), n) {
 				// This is safe for constructor binding, but does not relax
 				// the existing static-call restriction on other occurrences.
-				uses = javaConstructorUse
+				uses = javaConstructorUse | javaTypeUse
+			} else if t.javaDirectTypeUse(n) {
+				uses = javaTypeUse
 			}
 			if previous, exists := seen[name]; exists {
 				uses &= previous
@@ -129,4 +132,19 @@ func (t treeSource) javaCreationType(n *ts.Node) *ts.Node {
 		return nil
 	}
 	return id
+}
+
+// Only direct simple type names in these declaration positions count.
+// Compound types and type declarations themselves are not such uses.
+func (t treeSource) javaDirectTypeUse(n *ts.Node) bool {
+	if t.kind(n) != "type_identifier" {
+		return false
+	}
+	parent := n.Parent()
+	switch t.kind(parent) {
+	case "field_declaration", "constant_declaration", "local_variable_declaration", "formal_parameter", "method_declaration":
+		return sameSpan(t.field(parent, "type"), n) && t.identifier(n) != "var"
+	default:
+		return false
+	}
 }

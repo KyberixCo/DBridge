@@ -82,7 +82,8 @@ func (r *treeResolver) declaration(n *ts.Node, symbol *Symbol) {
 		case "class_declaration", "enum_declaration", "record_declaration", "interface_declaration", "annotation_type_declaration":
 			symbol.key = declarationKey{"java-type", r.javaPackage + "." + symbol.Name, ""}
 			symbol.eligible = true
-			if r.javaTopLevelClass(n) && r.direct(r.direct(n, "modifiers"), "public") != nil {
+			symbol.javaPublicType = r.direct(r.direct(n, "modifiers"), "public") != nil
+			if r.javaTopLevelClass(n) && symbol.javaPublicType {
 				symbol.javaStaticScope = r.javaClassScope(n)
 			}
 		}
@@ -198,6 +199,14 @@ func (r *treeResolver) observe(n *ts.Node, refs *[]Reference) {
 		if r.kind(n) == "import_declaration" && r.direct(n, "static") == nil && r.direct(n, "asterisk") == nil {
 			if id, name := r.direct(n, "scoped_identifier"), r.javaPath(n); id != nil && name != "" {
 				*refs = append(*refs, Reference{Location: r.location(id), Name: name, Kind: "import", key: declarationKey{"java-type", name, ""}})
+			}
+		} else if r.javaDirectTypeUse(n) {
+			if name := r.identifier(n); name != "" {
+				ref := Reference{Location: r.location(n), Name: name, Kind: "type"}
+				if owner := r.javaOwners[name].forUse(javaTypeUse); owner != "" && r.javaOwner(n) != nil {
+					ref.key = declarationKey{javaTypeReference, owner, ""}
+				}
+				*refs = append(*refs, ref)
 			}
 		}
 		return

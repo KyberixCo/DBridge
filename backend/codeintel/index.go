@@ -12,6 +12,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 const (
@@ -37,6 +38,7 @@ type Symbol struct {
 
 	key              declarationKey
 	eligible         bool
+	javaPublicType   bool
 	javaStaticScope  string
 	javaStaticMethod bool
 }
@@ -74,6 +76,7 @@ type Index struct {
 	skipped             []SkippedSource
 	targets             map[declarationKey]declarationTarget
 	javaStaticUncertain bool
+	javaTypeUncertain   bool
 }
 
 // Build indexes supported regular files from repository. The filesystem must
@@ -115,6 +118,9 @@ func build(ctx context.Context, repository fs.FS, parserFor func(string) extract
 			// A flat parsed Java namespace cannot establish visibility or
 			// uniqueness when modules, lexical escapes, or omissions exist.
 			index.javaStaticUncertain = true
+		}
+		if javaFile && !index.javaTypeUncertain {
+			index.javaTypeUncertain = bytes.IndexFunc(content, javaIdentifierIgnorable) >= 0
 		}
 		totalBytes += len(content)
 		if totalBytes > maxIndexBytes {
@@ -207,4 +213,12 @@ func (i *Index) filterReferences(match func(Reference) bool) []Reference {
 		}
 	}
 	return out
+}
+
+// JLS 3.8 ignores these characters when comparing identifiers. Until the
+// index normalizes Java names, a spelling anywhere can hide an indexed
+// alternative or a shadowing declaration for a direct type reference.
+func javaIdentifierIgnorable(r rune) bool {
+	return r <= 0x08 || (r >= 0x0e && r <= 0x1b) ||
+		(r >= 0x7f && r <= 0x9f) || (r > 0x9f && unicode.Is(unicode.Cf, r))
 }

@@ -14,8 +14,10 @@ import (
 	"oramcp/backend/codeintel"
 )
 
+const codeCallTargetRequest = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"code_calls","arguments":{"name":"run"}}}` + "\n"
+
 func TestCodeTargetsThroughStdio(t *testing.T) {
-	matches, payload, root := codeTargetMatchesThroughStdio(t, map[string]string{
+	matches, payload, root := codeTargetMatchesThroughStdio(t, codeCallTargetRequest, map[string]string{
 		"main.js":   "import {send as deliver} from './module.js';\nfunction run() { deliver(); unknown(); }\n",
 		"module.js": "export function send() {}\n",
 	})
@@ -31,7 +33,7 @@ func TestCodeTargetsThroughStdio(t *testing.T) {
 }
 
 func TestJavaConstructorTargetThroughStdio(t *testing.T) {
-	matches, payload, root := codeTargetMatchesThroughStdio(t, map[string]string{
+	matches, payload, root := codeTargetMatchesThroughStdio(t, codeCallTargetRequest, map[string]string{
 		"Runner.java": "package app; import lib.Widget; class Runner { void run() { new Widget(); new Missing(); } }",
 		"Widget.java": "package lib;\npublic class Widget {\n public Widget() {}\n}",
 	})
@@ -45,7 +47,23 @@ func TestJavaConstructorTargetThroughStdio(t *testing.T) {
 	}
 }
 
-func codeTargetMatchesThroughStdio(t *testing.T, sources map[string]string) ([]codeintel.Reference, string, string) {
+func TestJavaTypeReferenceTargetThroughStdio(t *testing.T) {
+	const request = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"code_references","arguments":{"name":"Shape"}}}` + "\n"
+	matches, payload, root := codeTargetMatchesThroughStdio(t, request, map[string]string{
+		"Runner.java": "package app; import lib.Shape; class Runner { Shape field; }",
+		"Shape.java":  "package lib;\npublic interface Shape {}",
+	})
+	if len(matches) != 1 || matches[0].Name != "Shape" || matches[0].Kind != "type" ||
+		matches[0].Path != "Runner.java" || strings.Contains(payload, root) {
+		t.Fatalf("invalid Java type reference: %s", payload)
+	}
+	got := matches[0].Target
+	if got == nil || got.Name != "Shape" || got.Kind != "interface" || got.Language != "java" || got.Line != 2 || got.Path != "Shape.java" {
+		t.Fatalf("incorrect Java type destination: %s", payload)
+	}
+}
+
+func codeTargetMatchesThroughStdio(t *testing.T, request string, sources map[string]string) ([]codeintel.Reference, string, string) {
 	t.Helper()
 	root := t.TempDir()
 	codeTestGit(t, root, "init", "-q", "--template=")
@@ -59,7 +77,6 @@ func codeTargetMatchesThroughStdio(t *testing.T, sources map[string]string) ([]c
 	if err := server.ConfigureCodeRepository(root); err != nil {
 		t.Fatal(err)
 	}
-	const request = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"code_calls","arguments":{"name":"run"}}}` + "\n"
 	var output bytes.Buffer
 	if err := server.runStdio(t.Context(), io.NopCloser(strings.NewReader(request)), &output); err != nil {
 		t.Fatal(err)

@@ -31,8 +31,13 @@ relative path, 1-based line and byte column, name, language and kind.
   expressions are indexed as calls and can resolve to an explicit,
   unique public no-argument constructor on an eligible non-abstract
   class. Implicit or overloaded constructors, explicit constructor type
-  arguments, and anonymous allocations have no target. These cross-file rules abstain if the snapshot contains
-  a Java module descriptor, Java Unicode escape spellings, or an omitted
+  arguments, and anonymous allocations have no target. Simple named field,
+  interface constant, parameter, local variable and method return types
+  are indexed as type references. Uses in supported top-level class
+  scopes can resolve to a unique indexed public top-level type.
+  Java identifier-ignorable characters also disable these type targets.
+  These cross-file rules abstain if the snapshot contains a Java module
+  descriptor, Java Unicode escape spellings, or an omitted
   Java file. There is no classpath lookup or dynamic dispatch.
 - **JavaScript:** named imports (including aliases) from explicit relative
   `.js`, `.mjs` or `.jsx` paths to directly exported named functions, and

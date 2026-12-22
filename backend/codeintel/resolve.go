@@ -34,9 +34,14 @@ func (i *Index) collectTargets(ctx context.Context) error {
 const (
 	javaStaticCall      = "java-static-call"
 	javaConstructorCall = "java-constructor-call"
+	javaTypeReference   = "java-type-reference"
 )
 
 func (i *Index) referenceTarget(key declarationKey) (Symbol, bool) {
+	if key.domain == javaTypeReference {
+		hit, ok := i.targets[declarationKey{"java-type", key.scope, ""}]
+		return hit.symbol, !i.javaStaticUncertain && !i.javaTypeUncertain && ok && !hit.duplicate && hit.symbol.javaPublicType
+	}
 	if key.domain == javaStaticCall || key.domain == javaConstructorCall {
 		if i.javaStaticUncertain {
 			return Symbol{}, false
