@@ -85,6 +85,7 @@ func extractTree(path string, source []byte, dialect treeDialect) ([]Symbol, []R
 	}
 	var symbols []Symbol
 	var refs []Reference
+	resolver := t.scopeResolver(tree.RootNode(), dialect.name)
 
 	type frame struct {
 		node   *ts.Node
@@ -104,20 +105,31 @@ func extractTree(path string, source []byte, dialect treeDialect) ([]Symbol, []R
 			if kind != "" {
 				id := t.declarationName(n, dialect.name)
 				if name := t.qualified(id, 0); name != "" {
-					symbols = append(symbols, Symbol{Location: t.location(id), Name: name, Kind: kind, Language: dialect.name})
+					symbol := Symbol{Location: t.location(id), Name: name, Kind: kind, Language: dialect.name}
+					if resolver != nil {
+						resolver.declaration(n, &symbol)
+					}
+					symbols = append(symbols, symbol)
 					if routine {
 						f.caller = name
 					}
 				}
 			}
 			if id, target := t.call(n, dialect.name); target != "" {
-				refs = append(refs, Reference{Location: t.location(id), Name: target, Kind: "call", Caller: f.caller})
+				ref := Reference{Location: t.location(id), Name: target, Kind: "call", Caller: f.caller}
+				if resolver != nil {
+					resolver.call(n, &ref)
+				}
+				refs = append(refs, ref)
 			}
 			if dialect.name == "sql" && n.Type(t.lang) == "from_clause" {
 				id := n.NamedChild(0)
 				if target := t.qualified(id, 0); target != "" {
 					refs = append(refs, Reference{Location: t.location(id), Name: target, Kind: "relation", Caller: f.caller})
 				}
+			}
+			if resolver != nil {
+				resolver.observe(n, &refs)
 			}
 			f.child = 0
 		}
@@ -130,6 +142,9 @@ func extractTree(path string, source []byte, dialect treeDialect) ([]Symbol, []R
 		if child != nil && child.IsNamed() {
 			stack = append(stack, frame{node: child, caller: f.caller, child: -1})
 		}
+	}
+	if resolver != nil {
+		resolver.finish(refs)
 	}
 	return symbols, refs, nil
 }

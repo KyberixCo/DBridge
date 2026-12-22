@@ -16,9 +16,23 @@ repository code or requiring language runtimes.
 | SQL | `.sql` | Tables, views, function calls and directly named sources in `FROM` |
 | Oracle PL/SQL | `.plsql`, `.pls`, `.pks`, `.pkb`, `.prc`, `.fnc`, `.trg` | Packages, procedures, functions, triggers and named calls |
 
-A call such as `gateway.send()` is returned as a syntactic occurrence:
-its receiver and target are not type-resolved. Computed or complex receivers
-may be omitted. Queries use exact, case-sensitive spelling. The index does not retain full source text.
+Reference and call entries may include a `target` declaration with its
+relative path, 1-based line and byte column, name, language and kind.
+
+- **Java:** exact non-static imports of indexed top-level types and
+  no-argument, unqualified or `this` calls to a unique private method in
+  the same top-level class, when that class has no explicit superclass
+  or implemented interfaces. Other overloads or dynamic receivers are
+  not inferred.
+- **JavaScript:** named imports (including aliases) from explicit relative
+  `.js`, `.mjs` or `.jsx` paths to directly exported named functions, and
+  their direct identifier calls when no possible shadowing is detected.
+  Re-exports, package imports, CommonJS and dynamic member calls are not
+  resolved. The target identifies the static binding, not a guarantee of
+  the runtime function value.
+
+Unresolved references retain their source location and have no `target`.
+Queries use exact, case-sensitive spelling. The index retains no source text.
 
 The non-Go adapters use embedded Go parsers and grammars. A `.sql` file
 that begins with an obvious procedural Oracle header is routed to the Oracle

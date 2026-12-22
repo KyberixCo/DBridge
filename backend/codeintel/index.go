@@ -33,15 +33,21 @@ type Symbol struct {
 	Name     string `json:"name"`
 	Kind     string `json:"kind"`
 	Language string `json:"language"`
+
+	key      declarationKey
+	eligible bool
 }
 
-// Reference is a syntactic occurrence, not a claim that a particular
-// declaration is its target. Caller is set for calls inside a named routine.
+// Reference is a syntactic occurrence. Target is present only when the
+// supported static rules identify a unique declaration.
 type Reference struct {
 	Location
-	Name   string `json:"name"`
-	Kind   string `json:"kind"`
-	Caller string `json:"caller,omitempty"`
+	Name   string  `json:"name"`
+	Kind   string  `json:"kind"`
+	Caller string  `json:"caller,omitempty"`
+	Target *Symbol `json:"target,omitempty"`
+
+	key declarationKey
 }
 
 // SkippedSource identifies a supported source omitted from this snapshot.
@@ -63,6 +69,7 @@ type Index struct {
 	symbols    []Symbol
 	references []Reference
 	skipped    []SkippedSource
+	targets    map[declarationKey]declarationTarget
 }
 
 // Build indexes supported regular files from repository. The filesystem must
@@ -128,6 +135,9 @@ func build(ctx context.Context, repository fs.FS, parserFor func(string) extract
 	if err != nil {
 		return nil, err
 	}
+	if err := index.collectTargets(ctx); err != nil {
+		return nil, err
+	}
 	return index, nil
 }
 
@@ -177,6 +187,10 @@ func (i *Index) filterReferences(match func(Reference) bool) []Reference {
 	out := []Reference{}
 	for _, ref := range i.references {
 		if match(ref) {
+			if hit, ok := i.targets[ref.key]; ok && !hit.duplicate && hit.symbol.eligible {
+				target := hit.symbol // Do not expose a pointer into the snapshot.
+				ref.Target = &target
+			}
 			out = append(out, ref)
 		}
 	}

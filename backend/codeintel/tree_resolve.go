@@ -1,0 +1,231 @@
+//go:build gotreesitter_no_copyleft
+
+package codeintel
+
+import (
+	"io/fs"
+	"path"
+	"strconv"
+	"strings"
+
+	ts "github.com/odvcencio/gotreesitter"
+)
+
+type treeResolver struct {
+	treeSource
+	dialect, javaPackage string
+	imports              map[string]declarationKey
+	blocked              map[string]bool
+	importRefs           map[uint32]Reference
+	dynamic              bool
+}
+
+func (t treeSource) scopeResolver(root *ts.Node, dialect string) *treeResolver {
+	if root.HasError() || (dialect != "java" && dialect != "javascript") {
+		return nil
+	}
+	r := &treeResolver{treeSource: t, dialect: dialect}
+	for i := 0; i < root.ChildCount(); i++ {
+		n := root.Child(i)
+		switch {
+		case dialect == "java" && t.kind(n) == "package_declaration":
+			r.javaPackage = t.javaPath(n)
+		case dialect == "javascript" && t.kind(n) == "import_statement":
+			r.bindImports(n)
+		}
+	}
+	return r
+}
+
+func (t treeSource) kind(n *ts.Node) string {
+	if n == nil {
+		return ""
+	}
+	return n.Type(t.lang)
+}
+
+func (t treeSource) direct(n *ts.Node, kind string) *ts.Node {
+	for i := 0; n != nil && i < n.ChildCount(); i++ {
+		if child := n.Child(i); t.kind(child) == kind {
+			return child
+		}
+	}
+	return nil
+}
+
+func (r *treeResolver) declaration(n *ts.Node, symbol *Symbol) {
+	if r.dialect == "javascript" {
+		if r.kind(n) == "function_declaration" && r.kind(n.Parent()) == "export_statement" &&
+			r.kind(n.Parent().Parent()) == "program" && r.direct(n.Parent(), "default") == nil && path.Ext(r.path) != ".cjs" {
+			symbol.key = declarationKey{"js-export", r.path, symbol.Name}
+			symbol.eligible = true
+		}
+		return
+	}
+	if r.kind(n.Parent()) == "program" && r.javaPackage != "" {
+		switch r.kind(n) {
+		case "class_declaration", "enum_declaration", "record_declaration", "interface_declaration", "annotation_type_declaration":
+			symbol.key = declarationKey{"java-type", r.javaPackage + "." + symbol.Name, ""}
+			symbol.eligible = true
+		}
+	}
+	if r.kind(n) == "method_declaration" && r.kind(n.Parent()) == "class_body" {
+		if owner := r.javaOwner(n); owner != nil {
+			symbol.key = declarationKey{"java-method", r.javaClassScope(owner), symbol.Name}
+			params := r.field(n, "parameters")
+			symbol.eligible = params != nil && params.NamedChildCount() == 0 &&
+				r.direct(r.direct(n, "modifiers"), "private") != nil
+		}
+	}
+}
+
+func (r *treeResolver) javaClassScope(owner *ts.Node) string {
+	return r.path + ":" + strconv.FormatUint(uint64(owner.StartByte()), 10)
+}
+
+func (r *treeResolver) javaOwner(n *ts.Node) *ts.Node {
+	for p, depth := n.Parent(), 0; p != nil && depth < 64; p, depth = p.Parent(), depth+1 {
+		switch r.kind(p) {
+		case "class_body":
+			owner := p.Parent()
+			if r.kind(owner) == "class_declaration" && r.kind(owner.Parent()) == "program" &&
+				r.direct(owner, "superclass") == nil && r.direct(owner, "super_interfaces") == nil {
+				return owner
+			}
+			return nil
+		case "enum_body", "interface_body":
+			return nil
+		}
+	}
+	return nil
+}
+
+func (r *treeResolver) call(n *ts.Node, ref *Reference) {
+	if r.dialect == "javascript" {
+		if fun := r.field(n, "function"); r.kind(fun) == "identifier" {
+			ref.key = r.imports[ref.Name]
+		}
+		return
+	}
+	receiver, args := r.field(n, "object"), r.field(n, "arguments")
+	if (receiver != nil && r.kind(receiver) != "this") || args == nil || args.NamedChildCount() != 0 {
+		return
+	}
+	if owner := r.javaOwner(n); owner != nil {
+		ref.key = declarationKey{"java-method", r.javaClassScope(owner), r.identifier(r.field(n, "name"))}
+	}
+}
+
+func (t treeSource) javaPath(n *ts.Node) string {
+	if id := t.direct(n, "scoped_identifier"); id != nil && id.EndByte()-id.StartByte() <= 4096 {
+		return strings.Join(strings.Fields(id.Text(t.source)), "")
+	}
+	return t.identifier(t.direct(n, "identifier"))
+}
+
+func (r *treeResolver) observe(n *ts.Node, refs *[]Reference) {
+	if r.dialect == "java" {
+		if r.kind(n) == "import_declaration" && r.direct(n, "static") == nil && r.direct(n, "asterisk") == nil {
+			if id, name := r.direct(n, "scoped_identifier"), r.javaPath(n); id != nil && name != "" {
+				*refs = append(*refs, Reference{Location: r.location(id), Name: name, Kind: "import", key: declarationKey{"java-type", name, ""}})
+			}
+		}
+		return
+	}
+	if len(r.imports) == 0 {
+		return
+	}
+	kind := r.kind(n)
+	if kind == "import_specifier" {
+		if ref, ok := r.importRefs[n.StartByte()]; ok {
+			*refs = append(*refs, ref)
+		}
+	}
+	if kind == "with_statement" {
+		r.dynamic = true
+	}
+	if kind != "identifier" && kind != "shorthand_property_identifier_pattern" {
+		return
+	}
+	name := n.Text(r.source)
+	// Escapes can make distinct spellings name the same lexical binding.
+	if strings.ContainsRune(name, '\\') {
+		r.dynamic = true
+	}
+	if r.imports[name].domain == "" {
+		return
+	}
+	parent := n.Parent()
+	if r.kind(parent) == "import_specifier" || (r.kind(parent) == "call_expression" && sameSpan(r.field(parent, "function"), n)) {
+		return
+	}
+	// Treat any other use as a possible shadowing binding. Conservative but
+	// scope-safe for parameters, destructuring, local declarations and catches.
+	r.blocked[name] = true
+}
+
+func sameSpan(a, b *ts.Node) bool {
+	return a != nil && b != nil && a.StartByte() == b.StartByte() && a.EndByte() == b.EndByte()
+}
+
+func (r *treeResolver) finish(refs []Reference) {
+	for i := range refs {
+		if refs[i].Kind == "call" && (r.dynamic || r.blocked[refs[i].Name]) {
+			refs[i].key = declarationKey{}
+		}
+	}
+}
+
+func (r *treeResolver) bindImports(n *ts.Node) {
+	if path.Ext(r.path) == ".cjs" {
+		return
+	}
+	source := r.field(n, "source")
+	if source == nil || source.EndByte()-source.StartByte() > 4096 {
+		return
+	}
+	raw := source.Text(r.source)
+	if len(raw) < 3 || raw[0] != raw[len(raw)-1] || (raw[0] != '\'' && raw[0] != '"') {
+		return
+	}
+	module := raw[1 : len(raw)-1]
+	if (!strings.HasPrefix(module, "./") && !strings.HasPrefix(module, "../")) || strings.ContainsAny(module, "\\?#%") {
+		return
+	}
+	// Check the raw final segment, before Join removes directory syntax.
+	switch path.Ext(module) {
+	case ".js", ".mjs", ".jsx":
+	default:
+		return
+	}
+	module = path.Join(path.Dir(r.path), module)
+	if !fs.ValidPath(module) {
+		return
+	}
+	list := r.direct(r.direct(n, "import_clause"), "named_imports")
+	for i := 0; list != nil && i < list.ChildCount(); i++ {
+		spec := list.Child(i)
+		if r.kind(spec) != "import_specifier" {
+			continue
+		}
+		remote := r.identifier(r.field(spec, "name"))
+		id := r.field(spec, "alias")
+		if id == nil {
+			id = r.field(spec, "name")
+		}
+		local := r.identifier(id)
+		if remote == "" || local == "" || strings.ContainsRune(remote, '\\') || strings.ContainsRune(local, '\\') {
+			continue
+		}
+		if r.imports == nil {
+			r.imports, r.blocked = make(map[string]declarationKey), make(map[string]bool)
+			r.importRefs = make(map[uint32]Reference)
+		}
+		if _, exists := r.imports[local]; exists {
+			r.blocked[local] = true
+		} else {
+			r.imports[local] = declarationKey{"js-export", module, remote}
+		}
+		r.importRefs[spec.StartByte()] = Reference{Location: r.location(id), Name: local, Kind: "import", key: declarationKey{"js-export", module, remote}}
+	}
+}

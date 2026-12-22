@@ -222,7 +222,9 @@ sintácticas) y `code_calls` (llamadas salientes). Cada consulta recibe un
 
 El cliente no puede cambiar el repositorio. Cada consulta comprueba los archivos
 actuales y reutiliza el análisis en memoria de los que no cambiaron. Devuelve rutas
-relativas y posiciones, no código fuente ni destinos de llamadas confirmados.
+relativas y posiciones, no código fuente. Las coincidencias de Java y
+JavaScript con un destino estático identificable incluyen `target`, con la
+declaración y su posición relativa al repositorio.
 Las herramientas no están habilitadas por defecto, en el HTTP de escritorio
 ni con `--inspect`. Consulte los [lenguajes compatibles](backend/codeintel/README.md).
 
