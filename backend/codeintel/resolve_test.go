@@ -4,6 +4,8 @@ package codeintel_test
 
 import (
 	"context"
+	"encoding/json"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -121,5 +123,27 @@ func TestJavaScriptDoesNotResolveEscapedShadowOrDirectoryImport(t *testing.T) {
 				t.Fatalf("guessed target for unsupported call: %+v", calls)
 			}
 		})
+	}
+}
+
+func TestResolveJavaImportWithEmbeddedComments(t *testing.T) {
+	index, err := codeintel.Build(context.Background(), fstest.MapFS{
+		"Runner.java": {Data: []byte("package app;\nimport fixture./* request note */tools.// second note\nWidget;\nclass Runner {}")},
+		"Widget.java": {Data: []byte("package fixture./* declaration note */tools;\npublic class Widget {}")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs := index.References("fixture.tools.Widget")
+	if len(refs) != 1 || refs[0].Kind != "import" || refs[0].Line != 2 {
+		t.Fatalf("canonical import: %+v", refs)
+	}
+	wantTarget(t, refs[0], "Widget.java", "Widget", "class", 2)
+	if leaked := index.References("fixture./*requestnote*/tools.//secondnoteWidget"); len(leaked) != 0 {
+		t.Fatalf("comment text was indexed: %+v", leaked)
+	}
+	data, err := json.Marshal(refs)
+	if err != nil || strings.Contains(string(data), "note") {
+		t.Fatalf("comment text in reference metadata: %s, %v", data, err)
 	}
 }

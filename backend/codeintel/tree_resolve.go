@@ -5,6 +5,7 @@ package codeintel
 import (
 	"io/fs"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -117,10 +118,32 @@ func (r *treeResolver) call(n *ts.Node, ref *Reference) {
 }
 
 func (t treeSource) javaPath(n *ts.Node) string {
-	if id := t.direct(n, "scoped_identifier"); id != nil && id.EndByte()-id.StartByte() <= 4096 {
-		return strings.Join(strings.Fields(id.Text(t.source)), "")
+	id := t.direct(n, "scoped_identifier")
+	if id == nil {
+		return t.identifier(t.direct(n, "identifier"))
 	}
-	return t.identifier(t.direct(n, "identifier"))
+	if id.EndByte()-id.StartByte() > 4096 {
+		return ""
+	}
+
+	// The grammar nests the scope on the left. Read only identifier
+	// fields: comments between a name and its separator are AST extras.
+	var parts []string
+	for t.kind(id) == "scoped_identifier" {
+		name := t.identifier(t.field(id, "name"))
+		if name == "" {
+			return ""
+		}
+		parts = append(parts, name)
+		id = t.field(id, "scope")
+	}
+	base := t.identifier(id)
+	if base == "" {
+		return ""
+	}
+	parts = append(parts, base)
+	slices.Reverse(parts)
+	return strings.Join(parts, ".")
 }
 
 func (r *treeResolver) observe(n *ts.Node, refs *[]Reference) {
