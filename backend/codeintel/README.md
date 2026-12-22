@@ -51,6 +51,10 @@ relative path, 1-based line and byte column, name, language and kind.
 - **JavaScript:** named imports (including aliases) from explicit relative
   `.js`, `.mjs` or `.jsx` paths to directly exported named functions, and
   their direct identifier calls when no possible shadowing is detected.
+  Direct exports include top-level `export const` bindings initialized by
+  an arrow function or a function expression when the module proves a
+  unique binding without indirect exports. Attributed named imports keep
+  their syntactic references but have no resolved target.
   Direct identifier calls to top-level function declarations in the same
   JavaScript file can also resolve without an import. Local resolution
   abstains if it sees possible shadowing, escaped bindings, `with`, or `eval`.

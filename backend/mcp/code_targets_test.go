@@ -184,6 +184,20 @@ func TestJavaScriptNamespaceTargetThroughStdio(t *testing.T) {
 	}
 }
 
+func TestJavaScriptConstExportTargetThroughStdio(t *testing.T) {
+	matches, payload, root := codeTargetMatchesThroughStdio(t, codeCallTargetRequest, map[string]string{
+		"main.mjs": "import {send as deliver} from './io.mjs'; function run() { deliver(); }",
+		"io.mjs":   "\nexport const send = () => {};",
+	})
+	if len(matches) != 1 || matches[0].Name != "deliver" || matches[0].Kind != "call" || strings.Contains(payload, root) {
+		t.Fatalf("invalid JavaScript call: %s", payload)
+	}
+	got := matches[0].Target
+	if got == nil || got.Name != "send" || got.Kind != "function" || got.Language != "javascript" || got.Path != "io.mjs" || got.Line != 2 {
+		t.Fatalf("incorrect JavaScript export target: %s", payload)
+	}
+}
+
 func codeTargetMatchesThroughStdio(t *testing.T, request string, sources map[string]string) ([]codeintel.Reference, string, string) {
 	t.Helper()
 	server, root := newCodeTargetTestServer(t, sources)

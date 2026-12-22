@@ -20,6 +20,7 @@ type treeResolver struct {
 	javaLocalMemberUncertain bool
 	imports                  map[string]declarationKey
 	jsNamespaces             map[string]jsNamespace
+	jsConstExportCounts      map[string]int
 	locals                   map[string]jsLocalFunction
 	blocked                  map[string]bool
 	importRefs               map[uint32]Reference
@@ -34,6 +35,7 @@ func (t treeSource) scopeResolver(root *ts.Node, dialect string) *treeResolver {
 	if dialect == "javascript" {
 		r.locals = t.jsLocalFunctions(root)
 		r.jsNamespaces = t.jsNamespaceImports(root)
+		r.jsConstExportCounts = t.jsConstExportNames(root)
 	}
 	for i := 0; i < root.ChildCount(); i++ {
 		n := root.Child(i)
@@ -69,8 +71,8 @@ func (t treeSource) direct(n *ts.Node, kind string) *ts.Node {
 
 func (r *treeResolver) declaration(n *ts.Node, symbol *Symbol) {
 	if r.dialect == "javascript" {
-		if r.kind(n) == "function_declaration" && r.kind(n.Parent()) == "export_statement" &&
-			r.kind(n.Parent().Parent()) == "program" && r.direct(n.Parent(), "default") == nil && path.Ext(r.path) != ".cjs" {
+		if r.jsDirectFunctionExport(n, symbol.Kind) &&
+			(r.kind(n) != "variable_declarator" || r.jsConstExportCounts[symbol.Name] == 1) {
 			symbol.key = declarationKey{"js-export", r.path, symbol.Name}
 			symbol.eligible = true
 		} else if r.kind(n) == "function_declaration" {
@@ -277,6 +279,26 @@ func (r *treeResolver) finish(refs []Reference) {
 	}
 }
 
+func (t treeSource) jsDirectFunctionExport(n *ts.Node, kind string) bool {
+	if kind != "function" || path.Ext(t.path) == ".cjs" {
+		return false
+	}
+	statement := n.Parent()
+	switch t.kind(n) {
+	case "function_declaration":
+	case "variable_declarator":
+		if t.kind(statement) != "lexical_declaration" || t.direct(statement, "const") == nil ||
+			t.kind(t.field(n, "name")) != "identifier" {
+			return false
+		}
+		statement = statement.Parent()
+	default:
+		return false
+	}
+	return t.kind(statement) == "export_statement" && t.kind(statement.Parent()) == "program" &&
+		t.direct(statement, "default") == nil
+}
+
 func (r treeSource) jsImportModule(n *ts.Node) string {
 	if path.Ext(r.path) == ".cjs" {
 		return ""
@@ -311,6 +333,7 @@ func (r *treeResolver) bindImports(n *ts.Node) {
 	if module == "" {
 		return
 	}
+	attributed := r.direct(n, "import_attribute") != nil
 	list := r.direct(r.direct(n, "import_clause"), "named_imports")
 	for i := 0; list != nil && i < list.ChildCount(); i++ {
 		spec := list.Child(i)
@@ -330,11 +353,17 @@ func (r *treeResolver) bindImports(n *ts.Node) {
 			r.imports, r.blocked = make(map[string]declarationKey), make(map[string]bool)
 			r.importRefs = make(map[uint32]Reference)
 		}
-		if _, exists := r.imports[local]; exists {
-			r.blocked[local] = true
-		} else {
-			r.imports[local] = declarationKey{"js-export", module, remote}
+		var key declarationKey
+		if !attributed {
+			key = declarationKey{"js-export", module, remote}
 		}
-		r.importRefs[spec.StartByte()] = Reference{Location: r.location(id), Name: local, Kind: "import", key: declarationKey{"js-export", module, remote}}
+		_, exists := r.imports[local]
+		if exists || attributed {
+			r.blocked[local] = true
+		}
+		if !exists {
+			r.imports[local] = key
+		}
+		r.importRefs[spec.StartByte()] = Reference{Location: r.location(id), Name: local, Kind: "import", key: key}
 	}
 }
