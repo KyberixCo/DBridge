@@ -487,3 +487,42 @@ func TestJavaScriptReexportOriginThroughStdioRefresh(t *testing.T) {
 		})
 	}
 }
+
+func TestJavaScriptMixedExportsThroughStdioRefresh(t *testing.T) {
+	const bridge = "export const own = () => {};\nexport {work as relay} from './origin.mjs';"
+	server, root := newCodeTargetTestServer(t, map[string]string{
+		"main.mjs":   "import * as api from './mixed.mjs'; function run() { api.own(); api.relay(); }",
+		"mixed.mjs":  bridge,
+		"origin.mjs": "export function work() {}",
+	})
+	for _, step := range []struct {
+		name, source string
+		resolved     bool
+	}{
+		{"disjoint exports", bridge, true},
+		{"local conflict added", bridge + "\nexport class relay {}", false},
+		{"local conflict removed", bridge, true},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			if err := os.WriteFile(filepath.Join(root, "mixed.mjs"), []byte(step.source), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			calls, payload := readCodeTargetMatches(t, server, codeCallTargetRequest)
+			if len(calls) != 2 || calls[0].Name != "api.own" || calls[1].Name != "api.relay" ||
+				strings.Contains(payload, root) {
+				t.Fatalf("wrong calls: %s", payload)
+			}
+			if got := calls[0].Target; got == nil || got.Path != "mixed.mjs" || got.Name != "own" || got.Line != 1 {
+				t.Fatalf("wrong direct destination: %s", payload)
+			}
+			got := calls[1].Target
+			if step.resolved {
+				if got == nil || got.Path != "origin.mjs" || got.Name != "work" || got.Line != 1 {
+					t.Fatalf("wrong forwarded destination: %s", payload)
+				}
+			} else if got != nil {
+				t.Fatalf("conflicting forwarding destination: %s", payload)
+			}
+		})
+	}
+}

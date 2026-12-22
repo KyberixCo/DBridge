@@ -14,13 +14,22 @@ func (i *Index) collectJSReexportTargets(ctx context.Context) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if ref.Kind != jsReexportKind || ref.key.domain != "js-export" {
+		if ref.Kind != jsReexportKind {
 			continue
 		}
+		key := ref.jsReexportKey()
 		if edges == nil {
 			edges = make(map[declarationKey]declarationKey)
 		}
-		key := ref.jsReexportKey()
+		if ref.key.domain != "js-export" {
+			// Block the alias and any existing direct target of the same
+			// name. A direct nonfunction may have no target to invalidate.
+			edges[key] = declarationKey{}
+			if _, exists := i.targets[key]; exists {
+				i.targets[key] = declarationTarget{duplicate: true}
+			}
+			continue
+		}
 		if _, exists := edges[key]; exists {
 			edges[key] = declarationKey{}
 		} else {

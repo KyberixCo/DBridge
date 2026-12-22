@@ -39,9 +39,19 @@ func (t treeSource) scopeResolver(root *ts.Node, dialect string) *treeResolver {
 	if dialect == "javascript" {
 		r.locals = t.jsLocalFunctions(root)
 		r.jsNamespaces = t.jsNamespaceImports(root)
-		r.jsExportBindingCounts = t.jsTopLevelBindingCounts(root, false)
 		r.jsHoisted = t.jsHoistedVarBindings(root)
-		r.jsReexports = t.jsNamedReexports(root)
+		var provenForwarding bool
+		r.jsReexports, provenForwarding = t.jsNamedReexports(root)
+		r.jsExportBindingCounts = t.jsTopLevelBindingCounts(root, false, provenForwarding)
+		if provenForwarding {
+			// Newly admitted mixed const exports must also exclude var
+			// bindings hoisted from module-level blocks.
+			for name := range r.jsExportBindingCounts {
+				if r.jsHoisted.mayBind(name) {
+					delete(r.jsExportBindingCounts, name)
+				}
+			}
+		}
 		r.jsDefaultFunction = t.jsDefaultFunctionOffset(root, r.jsHoisted)
 	}
 	for i := 0; i < root.ChildCount(); i++ {

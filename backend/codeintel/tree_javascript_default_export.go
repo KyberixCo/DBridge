@@ -23,7 +23,7 @@ func (t treeSource) jsDefaultFunctionOffset(root *ts.Node, hoisted jsHoistedBind
 		}
 	}
 	name := t.identifier(id)
-	if name == "" || t.jsTopLevelBindingCounts(root, true)[name] != 1 || hoisted.mayBind(name) {
+	if name == "" || t.jsTopLevelBindingCounts(root, true, false)[name] != 1 || hoisted.mayBind(name) {
 		return 0
 	}
 	return id.StartByte()

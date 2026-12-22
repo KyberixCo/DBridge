@@ -68,11 +68,12 @@ relative path, 1-based line and byte column, name, language and kind.
   can also resolve a unique directly exported named function when the
   namespace binding is unambiguous and the import has no attributes.
   Explicit re-exports such as `export {send as deliver} from "./io.mjs"`
-  can be followed through forwarding modules to the original function.
-  Forwarding modules must use only explicit named re-exports from supported
-  relative paths. Duplicate names, cycles, wildcard exports and mixed export
-  forms do not get a re-export target. Re-export references use the outward
-  name and do not create duplicate declaration symbols.
+  can be followed through modules to the original function, including modules
+  with direct declarations whose outward names are known. A direct export and
+  a re-export with the same outward name leave that name unresolved. Duplicate
+  aliases, cycles, wildcard or namespace forwarding, and local export lists
+  do not get a re-export target. Re-export references use the outward name
+  and do not create duplicate declaration symbols.
   Package imports, CommonJS, and optional, computed or dynamic namespace calls
   are not resolved. A target identifies the static binding, not a guarantee of
   the runtime function value.
