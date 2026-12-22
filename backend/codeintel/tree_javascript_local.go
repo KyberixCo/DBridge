@@ -14,6 +14,33 @@ type jsLocalFunction struct {
 	nameOffset uint32
 }
 
+// jsUngroupExpression removes only transparent parentheses, not operators
+// such as a comma or conditional that may appear inside them.
+func (t treeSource) jsUngroupExpression(n *ts.Node) *ts.Node {
+	for t.kind(n) == "parenthesized_expression" {
+		if n.HasError() {
+			return nil
+		}
+		var inner *ts.Node
+		for i := 0; i < n.ChildCount(); i++ {
+			child := n.Child(i)
+			if child == nil || !child.IsNamed() {
+				continue
+			}
+			switch t.kind(child) {
+			case "comment", "html_comment":
+				continue
+			}
+			if inner != nil {
+				return nil
+			}
+			inner = child
+		}
+		n = inner
+	}
+	return n
+}
+
 // jsLocalFunctions proves a narrow case without attempting a full scope
 // analysis. An additional use that could be a binding suppresses that name
 // throughout the file rather than guessing which calls are shadowed.

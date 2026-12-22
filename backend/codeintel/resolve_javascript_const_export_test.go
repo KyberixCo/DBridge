@@ -18,6 +18,9 @@ func TestResolveJavaScriptExportedConstFunctions(t *testing.T) {
 	}{
 		{"named arrow function", named, "export const send = () => {};", "deliver", true},
 		{"namespace function expression", namespace, "export const send = function internal() {};", "api.send", true},
+		{"parenthesized named arrow", named, "export const send = (() => {});", "deliver", true},
+		{"parenthesized namespace generator", namespace, "export const send = ((function* () {}));", "api.send", true},
+		{"parenthesized export with competing binding", named, "export const send = (() => {}); export const send = 42;", "deliver", false},
 		{"multiple declarators", named, "export const unrelated = 1, send = () => {};", "deliver", true},
 		{"duplicate nonfunction export", named, "export const send = () => {}; export const send = 42;", "deliver", false},
 		{"competing re-export", named, "export const send = () => {}; export {other as send} from './other.mjs';", "deliver", false},

@@ -53,7 +53,9 @@ relative path, 1-based line and byte column, name, language and kind.
   their direct identifier calls when no possible shadowing is detected.
   Direct exports include top-level `export const` bindings initialized by
   an arrow function or a function expression when the module proves a
-  unique binding without indirect exports. Attributed named imports keep
+  unique binding without indirect exports. Single-expression parentheses
+  around a function initializer also work for local and exported bindings;
+  sequences and conditional expressions are not resolved. Attributed named imports keep
   their syntactic references but have no resolved target. A relative
   default import can resolve a uniquely declared named
   `export default function`. Anonymous default functions and default

@@ -215,6 +215,32 @@ func TestJavaScriptDefaultExportTargetThroughStdio(t *testing.T) {
 	}
 }
 
+func TestJavaScriptGroupedFunctionTargetsThroughStdio(t *testing.T) {
+	matches, payload, root := codeTargetMatchesThroughStdio(t, codeCallTargetRequest, map[string]string{
+		"main.mjs": "import {send as deliver} from './io.mjs';\n" +
+			"const helper = (() => {});\nconst run = ((() => { helper(); deliver(); }));",
+		"io.mjs": "export const send = (/* grouped */ function () {});",
+	})
+	if len(matches) != 2 || strings.Contains(payload, root) {
+		t.Fatalf("invalid JavaScript call results: %s", payload)
+	}
+	for i, want := range []struct {
+		call, name, path string
+		line             int
+	}{
+		{"helper", "helper", "main.mjs", 2},
+		{"deliver", "send", "io.mjs", 1},
+	} {
+		match := matches[i]
+		got := match.Target
+		if match.Name != want.call || match.Kind != "call" || match.Caller != "run" ||
+			got == nil || got.Name != want.name || got.Kind != "function" ||
+			got.Language != "javascript" || got.Path != want.path || got.Line != want.line {
+			t.Fatalf("incorrect JavaScript destination for %s: %s", want.call, payload)
+		}
+	}
+}
+
 func codeTargetMatchesThroughStdio(t *testing.T, request string, sources map[string]string) ([]codeintel.Reference, string, string) {
 	t.Helper()
 	server, root := newCodeTargetTestServer(t, sources)
