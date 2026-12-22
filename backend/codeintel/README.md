@@ -22,8 +22,13 @@ relative path, 1-based line and byte column, name, language and kind.
 - **Java:** exact non-static imports of indexed top-level types and
   no-argument, unqualified or `this` calls to a unique private method in
   the same top-level class, when that class has no explicit superclass
-  or implemented interfaces. Other overloads or dynamic receivers are
-  not inferred.
+  or implemented interfaces. A no-argument call such as `Tools.run()` can
+  also target a unique public static method on a public, explicitly
+  imported class in another indexed file. This requires classes without
+  explicit inheritance and no potential shadowing, overloads, static or
+  wildcard imports. This cross-file case abstains across the snapshot when
+  it contains a Java module descriptor, Java Unicode escape spellings, or
+  an omitted Java file. There is no classpath lookup or dynamic dispatch.
 - **JavaScript:** named imports (including aliases) from explicit relative
   `.js`, `.mjs` or `.jsx` paths to directly exported named functions, and
   their direct identifier calls when no possible shadowing is detected.

@@ -3,6 +3,7 @@
 package codeintel
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -34,8 +35,10 @@ type Symbol struct {
 	Kind     string `json:"kind"`
 	Language string `json:"language"`
 
-	key      declarationKey
-	eligible bool
+	key              declarationKey
+	eligible         bool
+	javaStaticScope  string
+	javaStaticMethod bool
 }
 
 // Reference is a syntactic occurrence. Target is present only when the
@@ -66,10 +69,11 @@ type extract func(string, []byte) ([]Symbol, []Reference, error)
 // Index is one immutable snapshot of source. It retains extracted metadata,
 // not source contents.
 type Index struct {
-	symbols    []Symbol
-	references []Reference
-	skipped    []SkippedSource
-	targets    map[declarationKey]declarationTarget
+	symbols             []Symbol
+	references          []Reference
+	skipped             []SkippedSource
+	targets             map[declarationKey]declarationTarget
+	javaStaticUncertain bool
 }
 
 // Build indexes supported regular files from repository. The filesystem must
@@ -106,6 +110,12 @@ func build(ctx context.Context, repository fs.FS, parserFor func(string) extract
 		if err != nil {
 			return fmt.Errorf("read %s: %w", name, err)
 		}
+		javaFile := path.Ext(name) == ".java"
+		if javaFile && (path.Base(name) == "module-info.java" || bytes.Contains(content, []byte(`\u`)) || len(content) > maxFileBytes) {
+			// A flat parsed Java namespace cannot establish visibility or
+			// uniqueness when modules, lexical escapes, or omissions exist.
+			index.javaStaticUncertain = true
+		}
 		totalBytes += len(content)
 		if totalBytes > maxIndexBytes {
 			return fmt.Errorf("source index exceeds %d bytes", maxIndexBytes)
@@ -120,9 +130,11 @@ func build(ctx context.Context, repository fs.FS, parserFor func(string) extract
 		}
 		switch {
 		case errors.Is(err, errParserLimit):
+			index.javaStaticUncertain = index.javaStaticUncertain || javaFile
 			index.skipped = append(index.skipped, SkippedSource{Path: name, Reason: "parser_resource_limit"})
 			return nil
 		case errors.Is(err, errParserSyntax):
+			index.javaStaticUncertain = index.javaStaticUncertain || javaFile
 			index.skipped = append(index.skipped, SkippedSource{Path: name, Reason: "syntax_error"})
 			return nil
 		case err != nil:
@@ -187,8 +199,8 @@ func (i *Index) filterReferences(match func(Reference) bool) []Reference {
 	out := []Reference{}
 	for _, ref := range i.references {
 		if match(ref) {
-			if hit, ok := i.targets[ref.key]; ok && !hit.duplicate && hit.symbol.eligible {
-				target := hit.symbol // Do not expose a pointer into the snapshot.
+			if target, ok := i.referenceTarget(ref.key); ok {
+				// Do not expose a pointer into the snapshot.
 				ref.Target = &target
 			}
 			out = append(out, ref)

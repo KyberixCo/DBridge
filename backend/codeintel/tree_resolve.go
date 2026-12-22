@@ -15,6 +15,7 @@ import (
 type treeResolver struct {
 	treeSource
 	dialect, javaPackage string
+	javaImports          map[string]string
 	imports              map[string]declarationKey
 	locals               map[string]jsLocalFunction
 	blocked              map[string]bool
@@ -29,6 +30,8 @@ func (t treeSource) scopeResolver(root *ts.Node, dialect string) *treeResolver {
 	r := &treeResolver{treeSource: t, dialect: dialect}
 	if dialect == "javascript" {
 		r.locals = t.jsLocalFunctions(root)
+	} else {
+		r.javaImports = t.javaStaticImports(root)
 	}
 	for i := 0; i < root.ChildCount(); i++ {
 		n := root.Child(i)
@@ -78,14 +81,18 @@ func (r *treeResolver) declaration(n *ts.Node, symbol *Symbol) {
 		case "class_declaration", "enum_declaration", "record_declaration", "interface_declaration", "annotation_type_declaration":
 			symbol.key = declarationKey{"java-type", r.javaPackage + "." + symbol.Name, ""}
 			symbol.eligible = true
+			if r.javaTopLevelClass(n) && r.direct(r.direct(n, "modifiers"), "public") != nil {
+				symbol.javaStaticScope = r.javaClassScope(n)
+			}
 		}
 	}
 	if r.kind(n) == "method_declaration" && r.kind(n.Parent()) == "class_body" {
 		if owner := r.javaOwner(n); owner != nil {
 			symbol.key = declarationKey{"java-method", r.javaClassScope(owner), symbol.Name}
-			params := r.field(n, "parameters")
-			symbol.eligible = params != nil && params.NamedChildCount() == 0 &&
-				r.direct(r.direct(n, "modifiers"), "private") != nil
+			params, modifiers := r.field(n, "parameters"), r.direct(n, "modifiers")
+			noParams := params != nil && params.NamedChildCount() == 0
+			symbol.eligible = noParams && r.direct(modifiers, "private") != nil
+			symbol.javaStaticMethod = r.javaEmptyList(params) && r.direct(modifiers, "public") != nil && r.direct(modifiers, "static") != nil
 		}
 	}
 }
@@ -94,13 +101,17 @@ func (r *treeResolver) javaClassScope(owner *ts.Node) string {
 	return r.path + ":" + strconv.FormatUint(uint64(owner.StartByte()), 10)
 }
 
+func (r *treeResolver) javaTopLevelClass(n *ts.Node) bool {
+	return r.kind(n) == "class_declaration" && r.kind(n.Parent()) == "program" &&
+		r.direct(n, "superclass") == nil && r.direct(n, "super_interfaces") == nil
+}
+
 func (r *treeResolver) javaOwner(n *ts.Node) *ts.Node {
 	for p, depth := n.Parent(), 0; p != nil && depth < 64; p, depth = p.Parent(), depth+1 {
 		switch r.kind(p) {
 		case "class_body":
 			owner := p.Parent()
-			if r.kind(owner) == "class_declaration" && r.kind(owner.Parent()) == "program" &&
-				r.direct(owner, "superclass") == nil && r.direct(owner, "super_interfaces") == nil {
+			if r.javaTopLevelClass(owner) {
 				return owner
 			}
 			return nil
@@ -122,11 +133,18 @@ func (r *treeResolver) call(n *ts.Node, ref *Reference) {
 		return
 	}
 	receiver, args := r.field(n, "object"), r.field(n, "arguments")
-	if (receiver != nil && r.kind(receiver) != "this") || args == nil || args.NamedChildCount() != 0 {
+	if args == nil {
 		return
 	}
-	if owner := r.javaOwner(n); owner != nil {
-		ref.key = declarationKey{"java-method", r.javaClassScope(owner), r.identifier(r.field(n, "name"))}
+	method := r.identifier(r.field(n, "name"))
+	if receiver == nil || r.kind(receiver) == "this" {
+		if owner := r.javaOwner(n); owner != nil && args.NamedChildCount() == 0 {
+			ref.key = declarationKey{"java-method", r.javaClassScope(owner), method}
+		}
+	} else if r.kind(receiver) == "identifier" && r.javaEmptyList(args) {
+		if imported := r.javaImports[r.identifier(receiver)]; imported != "" && r.javaOwner(n) != nil {
+			ref.key = declarationKey{javaStaticCall, imported, method}
+		}
 	}
 }
 

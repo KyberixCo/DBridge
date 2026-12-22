@@ -30,3 +30,23 @@ func (i *Index) collectTargets(ctx context.Context) error {
 	}
 	return ctx.Err()
 }
+
+const javaStaticCall = "java-static-call"
+
+func (i *Index) referenceTarget(key declarationKey) (Symbol, bool) {
+	if key.domain == javaStaticCall {
+		if i.javaStaticUncertain {
+			return Symbol{}, false
+		}
+		// Prove uniqueness of both the imported owner and the member.
+		// A duplicate class can be ambiguous even if it lacks the method.
+		owner, ok := i.targets[declarationKey{"java-type", key.scope, ""}]
+		if !ok || owner.duplicate || owner.symbol.javaStaticScope == "" {
+			return Symbol{}, false
+		}
+		method, ok := i.targets[declarationKey{"java-method", owner.symbol.javaStaticScope, key.name}]
+		return method.symbol, ok && !method.duplicate && method.symbol.javaStaticMethod
+	}
+	hit, ok := i.targets[key]
+	return hit.symbol, ok && !hit.duplicate && hit.symbol.eligible
+}
