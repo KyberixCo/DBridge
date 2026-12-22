@@ -28,7 +28,7 @@ func (r *treeResolver) javaFieldReference(n *ts.Node, refs *[]Reference) {
 		return
 	}
 	ref := Reference{Location: r.location(id), Name: "this." + name, Kind: "field"}
-	if !r.javaFieldUncertain {
+	if !r.javaLocalMemberUncertain {
 		if owner := r.javaOwner(n); owner != nil && r.javaInstanceContext(n, owner) {
 			ref.key = declarationKey{"java-field", r.javaClassScope(owner), name}
 		}

@@ -78,6 +78,20 @@ func TestJavaFieldReferenceTargetThroughStdio(t *testing.T) {
 	}
 }
 
+func TestJavaInstanceMethodTargetThroughStdio(t *testing.T) {
+	matches, payload, root := codeTargetMatchesThroughStdio(t, codeCallTargetRequest, map[string]string{
+		"Runner.java": "class Runner {\n public void work() {}\n void run() { this.work(); work(); }\n}",
+	})
+	if len(matches) != 2 || matches[0].Name != "this.work" || matches[0].Kind != "call" ||
+		matches[1].Name != "work" || matches[1].Target != nil || strings.Contains(payload, root) {
+		t.Fatalf("invalid Java method calls: %s", payload)
+	}
+	got := matches[0].Target
+	if got == nil || got.Name != "work" || got.Kind != "method" || got.Language != "java" || got.Line != 2 || got.Path != "Runner.java" {
+		t.Fatalf("incorrect Java method destination: %s", payload)
+	}
+}
+
 func codeTargetMatchesThroughStdio(t *testing.T, request string, sources map[string]string) ([]codeintel.Reference, string, string) {
 	t.Helper()
 	root := t.TempDir()

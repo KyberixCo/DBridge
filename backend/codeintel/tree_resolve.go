@@ -15,14 +15,14 @@ import (
 
 type treeResolver struct {
 	treeSource
-	dialect, javaPackage string
-	javaOwners           map[string]javaOwnerCandidate
-	javaFieldUncertain   bool
-	imports              map[string]declarationKey
-	locals               map[string]jsLocalFunction
-	blocked              map[string]bool
-	importRefs           map[uint32]Reference
-	dynamic              bool
+	dialect, javaPackage     string
+	javaOwners               map[string]javaOwnerCandidate
+	javaLocalMemberUncertain bool
+	imports                  map[string]declarationKey
+	locals                   map[string]jsLocalFunction
+	blocked                  map[string]bool
+	importRefs               map[uint32]Reference
+	dynamic                  bool
 }
 
 func (t treeSource) scopeResolver(root *ts.Node, dialect string) *treeResolver {
@@ -44,7 +44,7 @@ func (t treeSource) scopeResolver(root *ts.Node, dialect string) *treeResolver {
 	}
 	if dialect == "java" {
 		r.javaOwners = t.javaReceiverOwners(root, r.javaPackage)
-		r.javaFieldUncertain = bytes.Contains(t.source, []byte(`\u`)) || bytes.IndexFunc(t.source, javaIdentifierIgnorable) >= 0
+		r.javaLocalMemberUncertain = bytes.Contains(t.source, []byte(`\u`)) || bytes.IndexFunc(t.source, javaIdentifierIgnorable) >= 0
 	}
 	return r
 }
@@ -105,8 +105,12 @@ func (r *treeResolver) declaration(n *ts.Node, symbol *Symbol) {
 			symbol.key = declarationKey{"java-method", r.javaClassScope(owner), symbol.Name}
 			params, modifiers := r.field(n, "parameters"), r.direct(n, "modifiers")
 			noParams := r.javaEmptyList(params)
-			symbol.eligible = noParams && r.direct(modifiers, "private") != nil
-			symbol.javaStaticMethod = noParams && r.direct(modifiers, "public") != nil && r.direct(modifiers, "static") != nil
+			private := r.direct(modifiers, "private") != nil
+			symbol.eligible = noParams && private
+			static := r.direct(modifiers, "static") != nil
+			symbol.javaStaticMethod = noParams && r.direct(modifiers, "public") != nil && static
+			// A declared receiver is metadata, not an invocation parameter.
+			symbol.javaInstanceMethod = !private && !static && (noParams || r.javaListEmptyExcept(params, "receiver_parameter"))
 		}
 	}
 }
@@ -160,7 +164,11 @@ func (r *treeResolver) call(n *ts.Node, ref *Reference) {
 	method := r.identifier(r.field(n, "name"))
 	if receiver == nil || r.kind(receiver) == "this" {
 		if owner := r.javaOwner(n); owner != nil && r.javaEmptyList(args) {
-			ref.key = declarationKey{"java-method", r.javaClassScope(owner), method}
+			domain := "java-method"
+			if receiver != nil && !r.javaLocalMemberUncertain && r.javaInstanceContext(n, owner) {
+				domain = javaExplicitMethodCall
+			}
+			ref.key = declarationKey{domain, r.javaClassScope(owner), method}
 		}
 	} else if r.kind(receiver) == "identifier" && r.javaEmptyList(args) {
 		if owner := r.javaOwners[r.identifier(receiver)].forUse(javaStaticUse); owner != "" && r.javaOwner(n) != nil {

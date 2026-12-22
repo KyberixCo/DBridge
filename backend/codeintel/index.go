@@ -36,11 +36,12 @@ type Symbol struct {
 	Kind     string `json:"kind"`
 	Language string `json:"language"`
 
-	key              declarationKey
-	eligible         bool
-	javaPublicType   bool
-	javaStaticScope  string
-	javaStaticMethod bool
+	key                declarationKey
+	eligible           bool
+	javaPublicType     bool
+	javaStaticScope    string
+	javaStaticMethod   bool
+	javaInstanceMethod bool
 }
 
 // Reference is a syntactic occurrence. Target is present only when the

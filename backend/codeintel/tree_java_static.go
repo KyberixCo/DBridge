@@ -109,12 +109,20 @@ func (t treeSource) javaReceiverOwners(root *ts.Node, packageName string) map[st
 
 // Comments are AST extras, not arguments or formal parameters.
 func (t treeSource) javaEmptyList(n *ts.Node) bool {
+	return t.javaListEmptyExcept(n, "")
+}
+
+func (t treeSource) javaListEmptyExcept(n *ts.Node, ignored string) bool {
 	if n == nil {
 		return false
 	}
 	for i := 0; i < n.ChildCount(); i++ {
 		child := n.Child(i)
-		if child != nil && child.IsNamed() && t.kind(child) != "line_comment" && t.kind(child) != "block_comment" {
+		if child == nil || !child.IsNamed() {
+			continue
+		}
+		kind := t.kind(child)
+		if kind != ignored && kind != "line_comment" && kind != "block_comment" {
 			return false
 		}
 	}

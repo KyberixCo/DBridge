@@ -32,12 +32,17 @@ func (i *Index) collectTargets(ctx context.Context) error {
 }
 
 const (
-	javaStaticCall      = "java-static-call"
-	javaConstructorCall = "java-constructor-call"
-	javaTypeReference   = "java-type-reference"
+	javaStaticCall         = "java-static-call"
+	javaConstructorCall    = "java-constructor-call"
+	javaTypeReference      = "java-type-reference"
+	javaExplicitMethodCall = "java-explicit-method-call"
 )
 
 func (i *Index) referenceTarget(key declarationKey) (Symbol, bool) {
+	if key.domain == javaExplicitMethodCall {
+		hit, ok := i.targets[declarationKey{"java-method", key.scope, key.name}]
+		return hit.symbol, ok && !hit.duplicate && (hit.symbol.eligible || hit.symbol.javaInstanceMethod)
+	}
 	if key.domain == javaTypeReference {
 		hit, ok := i.targets[declarationKey{"java-type", key.scope, ""}]
 		return hit.symbol, !i.javaStaticUncertain && !i.javaTypeUncertain && ok && !hit.duplicate && hit.symbol.javaPublicType

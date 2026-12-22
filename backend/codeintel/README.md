@@ -22,7 +22,11 @@ relative path, 1-based line and byte column, name, language and kind.
 - **Java:** exact non-static imports of indexed top-level types and
   no-argument, unqualified or `this` calls to a unique private method in
   the same top-level class, when that class has no explicit superclass
-  or implemented interfaces. A no-argument call such as `Tools.run()` can
+  or implemented interfaces. An explicit no-argument `this.run()` can
+  also identify a unique non-private instance declaration in that class
+  when its receiver and spelling are unambiguous. The destination is the
+  source declaration, not the implementation selected at runtime.
+  A no-argument call such as `Tools.run()` can
   also target a unique public static method on an indexed public class
   identified by an explicit import or in the caller's named package.
   Comments alone do not count as arguments or parameters. Qualified
