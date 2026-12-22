@@ -54,7 +54,10 @@ relative path, 1-based line and byte column, name, language and kind.
   Direct exports include top-level `export const` bindings initialized by
   an arrow function or a function expression when the module proves a
   unique binding without indirect exports. Attributed named imports keep
-  their syntactic references but have no resolved target.
+  their syntactic references but have no resolved target. A relative
+  default import can resolve a uniquely declared named
+  `export default function`. Anonymous default functions and default
+  expressions have no target.
   Direct identifier calls to top-level function declarations in the same
   JavaScript file can also resolve without an import. Local resolution
   abstains if it sees possible shadowing, escaped bindings, `with`, or `eval`.

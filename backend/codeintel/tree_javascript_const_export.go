@@ -9,10 +9,10 @@ import (
 	ts "github.com/odvcencio/gotreesitter"
 )
 
-// jsConstExportNames counts top-level bindings before admitting new const
-// function targets. An indirect export, complex exported name, or an escaped
+// jsTopLevelBindingCounts counts top-level bindings before admitting const
+// and default function targets. An indirect export, complex exported name, or an escaped
 // identifier can hide a competing name that this resolver does not model.
-func (t treeSource) jsConstExportNames(root *ts.Node) map[string]int {
+func (t treeSource) jsTopLevelBindingCounts(root *ts.Node, forDefault bool) map[string]int {
 	if path.Ext(t.path) == ".cjs" || bytes.Contains(t.source, []byte(`\u`)) {
 		return nil
 	}
@@ -27,7 +27,7 @@ func (t treeSource) jsConstExportNames(root *ts.Node) map[string]int {
 		if t.kind(n) == "export_statement" {
 			decl := t.field(n, "declaration")
 			if decl == nil {
-				if t.direct(n, "default") != nil {
+				if t.direct(n, "default") != nil || (forDefault && t.jsExportExcludesDefault(n)) {
 					continue
 				}
 				return nil

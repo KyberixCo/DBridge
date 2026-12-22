@@ -198,6 +198,23 @@ func TestJavaScriptConstExportTargetThroughStdio(t *testing.T) {
 	}
 }
 
+func TestJavaScriptDefaultExportTargetThroughStdio(t *testing.T) {
+	matches, payload, root := codeTargetMatchesThroughStdio(t, codeCallTargetRequest, map[string]string{
+		"main.mjs": "import deliver, * as api from './io.mjs'; function run() { deliver(); api.default(); }",
+		"io.mjs":   "\nexport default function send() {}",
+	})
+	if len(matches) != 2 || matches[0].Name != "deliver" || matches[1].Name != "api.default" || strings.Contains(payload, root) {
+		t.Fatalf("invalid JavaScript default calls: %s", payload)
+	}
+	for _, match := range matches {
+		got := match.Target
+		if match.Kind != "call" || got == nil || got.Name != "send" || got.Kind != "function" ||
+			got.Language != "javascript" || got.Path != "io.mjs" || got.Line != 2 {
+			t.Fatalf("incorrect JavaScript default destination: %s", payload)
+		}
+	}
+}
+
 func codeTargetMatchesThroughStdio(t *testing.T, request string, sources map[string]string) ([]codeintel.Reference, string, string) {
 	t.Helper()
 	server, root := newCodeTargetTestServer(t, sources)

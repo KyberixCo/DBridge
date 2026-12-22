@@ -16,19 +16,27 @@ func (i *Index) collectTargets(ctx context.Context) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if symbol.key.domain == "" {
-			continue
+		if symbol.key.domain != "" {
+			i.addTarget(symbol.key, symbol)
 		}
-		if i.targets == nil {
-			i.targets = make(map[declarationKey]declarationTarget)
-		}
-		if _, exists := i.targets[symbol.key]; exists {
-			i.targets[symbol.key] = declarationTarget{duplicate: true}
-		} else {
-			i.targets[symbol.key] = declarationTarget{symbol: symbol}
+		if symbol.jsDefaultExport {
+			key := declarationKey{"js-export", symbol.Path, "default"}
+			symbol.eligible = true
+			i.addTarget(key, symbol)
 		}
 	}
 	return ctx.Err()
+}
+
+func (i *Index) addTarget(key declarationKey, symbol Symbol) {
+	if i.targets == nil {
+		i.targets = make(map[declarationKey]declarationTarget)
+	}
+	if _, exists := i.targets[key]; exists {
+		i.targets[key] = declarationTarget{duplicate: true}
+	} else {
+		i.targets[key] = declarationTarget{symbol: symbol}
+	}
 }
 
 const (
