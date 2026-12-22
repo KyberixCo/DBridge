@@ -3,6 +3,7 @@
 package codeintel
 
 import (
+	"bytes"
 	"io/fs"
 	"path"
 	"slices"
@@ -16,6 +17,7 @@ type treeResolver struct {
 	treeSource
 	dialect, javaPackage string
 	javaOwners           map[string]javaOwnerCandidate
+	javaFieldUncertain   bool
 	imports              map[string]declarationKey
 	locals               map[string]jsLocalFunction
 	blocked              map[string]bool
@@ -42,6 +44,7 @@ func (t treeSource) scopeResolver(root *ts.Node, dialect string) *treeResolver {
 	}
 	if dialect == "java" {
 		r.javaOwners = t.javaReceiverOwners(root, r.javaPackage)
+		r.javaFieldUncertain = bytes.Contains(t.source, []byte(`\u`)) || bytes.IndexFunc(t.source, javaIdentifierIgnorable) >= 0
 	}
 	return r
 }
@@ -77,6 +80,7 @@ func (r *treeResolver) declaration(n *ts.Node, symbol *Symbol) {
 		}
 		return
 	}
+	r.markJavaField(n, symbol)
 	if r.kind(n.Parent()) == "program" && r.javaPackage != "" {
 		switch r.kind(n) {
 		case "class_declaration", "enum_declaration", "record_declaration", "interface_declaration", "annotation_type_declaration":
@@ -200,6 +204,8 @@ func (r *treeResolver) observe(n *ts.Node, refs *[]Reference) {
 			if id, name := r.direct(n, "scoped_identifier"), r.javaPath(n); id != nil && name != "" {
 				*refs = append(*refs, Reference{Location: r.location(id), Name: name, Kind: "import", key: declarationKey{"java-type", name, ""}})
 			}
+		} else if r.kind(n) == "field_access" {
+			r.javaFieldReference(n, refs)
 		} else if r.javaDirectTypeUse(n) {
 			if name := r.identifier(n); name != "" {
 				ref := Reference{Location: r.location(n), Name: name, Kind: "type"}

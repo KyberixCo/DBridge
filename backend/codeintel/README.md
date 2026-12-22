@@ -36,6 +36,10 @@ relative path, 1-based line and byte column, name, language and kind.
   are indexed as type references. Uses in supported top-level class
   scopes can resolve to a unique indexed public top-level type.
   Java identifier-ignorable characters also disable these type targets.
+  Explicit `this.field` references can resolve to a unique instance field
+  in the same top-level class without explicit inheritance. Java Unicode
+  escapes or identifier-ignorable characters in the file disable field
+  targets without removing the occurrences.
   These cross-file rules abstain if the snapshot contains a Java module
   descriptor, Java Unicode escape spellings, or an omitted
   Java file. There is no classpath lookup or dynamic dispatch.

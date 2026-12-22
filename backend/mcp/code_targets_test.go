@@ -63,6 +63,21 @@ func TestJavaTypeReferenceTargetThroughStdio(t *testing.T) {
 	}
 }
 
+func TestJavaFieldReferenceTargetThroughStdio(t *testing.T) {
+	const request = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"code_references","arguments":{"name":"this.count"}}}` + "\n"
+	matches, payload, root := codeTargetMatchesThroughStdio(t, request, map[string]string{
+		"Runner.java": "class Runner {\n private int count;\n int get() { return this.count; }\n}",
+	})
+	if len(matches) != 1 || matches[0].Name != "this.count" || matches[0].Kind != "field" ||
+		matches[0].Path != "Runner.java" || matches[0].Line != 3 || strings.Contains(payload, root) {
+		t.Fatalf("invalid Java field reference: %s", payload)
+	}
+	got := matches[0].Target
+	if got == nil || got.Name != "count" || got.Kind != "variable" || got.Language != "java" || got.Line != 2 || got.Path != "Runner.java" {
+		t.Fatalf("incorrect Java field destination: %s", payload)
+	}
+}
+
 func codeTargetMatchesThroughStdio(t *testing.T, request string, sources map[string]string) ([]codeintel.Reference, string, string) {
 	t.Helper()
 	root := t.TempDir()
