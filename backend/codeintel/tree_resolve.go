@@ -23,6 +23,7 @@ type treeResolver struct {
 	jsExportBindingCounts    map[string]int
 	jsHoisted                jsHoistedBindings
 	jsReexports              map[uint32]Reference
+	jsLocalExportNames       map[string]bool
 	jsDefaultFunction        uint32
 	jsDefaultImports         map[string]bool
 	locals                   map[string]jsLocalFunction
@@ -40,10 +41,10 @@ func (t treeSource) scopeResolver(root *ts.Node, dialect string) *treeResolver {
 		r.locals = t.jsLocalFunctions(root)
 		r.jsNamespaces = t.jsNamespaceImports(root)
 		r.jsHoisted = t.jsHoistedVarBindings(root)
-		var provenForwarding bool
-		r.jsReexports, provenForwarding = t.jsNamedReexports(root)
-		r.jsExportBindingCounts = t.jsTopLevelBindingCounts(root, false, provenForwarding)
-		if provenForwarding {
+		var provenAliases bool
+		r.jsReexports, provenAliases = t.jsExportAliases(root)
+		r.jsExportBindingCounts = t.jsTopLevelBindingCounts(root, false, provenAliases)
+		if provenAliases {
 			// Newly admitted mixed const exports must also exclude var
 			// bindings hoisted from module-level blocks.
 			for name := range r.jsExportBindingCounts {
@@ -66,6 +67,8 @@ func (t treeSource) scopeResolver(root *ts.Node, dialect string) *treeResolver {
 	if dialect == "java" {
 		r.javaOwners = t.javaReceiverOwners(root, r.javaPackage)
 		r.javaLocalMemberUncertain = bytes.Contains(t.source, []byte(`\u`)) || bytes.IndexFunc(t.source, javaIdentifierIgnorable) >= 0
+	} else {
+		r.bindJSLocalExports()
 	}
 	return r
 }
@@ -88,6 +91,7 @@ func (t treeSource) direct(n *ts.Node, kind string) *ts.Node {
 
 func (r *treeResolver) declaration(n *ts.Node, symbol *Symbol) {
 	if r.dialect == "javascript" {
+		symbol.jsLocalExport = r.jsIsLocalExport(n, *symbol)
 		if r.jsDirectFunctionExport(n, symbol.Kind) &&
 			(r.kind(n) != "variable_declarator" || r.jsExportBindingCounts[symbol.Name] == 1) {
 			symbol.key = declarationKey{"js-export", r.path, symbol.Name}

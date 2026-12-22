@@ -2,7 +2,10 @@ package codeintel
 
 import "context"
 
-const jsReexportKind = "export"
+const (
+	jsReexportKind       = "export"
+	jsLocalExportBinding = "js-local-export-binding"
+)
 
 func (ref Reference) jsReexportKey() declarationKey {
 	return declarationKey{"js-export", ref.Path, ref.Name}
@@ -21,7 +24,7 @@ func (i *Index) collectJSReexportTargets(ctx context.Context) error {
 		if edges == nil {
 			edges = make(map[declarationKey]declarationKey)
 		}
-		if ref.key.domain != "js-export" {
+		if ref.key.domain != "js-export" && ref.key.domain != jsLocalExportBinding {
 			// Block the alias and any existing direct target of the same
 			// name. A direct nonfunction may have no target to invalidate.
 			edges[key] = declarationKey{}

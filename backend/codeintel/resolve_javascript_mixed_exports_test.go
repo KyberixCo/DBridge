@@ -27,7 +27,7 @@ func TestResolveJavaScriptMixedExports(t *testing.T) {
 		{"direct class conflicts with alias", named, "", direct + "export class relay {}\n" + forward, [2]string{"mixed.mjs", ""}, true},
 		{"direct default conflicts with alias", "import relay, {own} from './mixed.mjs'; function run() { own(); relay(); }", "", direct + "export default function relay() {}\nexport {work as default} from './origin.mjs';", [2]string{"mixed.mjs", ""}, false},
 		{"unmodeled destructured export", named, "", direct + "export const {relay} = object;\n" + forward, [2]string{"", ""}, false},
-		{"local export list remains unsupported", named, "", direct + "const nested = () => {}; export {nested};\n" + forward, [2]string{"", ""}, false},
+		{"local export list alongside direct and forwarded names", named, "", direct + "const nested = () => {}; export {nested};\n" + forward, [2]string{"mixed.mjs", "origin.mjs"}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			index, err := codeintel.Build(t.Context(), fstest.MapFS{

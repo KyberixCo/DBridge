@@ -71,9 +71,12 @@ relative path, 1-based line and byte column, name, language and kind.
   can be followed through modules to the original function, including modules
   with direct declarations whose outward names are known. A direct export and
   a re-export with the same outward name leave that name unresolved. Duplicate
-  aliases, cycles, wildcard or namespace forwarding, and local export lists
-  do not get a re-export target. Re-export references use the outward name
-  and do not create duplicate declaration symbols.
+  aliases, cycles, and wildcard or namespace forwarding do not get a
+  re-export target. A local list such as `export {send as deliver}` can
+  also target a unique top-level function declaration, a top-level `const`
+  function binding, or a supported explicit relative named/default import.
+  Export references use the outward name and do not create duplicate
+  declaration symbols.
   Package imports, CommonJS, and optional, computed or dynamic namespace calls
   are not resolved. A target identifies the static binding, not a guarantee of
   the runtime function value.

@@ -19,6 +19,11 @@ func (i *Index) collectTargets(ctx context.Context) error {
 		if symbol.key.domain != "" {
 			i.addTarget(symbol.key, symbol)
 		}
+		if symbol.jsLocalExport {
+			local := symbol
+			local.eligible, local.jsReexportable = true, true
+			i.addTarget(declarationKey{jsLocalExportBinding, symbol.Path, symbol.Name}, local)
+		}
 		if symbol.jsDefaultExport {
 			key := declarationKey{"js-export", symbol.Path, "default"}
 			symbol.eligible = true

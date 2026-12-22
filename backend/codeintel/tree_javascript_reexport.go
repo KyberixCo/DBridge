@@ -3,18 +3,22 @@
 package codeintel
 
 import (
+	"path"
 	"strings"
 
 	ts "github.com/odvcencio/gotreesitter"
 )
 
-// jsNamedReexports admits explicit relative forwarding alongside direct
-// declarations when all outward names are known. A local export list or
-// wildcard needs a different binding proof.
-func (t treeSource) jsNamedReexports(root *ts.Node) (map[uint32]Reference, bool) {
+// jsExportAliases admits explicit relative forwarding and local export
+// specifiers alongside direct declarations when all outward names are known.
+// A wildcard or namespace export needs a separate binding proof.
+func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) {
+	if path.Ext(t.path) == ".cjs" {
+		return nil, false
+	}
 	var refs map[uint32]Reference
 	var directStatements []*ts.Node
-	provenForwarding := false
+	provenAliases := false
 	for i := 0; i < root.ChildCount(); i++ {
 		statement := root.Child(i)
 		if t.kind(statement) != "export_statement" {
@@ -25,11 +29,14 @@ func (t treeSource) jsNamedReexports(root *ts.Node) (map[uint32]Reference, bool)
 			directStatements = append(directStatements, statement)
 			continue
 		}
-		module := t.jsImportModule(statement)
-		if module == "" || t.direct(statement, "import_attribute") != nil {
-			return nil, false
+		domain, module := jsLocalExportBinding, t.path
+		if t.field(statement, "source") != nil {
+			domain, module = "js-export", t.jsImportModule(statement)
+			if module == "" || t.direct(statement, "import_attribute") != nil {
+				return nil, false
+			}
 		}
-		provenForwarding = true
+		provenAliases = true
 		for j := 0; j < clause.ChildCount(); j++ {
 			item := clause.Child(j)
 			if t.kind(item) != "export_specifier" {
@@ -49,12 +56,12 @@ func (t treeSource) jsNamedReexports(root *ts.Node) (map[uint32]Reference, bool)
 			}
 			refs[item.StartByte()] = Reference{
 				Location: t.location(out), Name: name, Kind: jsReexportKind,
-				key: declarationKey{"js-export", module, from},
+				key: declarationKey{domain, module, from},
 			}
 		}
 	}
-	if !provenForwarding || len(directStatements) == 0 {
-		return refs, provenForwarding
+	if !provenAliases || len(directStatements) == 0 {
+		return refs, provenAliases
 	}
 	directNames := make(map[string]bool)
 	for _, statement := range directStatements {
@@ -70,6 +77,46 @@ func (t treeSource) jsNamedReexports(root *ts.Node) (map[uint32]Reference, bool)
 		}
 	}
 	return refs, true
+}
+
+func (r *treeResolver) bindJSLocalExports() {
+	for offset, ref := range r.jsReexports {
+		name := ref.key.name
+		if ref.key.domain != jsLocalExportBinding || r.jsExportBindingCounts[name] != 1 {
+			continue
+		}
+		if imported := r.imports[name]; imported.domain == "js-export" {
+			ref.key = imported
+			r.jsReexports[offset] = ref
+			continue
+		}
+		if r.jsLocalExportNames == nil {
+			r.jsLocalExportNames = make(map[string]bool)
+		}
+		r.jsLocalExportNames[name] = true
+	}
+}
+
+func (r *treeResolver) jsIsLocalExport(n *ts.Node, symbol Symbol) bool {
+	if symbol.Kind != "function" || !r.jsLocalExportNames[symbol.Name] ||
+		r.identifier(r.field(n, "name")) != symbol.Name {
+		return false
+	}
+	parent := n.Parent()
+	switch r.kind(n) {
+	case "function_declaration", "generator_function_declaration":
+	case "variable_declarator":
+		if r.kind(parent) != "lexical_declaration" || r.direct(parent, "const") == nil {
+			return false
+		}
+		parent = parent.Parent()
+	default:
+		return false
+	}
+	if r.kind(parent) == "export_statement" {
+		parent = parent.Parent()
+	}
+	return r.kind(parent) == "program"
 }
 
 func (t treeSource) jsReserveDirectExportNames(statement *ts.Node, names map[string]bool) bool {

@@ -526,3 +526,47 @@ func TestJavaScriptMixedExportsThroughStdioRefresh(t *testing.T) {
 		})
 	}
 }
+
+func TestJavaScriptLocalExportListThroughStdioRefresh(t *testing.T) {
+	const refsRequest = `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"code_references","arguments":{"name":"relay"}}}` + "\n"
+	const forward = "export {send as relay};"
+	server, root := newCodeTargetTestServer(t, map[string]string{
+		"main.mjs":  "import {relay as invoke} from './entry.mjs'; function run() { invoke(); }",
+		"entry.mjs": "const send = () => {};\n" + forward,
+	})
+	for _, step := range []struct {
+		name, source string
+		line         int
+	}{
+		{"initial local declaration", "const send = () => {};\n" + forward, 1},
+		{"removed local declaration", forward, 0},
+		{"restored at a new line", "\nconst send = () => {};\n" + forward, 2},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			if err := os.WriteFile(filepath.Join(root, "entry.mjs"), []byte(step.source), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			for _, req := range []struct {
+				json, kind, name string
+			}{
+				{codeCallTargetRequest, "call", "invoke"},
+				{refsRequest, "export", "relay"},
+			} {
+				matches, payload := readCodeTargetMatches(t, server, req.json)
+				if len(matches) != 1 || matches[0].Kind != req.kind || matches[0].Name != req.name ||
+					strings.Contains(payload, root) {
+					t.Fatalf("unexpected occurrence: %s", payload)
+				}
+				got := matches[0].Target
+				if step.line == 0 {
+					if got != nil {
+						t.Fatalf("stale local target: %s", payload)
+					}
+				} else if got == nil || got.Name != "send" || got.Kind != "function" ||
+					got.Language != "javascript" || got.Path != "entry.mjs" || got.Line != step.line {
+					t.Fatalf("wrong local export target: %s", payload)
+				}
+			}
+		})
+	}
+}

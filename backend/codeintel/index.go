@@ -39,6 +39,7 @@ type Symbol struct {
 	key                declarationKey
 	eligible           bool
 	jsDefaultExport    bool
+	jsLocalExport      bool
 	jsReexportable     bool
 	javaPublicType     bool
 	javaStaticScope    string

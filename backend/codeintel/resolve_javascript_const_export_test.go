@@ -26,7 +26,7 @@ func TestResolveJavaScriptExportedConstFunctions(t *testing.T) {
 		{"competing re-export", named, "export const send = () => {}; export {other as send} from './other.mjs';", "deliver", false},
 		{"duplicate escaped spelling", named, `export const send = () => {}; export const s\u0065nd = () => {};`, "deliver", false},
 		{"mutable binding", named, "export let send = () => {};", "deliver", false},
-		{"not exported directly", named, "const send = () => {}; export {send};", "deliver", false},
+		{"not exported directly", named, "const send = () => {}; export {send};", "deliver", true},
 		{"not a function", namespace, "export const send = 0;", "api.send", false},
 		{"shadowed alias", "import {send as deliver} from './module.mjs'; function run(deliver) { deliver(); }", "export const send = () => {};", "deliver", false},
 		{"attributed import", "import {send as deliver} from './module.mjs' with {type: 'json'}; function run() { deliver(); }", "export const send = () => {};", "deliver", false},
