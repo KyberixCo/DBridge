@@ -56,7 +56,8 @@ type Reference struct {
 	Caller string  `json:"caller,omitempty"`
 	Target *Symbol `json:"target,omitempty"`
 
-	key declarationKey
+	key            declarationKey
+	jsStarReserved *jsStarReservation
 }
 
 // SkippedSource identifies a supported source omitted from this snapshot.
@@ -80,6 +81,7 @@ type Index struct {
 	skipped             []SkippedSource
 	targets             map[declarationKey]declarationTarget
 	jsStarOrigins       map[string]string
+	jsMixedStarOrigins  map[declarationKey]string
 	jsNamespaceOrigins  map[declarationKey]string
 	javaStaticUncertain bool
 	javaTypeUncertain   bool

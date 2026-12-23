@@ -20,6 +20,7 @@ func (ref Reference) jsReexportKey() declarationKey {
 func (i *Index) collectJSReexportTargets(ctx context.Context) error {
 	var edges map[declarationKey]declarationKey
 	var stars map[string]string
+	var mixedStars map[string]jsMixedStar
 	for _, ref := range i.references {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -28,10 +29,17 @@ func (i *Index) collectJSReexportTargets(ctx context.Context) error {
 			continue
 		}
 		if ref.key.domain == jsStarExportBinding {
-			if stars == nil {
-				stars = make(map[string]string)
+			if ref.jsStarReserved != nil {
+				if mixedStars == nil {
+					mixedStars = make(map[string]jsMixedStar)
+				}
+				mixedStars[ref.Path] = jsMixedStar{origin: ref.key.scope, reserved: ref.jsStarReserved.names}
+			} else {
+				if stars == nil {
+					stars = make(map[string]string)
+				}
+				stars[ref.Path] = ref.key.scope
 			}
-			stars[ref.Path] = ref.key.scope
 			continue
 		}
 		key := ref.jsReexportKey()
@@ -62,6 +70,9 @@ func (i *Index) collectJSReexportTargets(ctx context.Context) error {
 	}
 
 	if err := i.collectJSStarOrigins(ctx, stars); err != nil {
+		return err
+	}
+	if err := i.collectJSMixedStarOrigins(ctx, mixedStars); err != nil {
 		return err
 	}
 	var chain []declarationKey

@@ -11,8 +11,8 @@ import (
 
 // jsExportAliases admits explicit relative forwarding and local export
 // specifiers alongside direct declarations when all outward names are known.
-// A sole wildcard or namespace export forwards a module rather than an
-// individual function.
+// One bare wildcard can coexist with those slots; namespace forwarding must
+// still be the sole export statement.
 func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) {
 	if path.Ext(t.path) == ".cjs" {
 		return nil, false
@@ -20,6 +20,8 @@ func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) 
 	var refs map[uint32]Reference
 	var directStatements []*ts.Node
 	provenAliases := false
+	var starStatement *ts.Node
+	var star Reference
 	for i := 0; i < root.ChildCount(); i++ {
 		statement := root.Child(i)
 		if t.kind(statement) != "export_statement" {
@@ -27,6 +29,17 @@ func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) 
 		}
 		clause := t.direct(statement, "export_clause")
 		if clause == nil {
+			if t.direct(statement, "*") != nil {
+				if starStatement != nil {
+					return nil, false
+				}
+				ref, ok := t.jsModuleForward(statement)
+				if !ok || ref.key.domain != jsStarExportBinding {
+					return nil, false
+				}
+				starStatement, star = statement, ref
+				continue
+			}
 			directStatements = append(directStatements, statement)
 			continue
 		}
@@ -61,16 +74,16 @@ func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) 
 			}
 		}
 	}
-	if !provenAliases {
+	if !provenAliases && starStatement == nil {
 		if len(directStatements) == 1 {
 			statement := directStatements[0]
-			if ref, ok := t.jsStandaloneModuleForward(statement); ok {
+			if ref, ok := t.jsModuleForward(statement); ok {
 				return map[uint32]Reference{statement.StartByte(): ref}, false
 			}
 		}
 		return nil, false
 	}
-	if len(directStatements) == 0 {
+	if len(directStatements) == 0 && starStatement == nil {
 		return refs, true
 	}
 	directNames := make(map[string]bool)
@@ -86,10 +99,22 @@ func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) 
 			refs[offset] = ref
 		}
 	}
+	if starStatement != nil {
+		for _, ref := range refs {
+			directNames[ref.Name] = true
+		}
+		if len(directNames) != 0 {
+			star.jsStarReserved = &jsStarReservation{names: directNames}
+		}
+		if refs == nil {
+			refs = make(map[uint32]Reference)
+		}
+		refs[starStatement.StartByte()] = star
+	}
 	return refs, true
 }
 
-func (t treeSource) jsStandaloneModuleForward(statement *ts.Node) (Reference, bool) {
+func (t treeSource) jsModuleForward(statement *ts.Node) (Reference, bool) {
 	origin := t.jsImportModule(statement)
 	if origin == "" || t.direct(statement, "import_attribute") != nil {
 		return Reference{}, false

@@ -685,3 +685,40 @@ func TestJavaScriptNamespaceReexportThroughStdioRefresh(t *testing.T) {
 		})
 	}
 }
+
+func TestJavaScriptMixedStarExportThroughStdioRefresh(t *testing.T) {
+	const star = "export * from './origin.mjs';\n"
+	server, root := newCodeTargetTestServer(t, map[string]string{
+		"main.mjs":   "import * as api from './entry.mjs'; function run() { api.send(); }",
+		"entry.mjs":  star + "export const unrelated = 0;",
+		"origin.mjs": "export function send() {}",
+	})
+	for _, step := range []struct {
+		name, declaration, target string
+		line                      int
+	}{
+		{"unreserved", "export const unrelated = 0;", "origin.mjs", 1},
+		{"direct override", "export const send = () => {};", "entry.mjs", 2},
+		{"nonfunction override", "export const send = 0;", "", 0},
+		{"unreserved again", "export {};", "origin.mjs", 1},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			if err := os.WriteFile(filepath.Join(root, "entry.mjs"), []byte(star+step.declaration), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			calls, payload := readCodeTargetMatches(t, server, codeCallTargetRequest)
+			if len(calls) != 1 || calls[0].Name != "api.send" || calls[0].Kind != "call" ||
+				strings.Contains(payload, root) {
+				t.Fatalf("wrong call: %s", payload)
+			}
+			got := calls[0].Target
+			if step.line == 0 {
+				if got != nil {
+					t.Fatalf("nonfunction fell through wildcard: %s", payload)
+				}
+			} else if got == nil || got.Path != step.target || got.Name != "send" || got.Line != step.line {
+				t.Fatalf("wrong mixed wildcard target: %s", payload)
+			}
+		})
+	}
+}

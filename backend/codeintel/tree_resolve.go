@@ -41,10 +41,10 @@ func (t treeSource) scopeResolver(root *ts.Node, dialect string) *treeResolver {
 		r.locals = t.jsLocalFunctions(root)
 		r.jsNamespaces = t.jsNamespaceImports(root)
 		r.jsHoisted = t.jsHoistedVarBindings(root)
-		var provenAliases bool
-		r.jsReexports, provenAliases = t.jsExportAliases(root)
-		r.jsExportBindingCounts = t.jsTopLevelBindingCounts(root, false, provenAliases)
-		if provenAliases {
+		var provenExportSlots bool
+		r.jsReexports, provenExportSlots = t.jsExportAliases(root)
+		r.jsExportBindingCounts = t.jsTopLevelBindingCounts(root, false, provenExportSlots)
+		if provenExportSlots {
 			// Newly admitted mixed const exports must also exclude var
 			// bindings hoisted from module-level blocks.
 			for name := range r.jsExportBindingCounts {
