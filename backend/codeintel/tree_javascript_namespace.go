@@ -39,6 +39,10 @@ func (t treeSource) jsNamespaceImports(root *ts.Node) map[string]jsNamespace {
 			}
 		}
 	}
+	return t.jsUnshadowedNamespaces(root, candidates, false)
+}
+
+func (t treeSource) jsUnshadowedNamespaces(root *ts.Node, candidates map[string]jsNamespace, commonJS bool) map[string]jsNamespace {
 	if len(candidates) == 0 {
 		return nil
 	}
@@ -50,12 +54,21 @@ func (t treeSource) jsNamespaceImports(root *ts.Node) map[string]jsNamespace {
 		last := len(stack) - 1
 		n := stack[last]
 		stack = stack[:last]
-		switch t.kind(n) {
+		kind := t.kind(n)
+		switch kind {
 		case "with_statement":
 			return nil
-		case "identifier", "shorthand_property_identifier_pattern":
+		case "identifier", "shorthand_property_identifier_pattern", "shorthand_property_identifier":
+			// A CommonJS receiver can be exposed without an explicit value
+			// node in an object-literal shorthand, e.g. {api}.
+			if kind == "shorthand_property_identifier" && !commonJS {
+				break
+			}
 			name := n.Text(t.source)
 			if strings.ContainsRune(name, '\\') || name == "eval" {
+				return nil
+			}
+			if commonJS && (name == "arguments" || (name == "require" && !t.jsDirectCallee(n))) {
 				return nil
 			}
 			if binding, ok := candidates[name]; ok && n.StartByte() != binding.nameOffset &&

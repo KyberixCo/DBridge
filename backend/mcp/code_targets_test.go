@@ -722,3 +722,38 @@ func TestJavaScriptMixedStarExportThroughStdioRefresh(t *testing.T) {
 		})
 	}
 }
+
+func TestJavaScriptCommonJSExportThroughStdioRefresh(t *testing.T) {
+	server, root := newCodeTargetTestServer(t, map[string]string{
+		"main.cjs":  "const api = require('./entry.cjs'); function run() { api.send(); }",
+		"entry.cjs": "function work() {}\nexports.send = work;",
+	})
+	for _, step := range []struct {
+		name, source, target string
+		line                 int
+	}{
+		{"initial", "function work() {}\nexports.send = work;", "work", 1},
+		{"repointed export", "module.exports.send = replacement;\nfunction replacement() {}", "replacement", 2},
+		{"outward function removed", "module.exports.send = 0;", "", 0},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			if err := os.WriteFile(filepath.Join(root, "entry.cjs"), []byte(step.source), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			calls, payload := readCodeTargetMatches(t, server, codeCallTargetRequest)
+			if len(calls) != 1 || calls[0].Name != "api.send" || calls[0].Kind != "call" ||
+				strings.Contains(payload, root) {
+				t.Fatalf("unexpected CommonJS call: %s", payload)
+			}
+			got := calls[0].Target
+			if step.line == 0 {
+				if got != nil {
+					t.Fatalf("stale CommonJS destination: %s", payload)
+				}
+			} else if got == nil || got.Name != step.target || got.Line != step.line ||
+				got.Path != "entry.cjs" || got.Kind != "function" || got.Language != "javascript" {
+				t.Fatalf("wrong CommonJS destination: %s", payload)
+			}
+		})
+	}
+}

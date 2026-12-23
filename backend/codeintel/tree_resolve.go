@@ -20,6 +20,8 @@ type treeResolver struct {
 	javaLocalMemberUncertain bool
 	imports                  map[string]declarationKey
 	jsNamespaces             map[string]jsNamespace
+	jsCommonJS               bool
+	jsCommonJSFunctions      map[string]uint32
 	jsExportBindingCounts    map[string]int
 	jsHoisted                jsHoistedBindings
 	jsReexports              map[uint32]Reference
@@ -38,6 +40,12 @@ func (t treeSource) scopeResolver(root *ts.Node, dialect string) *treeResolver {
 	}
 	r := &treeResolver{treeSource: t, dialect: dialect}
 	if dialect == "javascript" {
+		if path.Ext(t.path) == ".cjs" {
+			r.jsCommonJS = true
+			r.jsNamespaces = t.jsCommonJSImports(root)
+			r.jsReexports, r.jsCommonJSFunctions = t.jsCommonJSExports(root)
+			return r
+		}
 		r.locals = t.jsLocalFunctions(root)
 		r.jsNamespaces = t.jsNamespaceImports(root)
 		r.jsHoisted = t.jsHoistedVarBindings(root)
@@ -91,6 +99,14 @@ func (t treeSource) direct(n *ts.Node, kind string) *ts.Node {
 
 func (r *treeResolver) declaration(n *ts.Node, symbol *Symbol) {
 	if r.dialect == "javascript" {
+		if r.jsCommonJS {
+			id := r.field(n, "name")
+			if offset, ok := r.jsCommonJSFunctions[symbol.Name]; ok && id != nil && id.StartByte() == offset {
+				symbol.key = declarationKey{jsCommonJSLocal, r.path, symbol.Name}
+				symbol.eligible, symbol.jsReexportable = true, true
+			}
+			return
+		}
 		symbol.jsLocalExport = r.jsIsLocalExport(n, *symbol)
 		if r.jsDirectFunctionExport(n, symbol.Kind) &&
 			(r.kind(n) != "variable_declarator" || r.jsExportBindingCounts[symbol.Name] == 1) {
@@ -179,7 +195,9 @@ func (r *treeResolver) call(n *ts.Node, ref *Reference) {
 		} else if len(r.jsNamespaces) != 0 {
 			if object, member := r.jsNamespaceCallee(n); object != nil {
 				if binding, ok := r.jsNamespaces[r.identifier(object)]; ok {
-					if binding.exported == "" {
+					if r.jsCommonJS {
+						ref.key = declarationKey{jsCommonJSExport, binding.module, member}
+					} else if binding.exported == "" {
 						ref.key = declarationKey{"js-export", binding.module, member}
 					} else {
 						ref.key = declarationKey{jsNamespaceMember, binding.module, binding.exported + "." + member}
@@ -268,7 +286,7 @@ func (r *treeResolver) observe(n *ts.Node, refs *[]Reference) {
 		return
 	}
 	kind := r.kind(n)
-	if kind == "export_specifier" || kind == "export_statement" {
+	if kind == "export_specifier" || kind == "export_statement" || (r.jsCommonJS && kind == "assignment_expression") {
 		if ref, ok := r.jsReexports[n.StartByte()]; ok {
 			*refs = append(*refs, ref)
 		}
@@ -351,7 +369,10 @@ func (r treeSource) jsImportModule(n *ts.Node) string {
 	if path.Ext(r.path) == ".cjs" {
 		return ""
 	}
-	source := r.field(n, "source")
+	return r.jsRelativeModulePath(r.field(n, "source"), false)
+}
+
+func (r treeSource) jsRelativeModulePath(source *ts.Node, commonJS bool) string {
 	if source == nil || source.EndByte()-source.StartByte() > 4096 {
 		return ""
 	}
@@ -365,7 +386,14 @@ func (r treeSource) jsImportModule(n *ts.Node) string {
 	}
 	// Check the raw final segment, before Join removes directory syntax.
 	switch path.Ext(module) {
+	case ".cjs":
+		if !commonJS {
+			return ""
+		}
 	case ".js", ".mjs", ".jsx":
+		if commonJS {
+			return ""
+		}
 	default:
 		return ""
 	}

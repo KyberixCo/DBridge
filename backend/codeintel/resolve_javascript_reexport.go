@@ -11,9 +11,14 @@ const (
 	jsStarExportBinding  = "js-star-export-binding"
 	jsNamespaceExport    = "js-namespace-export"
 	jsNamespaceMember    = "js-namespace-member"
+	jsCommonJSExport     = "js-cjs-export"
+	jsCommonJSLocal      = "js-cjs-local"
 )
 
 func (ref Reference) jsReexportKey() declarationKey {
+	if ref.key.domain == jsCommonJSLocal {
+		return declarationKey{jsCommonJSExport, ref.Path, ref.Name}
+	}
 	return declarationKey{"js-export", ref.Path, ref.Name}
 }
 
@@ -53,7 +58,7 @@ func (i *Index) collectJSReexportTargets(ctx context.Context) error {
 		if edges == nil {
 			edges = make(map[declarationKey]declarationKey)
 		}
-		if ref.key.domain != "js-export" && ref.key.domain != jsLocalExportBinding {
+		if ref.key.domain != "js-export" && ref.key.domain != jsLocalExportBinding && ref.key.domain != jsCommonJSLocal {
 			// Block the alias and any existing direct target of the same
 			// name. A direct nonfunction may have no target to invalidate.
 			edges[key] = declarationKey{}

@@ -84,7 +84,12 @@ relative path, 1-based line and byte column, name, language and kind.
   function binding, or a supported explicit relative named/default import.
   Export references use the outward name and do not create duplicate
   declaration symbols.
-  Package imports, CommonJS, and optional, computed or dynamic namespace calls
+  In `.cjs` files, a top-level `const api = require("./module.cjs")` can
+  resolve direct `api.member()` calls to a uniquely declared module-level
+  function assigned with `exports.member = name` or
+  `module.exports.member = name`. Dynamic or shadowed bindings, mutable
+  export objects, and extensionless requires are not resolved.
+  Package imports and optional, computed or dynamic namespace calls
   are not resolved. A target identifies the static binding, not a guarantee of
   the runtime function value.
 
