@@ -1,11 +1,16 @@
 package codeintel
 
-import "context"
+import (
+	"context"
+	"strings"
+)
 
 const (
 	jsReexportKind       = "export"
 	jsLocalExportBinding = "js-local-export-binding"
 	jsStarExportBinding  = "js-star-export-binding"
+	jsNamespaceExport    = "js-namespace-export"
+	jsNamespaceMember    = "js-namespace-member"
 )
 
 func (ref Reference) jsReexportKey() declarationKey {
@@ -30,6 +35,13 @@ func (i *Index) collectJSReexportTargets(ctx context.Context) error {
 			continue
 		}
 		key := ref.jsReexportKey()
+		if ref.key.domain == jsNamespaceExport {
+			if i.jsNamespaceOrigins == nil {
+				i.jsNamespaceOrigins = make(map[declarationKey]string)
+			}
+			i.jsNamespaceOrigins[key] = ref.key.scope
+			continue
+		}
 		if edges == nil {
 			edges = make(map[declarationKey]declarationKey)
 		}
@@ -82,4 +94,16 @@ func (i *Index) collectJSReexportTargets(ctx context.Context) error {
 		}
 	}
 	return ctx.Err()
+}
+
+func (i *Index) jsNamespaceMemberOrigin(key declarationKey) declarationKey {
+	// Both parts are plain identifiers; a dot separates the namespace slot
+	// from the requested member without changing the outward call spelling.
+	alias, member, ok := strings.Cut(key.name, ".")
+	if ok {
+		if origin := i.jsNamespaceOrigins[declarationKey{"js-export", key.scope, alias}]; origin != "" {
+			return declarationKey{"js-export", origin, member}
+		}
+	}
+	return declarationKey{}
 }

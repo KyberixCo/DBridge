@@ -10,6 +10,7 @@ import (
 
 type jsNamespace struct {
 	module     string
+	exported   string
 	nameOffset uint32
 }
 
@@ -20,11 +21,21 @@ func (t treeSource) jsNamespaceImports(root *ts.Node) map[string]jsNamespace {
 		if t.kind(n) != "import_statement" || t.direct(n, "import_attribute") != nil {
 			continue
 		}
-		clause := t.direct(t.direct(n, "import_clause"), "namespace_import")
-		id := t.direct(clause, "identifier")
-		if name := t.identifier(id); name != "" {
-			if module := t.jsImportModule(n); module != "" {
-				candidates[name] = jsNamespace{module, id.StartByte()}
+		clause := t.direct(n, "import_clause")
+		module := t.jsImportModule(n)
+		if clause == nil || module == "" {
+			continue
+		}
+		if id := t.direct(t.direct(clause, "namespace_import"), "identifier"); t.identifier(id) != "" {
+			candidates[t.identifier(id)] = jsNamespace{module: module, nameOffset: id.StartByte()}
+		}
+		list := t.direct(clause, "named_imports")
+		for j := 0; list != nil && j < list.ChildCount(); j++ {
+			if spec := list.Child(j); t.kind(spec) == "import_specifier" {
+				id, remote := t.jsNamedImportBinding(spec)
+				if name := t.identifier(id); name != "" && remote != "" && remote != "default" {
+					candidates[name] = jsNamespace{module, remote, id.StartByte()}
+				}
 			}
 		}
 	}
@@ -47,7 +58,8 @@ func (t treeSource) jsNamespaceImports(root *ts.Node) map[string]jsNamespace {
 			if strings.ContainsRune(name, '\\') || name == "eval" {
 				return nil
 			}
-			if binding, ok := candidates[name]; ok && n.StartByte() != binding.nameOffset && !t.jsNamespaceReceiverRead(n) {
+			if binding, ok := candidates[name]; ok && n.StartByte() != binding.nameOffset &&
+				!t.jsNamespaceReceiverRead(n) && !(binding.exported != "" && t.jsNamedImportSource(n)) {
 				delete(candidates, name)
 			}
 		}
@@ -58,6 +70,12 @@ func (t treeSource) jsNamespaceImports(root *ts.Node) map[string]jsNamespace {
 		}
 	}
 	return candidates
+}
+
+func (t treeSource) jsNamedImportSource(n *ts.Node) bool {
+	parent := n.Parent()
+	return t.kind(parent) == "import_specifier" && t.field(parent, "alias") != nil &&
+		sameSpan(t.field(parent, "name"), n)
 }
 
 // A computed or optional call does not support a destination, but merely

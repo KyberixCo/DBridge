@@ -11,7 +11,8 @@ import (
 
 // jsExportAliases admits explicit relative forwarding and local export
 // specifiers alongside direct declarations when all outward names are known.
-// A sole, bare wildcard has a module edge instead of an outward name.
+// A sole wildcard or namespace export forwards a module rather than an
+// individual function.
 func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) {
 	if path.Ext(t.path) == ".cjs" {
 		return nil, false
@@ -62,14 +63,9 @@ func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) 
 	}
 	if !provenAliases {
 		if len(directStatements) == 1 {
-			if statement := directStatements[0]; t.direct(statement, "namespace_export") == nil &&
-				t.direct(statement, "import_attribute") == nil {
-				if star, origin := t.direct(statement, "*"), t.jsImportModule(statement); star != nil && origin != "" {
-					return map[uint32]Reference{statement.StartByte(): {
-						Location: t.location(star), Name: "*", Kind: jsReexportKind,
-						key: declarationKey{jsStarExportBinding, origin, ""},
-					}}, false
-				}
+			statement := directStatements[0]
+			if ref, ok := t.jsStandaloneModuleForward(statement); ok {
+				return map[uint32]Reference{statement.StartByte(): ref}, false
 			}
 		}
 		return nil, false
@@ -91,6 +87,26 @@ func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) 
 		}
 	}
 	return refs, true
+}
+
+func (t treeSource) jsStandaloneModuleForward(statement *ts.Node) (Reference, bool) {
+	origin := t.jsImportModule(statement)
+	if origin == "" || t.direct(statement, "import_attribute") != nil {
+		return Reference{}, false
+	}
+	if namespace := t.direct(statement, "namespace_export"); namespace != nil {
+		id := t.direct(namespace, "identifier")
+		if name := t.jsModuleExportName(id); name != "" && name != "default" {
+			return Reference{Location: t.location(id), Name: name, Kind: jsReexportKind,
+				key: declarationKey{jsNamespaceExport, origin, ""}}, true
+		}
+		return Reference{}, false
+	}
+	if star := t.direct(statement, "*"); star != nil {
+		return Reference{Location: t.location(star), Name: "*", Kind: jsReexportKind,
+			key: declarationKey{jsStarExportBinding, origin, ""}}, true
+	}
+	return Reference{}, false
 }
 
 func (r *treeResolver) bindJSLocalExports() {

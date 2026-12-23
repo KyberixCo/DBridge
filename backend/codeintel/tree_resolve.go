@@ -179,7 +179,11 @@ func (r *treeResolver) call(n *ts.Node, ref *Reference) {
 		} else if len(r.jsNamespaces) != 0 {
 			if object, member := r.jsNamespaceCallee(n); object != nil {
 				if binding, ok := r.jsNamespaces[r.identifier(object)]; ok {
-					ref.key = declarationKey{"js-export", binding.module, member}
+					if binding.exported == "" {
+						ref.key = declarationKey{"js-export", binding.module, member}
+					} else {
+						ref.key = declarationKey{jsNamespaceMember, binding.module, binding.exported + "." + member}
+					}
 				}
 			}
 		}
@@ -388,13 +392,18 @@ func (r *treeResolver) bindImports(n *ts.Node) {
 		if r.kind(spec) != "import_specifier" {
 			continue
 		}
-		remote := r.jsModuleExportName(r.field(spec, "name"))
-		id := r.field(spec, "alias")
-		if id == nil {
-			id = r.field(spec, "name")
-		}
+		id, remote := r.jsNamedImportBinding(spec)
 		r.recordJSImport(spec, id, module, remote, attributed)
 	}
+}
+
+func (t treeSource) jsNamedImportBinding(spec *ts.Node) (*ts.Node, string) {
+	source := t.field(spec, "name")
+	id := t.field(spec, "alias")
+	if id == nil {
+		id = source
+	}
+	return id, t.jsModuleExportName(source)
 }
 
 func (r *treeResolver) recordJSImport(binding, id *ts.Node, module, remote string, attributed bool) {

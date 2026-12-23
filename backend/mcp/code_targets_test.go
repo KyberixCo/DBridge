@@ -648,3 +648,40 @@ func TestJavaScriptNamedDefaultImportThroughStdio(t *testing.T) {
 		t.Fatalf("wrong named-default target: %s", payload)
 	}
 }
+
+func TestJavaScriptNamespaceReexportThroughStdioRefresh(t *testing.T) {
+	server, root := newCodeTargetTestServer(t, map[string]string{
+		"main.mjs":   "import {service as api} from './entry.mjs'; function run() { api.send(); }",
+		"entry.mjs":  "export * as service from './origin.mjs';",
+		"origin.mjs": "export function send() {}",
+		"other.mjs":  "\nexport function send() {}",
+	})
+	for _, step := range []struct {
+		name, content, target string
+		line                  int
+	}{
+		{"initial", "export * as service from './origin.mjs';", "origin.mjs", 1},
+		{"repointed namespace", "export * as service from './other.mjs';", "other.mjs", 2},
+		{"removed namespace", "export {};", "", 0},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			if err := os.WriteFile(filepath.Join(root, "entry.mjs"), []byte(step.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			calls, payload := readCodeTargetMatches(t, server, codeCallTargetRequest)
+			if len(calls) != 1 || calls[0].Kind != "call" || calls[0].Name != "api.send" ||
+				strings.Contains(payload, root) {
+				t.Fatalf("unexpected namespace call: %s", payload)
+			}
+			got := calls[0].Target
+			if step.line == 0 {
+				if got != nil {
+					t.Fatalf("stale namespace target: %s", payload)
+				}
+			} else if got == nil || got.Name != "send" || got.Kind != "function" ||
+				got.Language != "javascript" || got.Path != step.target || got.Line != step.line {
+				t.Fatalf("wrong namespace target: %s", payload)
+			}
+		})
+	}
+}

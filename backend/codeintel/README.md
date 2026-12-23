@@ -74,8 +74,10 @@ relative path, 1-based line and byte column, name, language and kind.
   aliases and cycles do not get a re-export target. A sole bare
   `export * from "./module.mjs"` can forward named exports through a chain
   of such modules, but never forwards `default`. The wildcard occurrence
-  has no single target. Multiple or mixed wildcard exports and namespace
-  forwarding are not resolved. A local list such as `export {send as deliver}` can
+  has no single target. A sole `export * as api from "./module.mjs"` can
+  resolve direct member calls through an unshadowed named import of `api`.
+  Multiple or mixed wildcard/namespace exports and nested namespace
+  access are not resolved. A local list such as `export {send as deliver}` can
   also target a unique top-level function declaration, a top-level `const`
   function binding, or a supported explicit relative named/default import.
   Export references use the outward name and do not create duplicate

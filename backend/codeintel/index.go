@@ -80,6 +80,7 @@ type Index struct {
 	skipped             []SkippedSource
 	targets             map[declarationKey]declarationTarget
 	jsStarOrigins       map[string]string
+	jsNamespaceOrigins  map[declarationKey]string
 	javaStaticUncertain bool
 	javaTypeUncertain   bool
 }
