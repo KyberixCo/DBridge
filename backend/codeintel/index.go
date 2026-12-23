@@ -79,6 +79,7 @@ type Index struct {
 	references          []Reference
 	skipped             []SkippedSource
 	targets             map[declarationKey]declarationTarget
+	jsStarOrigins       map[string]string
 	javaStaticUncertain bool
 	javaTypeUncertain   bool
 }

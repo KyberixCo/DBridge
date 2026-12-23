@@ -570,3 +570,65 @@ func TestJavaScriptLocalExportListThroughStdioRefresh(t *testing.T) {
 		})
 	}
 }
+
+func TestJavaScriptStarExportThroughStdioRefresh(t *testing.T) {
+	const stars = `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"code_references","arguments":{"name":"*"}}}` + "\n"
+	server, root := newCodeTargetTestServer(t, map[string]string{
+		"main.mjs":   "import * as api from './entry.mjs'; function run() { api.send(); }",
+		"entry.mjs":  "export * from './bridge.mjs';",
+		"bridge.mjs": "export * from './origin.mjs';",
+		"origin.mjs": "export function send() {}",
+	})
+	for _, step := range []struct {
+		name, content string
+		line          int
+	}{
+		{"initial", "export function send() {}", 1},
+		{"retargeted leaf", "export * from './other.mjs';", 2},
+		{"cyclic leaf", "export * from './entry.mjs';", 0},
+		{"restored leaf", "\n\nexport function send() {}", 3},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			if err := os.WriteFile(filepath.Join(root, "origin.mjs"), []byte(step.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if step.name == "retargeted leaf" {
+				if err := os.WriteFile(filepath.Join(root, "other.mjs"), []byte("\nexport function send() {}"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			matches, payload := readCodeTargetMatches(t, server, codeCallTargetRequest)
+			if len(matches) != 1 || matches[0].Name != "api.send" || matches[0].Kind != "call" ||
+				strings.Contains(payload, root) {
+				t.Fatalf("unexpected calls: %s", payload)
+			}
+			got := matches[0].Target
+			if step.line == 0 {
+				if got != nil {
+					t.Fatalf("unexpected cyclic target: %s", payload)
+				}
+			} else {
+				path := "origin.mjs"
+				if step.name == "retargeted leaf" {
+					path = "other.mjs"
+				}
+				if got == nil || got.Path != path || got.Name != "send" || got.Line != step.line {
+					t.Fatalf("wrong wildcard target: %s", payload)
+				}
+			}
+			refs, _ := readCodeTargetMatches(t, server, stars)
+			want := 2
+			if step.name == "retargeted leaf" || step.name == "cyclic leaf" {
+				want++
+			}
+			if len(refs) != want {
+				t.Fatalf("wanted %d wildcard references: %+v", want, refs)
+			}
+			for _, ref := range refs {
+				if ref.Name != "*" || ref.Kind != "export" || ref.Target != nil {
+					t.Errorf("wrong wildcard reference: %+v", ref)
+				}
+			}
+		})
+	}
+}

@@ -78,6 +78,7 @@ func (i *Index) referenceTarget(key declarationKey) (Symbol, bool) {
 		method, ok := i.targets[declarationKey{"java-method", owner.symbol.javaStaticScope, key.name}]
 		return method.symbol, ok && !method.duplicate && method.symbol.javaStaticMethod
 	}
+	key, throughStar := i.jsFollowStar(key)
 	hit, ok := i.targets[key]
-	return hit.symbol, ok && !hit.duplicate && hit.symbol.eligible
+	return hit.symbol, ok && !hit.duplicate && hit.symbol.eligible && (!throughStar || hit.symbol.jsReexportable)
 }

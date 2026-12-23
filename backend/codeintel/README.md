@@ -71,8 +71,11 @@ relative path, 1-based line and byte column, name, language and kind.
   can be followed through modules to the original function, including modules
   with direct declarations whose outward names are known. A direct export and
   a re-export with the same outward name leave that name unresolved. Duplicate
-  aliases, cycles, and wildcard or namespace forwarding do not get a
-  re-export target. A local list such as `export {send as deliver}` can
+  aliases and cycles do not get a re-export target. A sole bare
+  `export * from "./module.mjs"` can forward named exports through a chain
+  of such modules, but never forwards `default`. The wildcard occurrence
+  has no single target. Multiple or mixed wildcard exports and namespace
+  forwarding are not resolved. A local list such as `export {send as deliver}` can
   also target a unique top-level function declaration, a top-level `const`
   function binding, or a supported explicit relative named/default import.
   Export references use the outward name and do not create duplicate

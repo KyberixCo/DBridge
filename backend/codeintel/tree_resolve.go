@@ -260,7 +260,11 @@ func (r *treeResolver) observe(n *ts.Node, refs *[]Reference) {
 		}
 		return
 	}
-	if len(r.jsReexports) > 0 && r.kind(n) == "export_specifier" {
+	if len(r.jsReexports) == 0 && len(r.imports) == 0 {
+		return
+	}
+	kind := r.kind(n)
+	if kind == "export_specifier" || kind == "export_statement" {
 		if ref, ok := r.jsReexports[n.StartByte()]; ok {
 			*refs = append(*refs, ref)
 		}
@@ -268,7 +272,6 @@ func (r *treeResolver) observe(n *ts.Node, refs *[]Reference) {
 	if len(r.imports) == 0 {
 		return
 	}
-	kind := r.kind(n)
 	if kind == "import_specifier" && len(r.jsDefaultImports) > 0 {
 		id := r.field(n, "alias")
 		if id == nil {

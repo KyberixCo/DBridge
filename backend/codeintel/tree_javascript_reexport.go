@@ -11,7 +11,7 @@ import (
 
 // jsExportAliases admits explicit relative forwarding and local export
 // specifiers alongside direct declarations when all outward names are known.
-// A wildcard or namespace export needs a separate binding proof.
+// A sole, bare wildcard has a module edge instead of an outward name.
 func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) {
 	if path.Ext(t.path) == ".cjs" {
 		return nil, false
@@ -60,8 +60,22 @@ func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) 
 			}
 		}
 	}
-	if !provenAliases || len(directStatements) == 0 {
-		return refs, provenAliases
+	if !provenAliases {
+		if len(directStatements) == 1 {
+			if statement := directStatements[0]; t.direct(statement, "namespace_export") == nil &&
+				t.direct(statement, "import_attribute") == nil {
+				if star, origin := t.direct(statement, "*"), t.jsImportModule(statement); star != nil && origin != "" {
+					return map[uint32]Reference{statement.StartByte(): {
+						Location: t.location(star), Name: "*", Kind: jsReexportKind,
+						key: declarationKey{jsStarExportBinding, origin, ""},
+					}}, false
+				}
+			}
+		}
+		return nil, false
+	}
+	if len(directStatements) == 0 {
+		return refs, true
 	}
 	directNames := make(map[string]bool)
 	for _, statement := range directStatements {

@@ -5,6 +5,7 @@ import "context"
 const (
 	jsReexportKind       = "export"
 	jsLocalExportBinding = "js-local-export-binding"
+	jsStarExportBinding  = "js-star-export-binding"
 )
 
 func (ref Reference) jsReexportKey() declarationKey {
@@ -13,11 +14,19 @@ func (ref Reference) jsReexportKey() declarationKey {
 
 func (i *Index) collectJSReexportTargets(ctx context.Context) error {
 	var edges map[declarationKey]declarationKey
+	var stars map[string]string
 	for _, ref := range i.references {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		if ref.Kind != jsReexportKind {
+			continue
+		}
+		if ref.key.domain == jsStarExportBinding {
+			if stars == nil {
+				stars = make(map[string]string)
+			}
+			stars[ref.Path] = ref.key.scope
 			continue
 		}
 		key := ref.jsReexportKey()
@@ -40,6 +49,9 @@ func (i *Index) collectJSReexportTargets(ctx context.Context) error {
 		}
 	}
 
+	if err := i.collectJSStarOrigins(ctx, stars); err != nil {
+		return err
+	}
 	var chain []declarationKey
 	for start := range edges {
 		chain = chain[:0]
@@ -48,6 +60,7 @@ func (i *Index) collectJSReexportTargets(ctx context.Context) error {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
+			key, _ = i.jsFollowStar(key)
 			if hit, ok := i.targets[key]; ok {
 				target = hit
 				break
