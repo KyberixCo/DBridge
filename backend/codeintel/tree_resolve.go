@@ -25,7 +25,7 @@ type treeResolver struct {
 	jsReexports              map[uint32]Reference
 	jsLocalExportNames       map[string]bool
 	jsDefaultFunction        uint32
-	jsDefaultImports         map[string]bool
+	jsDefaultImports         map[string]uint32
 	locals                   map[string]jsLocalFunction
 	blocked                  map[string]bool
 	importRefs               map[uint32]Reference
@@ -277,7 +277,8 @@ func (r *treeResolver) observe(n *ts.Node, refs *[]Reference) {
 		if id == nil {
 			id = r.field(n, "name")
 		}
-		if name := r.identifier(id); r.jsDefaultImports[name] {
+		name := r.identifier(id)
+		if offset, ok := r.jsDefaultImports[name]; ok && offset != n.StartByte() {
 			r.blocked[name] = true
 		}
 	}
@@ -380,10 +381,6 @@ func (r *treeResolver) bindImports(n *ts.Node) {
 	clause := r.direct(n, "import_clause")
 	if id := r.direct(clause, "identifier"); id != nil {
 		r.recordJSImport(id, id, module, "default", attributed)
-		if r.jsDefaultImports == nil {
-			r.jsDefaultImports = make(map[string]bool)
-		}
-		r.jsDefaultImports[r.identifier(id)] = true
 	}
 	list := r.direct(clause, "named_imports")
 	for i := 0; list != nil && i < list.ChildCount(); i++ {
@@ -391,7 +388,7 @@ func (r *treeResolver) bindImports(n *ts.Node) {
 		if r.kind(spec) != "import_specifier" {
 			continue
 		}
-		remote := r.identifier(r.field(spec, "name"))
+		remote := r.jsModuleExportName(r.field(spec, "name"))
 		id := r.field(spec, "alias")
 		if id == nil {
 			id = r.field(spec, "name")
@@ -408,6 +405,14 @@ func (r *treeResolver) recordJSImport(binding, id *ts.Node, module, remote strin
 	if r.imports == nil {
 		r.imports, r.blocked = make(map[string]declarationKey), make(map[string]bool)
 		r.importRefs = make(map[uint32]Reference)
+	}
+	if remote == "default" {
+		if r.jsDefaultImports == nil {
+			r.jsDefaultImports = make(map[string]uint32)
+		}
+		// Named-list defaults are import specifiers themselves; do not
+		// mistake their own occurrence for an unindexed competing alias.
+		r.jsDefaultImports[local] = binding.StartByte()
 	}
 	var key declarationKey
 	if !attributed {

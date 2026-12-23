@@ -47,7 +47,7 @@ func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) 
 			if out == nil {
 				out = source
 			}
-			from, name := t.jsReexportName(source), t.jsReexportName(out)
+			from, name := t.jsModuleExportName(source), t.jsModuleExportName(out)
 			if from == "" || name == "" {
 				return nil, false
 			}
@@ -141,7 +141,7 @@ func (t treeSource) jsReserveDirectExportNames(statement *ts.Node, names map[str
 	decl := t.field(statement, "declaration")
 	switch t.kind(decl) {
 	case "function_declaration", "generator_function_declaration", "class_declaration":
-		name := t.jsReexportName(t.field(decl, "name"))
+		name := t.jsModuleExportName(t.field(decl, "name"))
 		if name == "" {
 			return false
 		}
@@ -153,7 +153,7 @@ func (t treeSource) jsReserveDirectExportNames(statement *ts.Node, names map[str
 			if t.kind(item) != "variable_declarator" {
 				continue
 			}
-			name := t.jsReexportName(t.field(item, "name"))
+			name := t.jsModuleExportName(t.field(item, "name"))
 			if name == "" {
 				return false
 			}
@@ -164,7 +164,7 @@ func (t treeSource) jsReserveDirectExportNames(statement *ts.Node, names map[str
 	return false
 }
 
-func (t treeSource) jsReexportName(n *ts.Node) string {
+func (t treeSource) jsModuleExportName(n *ts.Node) string {
 	if t.kind(n) == "default" {
 		return "default"
 	}

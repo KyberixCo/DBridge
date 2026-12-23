@@ -24,6 +24,7 @@ func TestResolveJavaScriptLocalExportLists(t *testing.T) {
 		{"direct declaration with additional alias", named, "export function work() {}\nexport {work as relay};", "entry.mjs", "work", "relay", 1, 1},
 		{"relative named import binding", named, "import {work as local} from './origin.mjs';\nexport {local as relay};", "origin.mjs", "work", "relay", 2, 1},
 		{"relative default import binding", ns, "import local from './origin.mjs';\nexport {local as relay};", "origin.mjs", "start", "relay", 1, 1},
+		{"named default import binding", ns, "import {default as local} from './origin.mjs';\nexport {local as relay};", "origin.mjs", "start", "relay", 1, 1},
 		{"mutable binding", named, "let work = () => {};\nexport {work as relay};", "", "", "relay", 0, 1},
 		{"nested binding", named, "function shell() { function work() {} }\nexport {work as relay};", "", "", "relay", 0, 1},
 		{"ambiguous module binding", named, "const work = () => {};\nif (flag) { var work; }\nexport {work as relay};", "", "", "relay", 0, 1},

@@ -632,3 +632,19 @@ func TestJavaScriptStarExportThroughStdioRefresh(t *testing.T) {
 		})
 	}
 }
+
+func TestJavaScriptNamedDefaultImportThroughStdio(t *testing.T) {
+	matches, payload, root := codeTargetMatchesThroughStdio(t, codeCallTargetRequest, map[string]string{
+		"main.mjs":   "import {default as deliver} from './origin.mjs'; function run() { deliver(); }",
+		"origin.mjs": "export default function work() {}",
+	})
+	if len(matches) != 1 || matches[0].Name != "deliver" || matches[0].Kind != "call" ||
+		strings.Contains(payload, root) {
+		t.Fatalf("wrong named-default call: %s", payload)
+	}
+	got := matches[0].Target
+	if got == nil || got.Name != "work" || got.Kind != "function" ||
+		got.Language != "javascript" || got.Path != "origin.mjs" || got.Line != 1 {
+		t.Fatalf("wrong named-default target: %s", payload)
+	}
+}

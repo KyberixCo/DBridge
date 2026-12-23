@@ -57,9 +57,9 @@ relative path, 1-based line and byte column, name, language and kind.
   around a function initializer also work for local and exported bindings;
   sequences and conditional expressions are not resolved. Attributed named imports keep
   their syntactic references but have no resolved target. A relative
-  default import can resolve a uniquely declared named
-  `export default function`. Anonymous default functions and default
-  expressions have no target.
+  default import, including `import {default as name}`, can resolve a
+  uniquely declared named `export default function`. Anonymous default
+  functions and default expressions have no target.
   Direct identifier calls to top-level function declarations and local
   `const` function bindings in the same JavaScript file can resolve without
   an import. Mutable and nested variable bindings are not resolved. Local
