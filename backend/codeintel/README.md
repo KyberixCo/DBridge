@@ -87,7 +87,11 @@ relative path, 1-based line and byte column, name, language and kind.
   In `.cjs` files, a top-level `const api = require("./module.cjs")` can
   resolve direct `api.member()` calls to a uniquely declared module-level
   function assigned with `exports.member = name` or
-  `module.exports.member = name`. Dynamic or shadowed bindings, mutable
+  `module.exports.member = name`. Plain destructured const bindings such
+  as `const {send: deliver} = require("./module.cjs")` also resolve direct
+  `deliver()` calls. Other uses of the same module object or unclassified
+  require paths make this capture uncertain. Default values, rest, nested or computed patterns
+  are not resolved. Dynamic or shadowed bindings, mutable
   export objects, and extensionless requires are not resolved.
   Package imports and optional, computed or dynamic namespace calls
   are not resolved. A target identifies the static binding, not a guarantee of

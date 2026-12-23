@@ -188,6 +188,12 @@ func (r *treeResolver) javaOwner(n *ts.Node) *ts.Node {
 func (r *treeResolver) call(n *ts.Node, ref *Reference) {
 	if r.dialect == "javascript" {
 		if fun := r.field(n, "function"); r.kind(fun) == "identifier" {
+			if r.jsCommonJS {
+				if binding := r.jsNamespaces[ref.Name]; binding.exported != "" && r.direct(n, "optional_chain") == nil {
+					ref.key = declarationKey{jsCommonJSExport, binding.module, binding.exported}
+				}
+				return
+			}
 			ref.key = r.imports[ref.Name]
 			if ref.key.domain == "" {
 				ref.key = r.locals[ref.Name].key
@@ -196,7 +202,9 @@ func (r *treeResolver) call(n *ts.Node, ref *Reference) {
 			if object, member := r.jsNamespaceCallee(n); object != nil {
 				if binding, ok := r.jsNamespaces[r.identifier(object)]; ok {
 					if r.jsCommonJS {
-						ref.key = declarationKey{jsCommonJSExport, binding.module, member}
+						if binding.exported == "" {
+							ref.key = declarationKey{jsCommonJSExport, binding.module, member}
+						}
 					} else if binding.exported == "" {
 						ref.key = declarationKey{"js-export", binding.module, member}
 					} else {

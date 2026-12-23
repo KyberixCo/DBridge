@@ -757,3 +757,39 @@ func TestJavaScriptCommonJSExportThroughStdioRefresh(t *testing.T) {
 		})
 	}
 }
+
+func TestJavaScriptCommonJSDestructuredRequireThroughStdioRefresh(t *testing.T) {
+	const caller = "const {send: deliver} = require('./entry.cjs'); function run() { deliver(); }"
+	server, root := newCodeTargetTestServer(t, map[string]string{
+		"main.cjs":  caller,
+		"entry.cjs": "function work() {}\nexports.send = work;",
+	})
+	for _, step := range []struct {
+		name, source, function string
+		line                   int
+	}{
+		{"initial function", "function work() {}\nexports.send = work;", "work", 1},
+		{"repointed property", "\nfunction other() {}\nmodule.exports.send = other;", "other", 2},
+		{"removed function", "exports.send = 0;", "", 0},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			if err := os.WriteFile(filepath.Join(root, "entry.cjs"), []byte(step.source), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			calls, payload := readCodeTargetMatches(t, server, codeCallTargetRequest)
+			if len(calls) != 1 || calls[0].Name != "deliver" || calls[0].Kind != "call" ||
+				strings.Contains(payload, root) {
+				t.Fatalf("wrong CommonJS call: %s", payload)
+			}
+			got := calls[0].Target
+			if step.line == 0 {
+				if got != nil {
+					t.Fatalf("stale CommonJS destination: %s", payload)
+				}
+			} else if got == nil || got.Name != step.function || got.Path != "entry.cjs" ||
+				got.Line != step.line || got.Kind != "function" || got.Language != "javascript" {
+				t.Fatalf("wrong CommonJS destination: %s", payload)
+			}
+		})
+	}
+}

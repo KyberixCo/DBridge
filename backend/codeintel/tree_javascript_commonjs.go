@@ -10,6 +10,8 @@ import (
 
 func (t treeSource) jsCommonJSImports(root *ts.Node) map[string]jsNamespace {
 	var candidates map[string]jsNamespace
+	knownRequires := make(map[uint32]bool)
+	var receivers []jsCommonJSReceiver
 	for i := 0; i < root.ChildCount(); i++ {
 		n := root.Child(i)
 		if t.kind(n) != "lexical_declaration" || t.direct(n, "const") == nil {
@@ -21,21 +23,144 @@ func (t treeSource) jsCommonJSImports(root *ts.Node) map[string]jsNamespace {
 				continue
 			}
 			id, value := t.field(item, "name"), t.field(item, "value")
-			if t.kind(id) != "identifier" || t.kind(value) != "call_expression" ||
+			if t.kind(value) != "call_expression" ||
 				t.direct(value, "optional_chain") != nil || t.identifier(t.field(value, "function")) != "require" {
 				continue
 			}
-			name, module := t.identifier(id), t.jsCommonJSRequirePath(value)
-			if name == "" || module == "" || jsCommonJSWrapperName(name) {
+			module := t.jsCommonJSRequirePath(value)
+			if module == "" {
 				continue
 			}
 			if candidates == nil {
 				candidates = make(map[string]jsNamespace)
 			}
-			candidates[name] = jsNamespace{module: module, nameOffset: id.StartByte()}
+			if !t.jsAddCommonJSBindings(candidates, id, module) {
+				continue
+			}
+			knownRequires[value.StartByte()] = true
+			if t.kind(id) == "identifier" {
+				name := t.identifier(id)
+				receivers = append(receivers, jsCommonJSReceiver{name, candidates[name]})
+			}
 		}
 	}
-	return t.jsUnshadowedNamespaces(root, candidates, true)
+	candidates = t.jsUnshadowedNamespaces(root, candidates, true)
+	t.jsGuardCommonJSDestructures(root, candidates, receivers, knownRequires)
+	return candidates
+}
+
+type jsCommonJSReceiver struct {
+	name    string
+	binding jsNamespace
+}
+
+// A second require can return the same mutable export object. A whole-module
+// receiver use, including a method call, is not proven read-only.
+func (t treeSource) jsGuardCommonJSDestructures(root *ts.Node, candidates map[string]jsNamespace, receivers []jsCommonJSReceiver, knownRequires map[uint32]bool) {
+	stable := make(map[string]bool)
+	for _, binding := range candidates {
+		if binding.exported != "" {
+			stable[binding.module] = true
+		}
+	}
+	if len(stable) == 0 {
+		return
+	}
+	wholeModule := make(map[string]jsNamespace)
+	for _, receiver := range receivers {
+		if candidates[receiver.name] != receiver.binding {
+			delete(stable, receiver.binding.module)
+		} else {
+			wholeModule[receiver.name] = receiver.binding
+		}
+	}
+	stack := []*ts.Node{root}
+	for len(stack) != 0 && len(stable) != 0 {
+		last := len(stack) - 1
+		n := stack[last]
+		stack = stack[:last]
+		switch t.kind(n) {
+		case "identifier", "shorthand_property_identifier", "shorthand_property_identifier_pattern":
+			if receiver, ok := wholeModule[n.Text(t.source)]; ok && receiver.nameOffset != n.StartByte() {
+				delete(stable, receiver.module)
+			}
+		case "call_expression":
+			if !knownRequires[n.StartByte()] && t.identifier(t.field(n, "function")) == "require" {
+				if module := t.jsCommonJSRequirePath(n); module != "" {
+					delete(stable, module)
+				} else {
+					// An unknown path might load any of the candidate modules.
+					clear(stable)
+				}
+			}
+		}
+		for i := n.ChildCount() - 1; i >= 0; i-- {
+			if child := n.Child(i); child != nil && child.IsNamed() {
+				stack = append(stack, child)
+			}
+		}
+	}
+	for name, binding := range candidates {
+		if binding.exported != "" && !stable[binding.module] {
+			delete(candidates, name)
+		}
+	}
+}
+
+func (t treeSource) jsAddCommonJSBindings(dst map[string]jsNamespace, pattern *ts.Node, module string) bool {
+	if t.kind(pattern) == "identifier" {
+		if name := t.jsCommonJSBindingName(pattern); name != "" {
+			dst[name] = jsNamespace{module: module, nameOffset: pattern.StartByte()}
+			return true
+		}
+		return false
+	}
+	if t.kind(pattern) != "object_pattern" {
+		return false
+	}
+	// Publish bindings only after the entire pattern is proven simple.
+	staged := make(map[string]jsNamespace)
+	for i := 0; i < pattern.ChildCount(); i++ {
+		item := pattern.Child(i)
+		if item == nil || !item.IsNamed() || t.kind(item) == "comment" {
+			continue
+		}
+		var local *ts.Node
+		var exported string
+		switch t.kind(item) {
+		case "shorthand_property_identifier_pattern":
+			local, exported = item, t.jsCommonJSBindingName(item)
+		case "pair_pattern":
+			key, value := t.field(item, "key"), t.field(item, "value")
+			if t.kind(key) != "property_identifier" || t.kind(value) != "identifier" {
+				return false
+			}
+			local, exported = value, t.identifier(key)
+		default:
+			return false
+		}
+		name := t.jsCommonJSBindingName(local)
+		if name == "" || exported == "" || strings.ContainsRune(exported, '\\') {
+			return false
+		}
+		staged[name] = jsNamespace{module: module, exported: exported, nameOffset: local.StartByte()}
+	}
+	for name, binding := range staged {
+		dst[name] = binding
+	}
+	return true
+}
+
+func (t treeSource) jsCommonJSBindingName(n *ts.Node) string {
+	name := t.identifier(n)
+	if t.kind(n) == "shorthand_property_identifier_pattern" && !n.IsMissing() &&
+		n.EndByte()-n.StartByte() <= 256 {
+		name = n.Text(t.source)
+	}
+	if jsCommonJSWrapperName(name) || strings.ContainsRune(name, '\\') {
+		return ""
+	}
+	return name
 }
 
 func jsCommonJSWrapperName(name string) bool {

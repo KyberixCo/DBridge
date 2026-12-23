@@ -10,7 +10,7 @@ import (
 
 type jsNamespace struct {
 	module     string
-	exported   string
+	exported   string // ESM namespace slot or destructured CommonJS member.
 	nameOffset uint32
 }
 
@@ -71,9 +71,14 @@ func (t treeSource) jsUnshadowedNamespaces(root *ts.Node, candidates map[string]
 			if commonJS && (name == "arguments" || (name == "require" && !t.jsDirectCallee(n))) {
 				return nil
 			}
-			if binding, ok := candidates[name]; ok && n.StartByte() != binding.nameOffset &&
-				!t.jsNamespaceReceiverRead(n) && !(binding.exported != "" && t.jsNamedImportSource(n)) {
-				delete(candidates, name)
+			if binding, ok := candidates[name]; ok && n.StartByte() != binding.nameOffset {
+				allowed := t.jsNamespaceReceiverRead(n) || (binding.exported != "" && t.jsNamedImportSource(n))
+				if commonJS && binding.exported != "" {
+					allowed = t.jsDirectCallee(n)
+				}
+				if !allowed {
+					delete(candidates, name)
+				}
 			}
 		}
 		for i := n.ChildCount() - 1; i >= 0; i-- {
