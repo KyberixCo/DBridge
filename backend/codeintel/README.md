@@ -87,7 +87,10 @@ relative path, 1-based line and byte column, name, language and kind.
   In `.cjs` files, a top-level `const api = require("./module.cjs")` can
   resolve direct `api.member()` calls to a uniquely declared module-level
   function assigned with `exports.member = name` or
-  `module.exports.member = name`. Plain destructured const bindings such
+  `module.exports.member = name`. A single `module.exports = {send, flush: work}`
+  object literal can also export declared functions using plain shorthand
+  or renamed fields. Mixed writes, computed fields, spreads, and methods
+  in the export object are not resolved. Plain destructured const bindings such
   as `const {send: deliver} = require("./module.cjs")` also resolve direct
   `deliver()` calls. Other uses of the same module object or unclassified
   require paths make this capture uncertain. Default values, rest, nested or computed patterns

@@ -793,3 +793,44 @@ func TestJavaScriptCommonJSDestructuredRequireThroughStdioRefresh(t *testing.T) 
 		})
 	}
 }
+
+func TestJavaScriptCommonJSObjectExportThroughStdioRefresh(t *testing.T) {
+	const refs = `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"code_references","arguments":{"name":"send"}}}` + "\n"
+	server, root := newCodeTargetTestServer(t, map[string]string{
+		"main.cjs":  "const {send: invoke} = require('./entry.cjs'); function run() { invoke(); }",
+		"entry.cjs": "function work() {}\nmodule.exports = {send: work};",
+	})
+	for _, step := range []struct {
+		name, source, target string
+		line                 int
+	}{
+		{"aliased export", "function work() {}\nmodule.exports = {send: work};", "work", 1},
+		{"shorthand export", "\nfunction send() {}\nmodule.exports = {send};", "send", 2},
+		{"nonfunction replaces export", "module.exports = {send: 0};", "", 0},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			if err := os.WriteFile(filepath.Join(root, "entry.cjs"), []byte(step.source), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			for _, req := range []struct{ request, name, kind string }{
+				{codeCallTargetRequest, "invoke", "call"},
+				{refs, "send", "export"},
+			} {
+				matches, payload := readCodeTargetMatches(t, server, req.request)
+				if len(matches) != 1 || matches[0].Name != req.name || matches[0].Kind != req.kind ||
+					strings.Contains(payload, root) {
+					t.Fatalf("unexpected CommonJS occurrence: %s", payload)
+				}
+				got := matches[0].Target
+				if step.line == 0 {
+					if got != nil {
+						t.Fatalf("stale CommonJS object export target: %s", payload)
+					}
+				} else if got == nil || got.Name != step.target || got.Path != "entry.cjs" ||
+					got.Line != step.line || got.Kind != "function" || got.Language != "javascript" {
+					t.Fatalf("wrong CommonJS object export target: %s", payload)
+				}
+			}
+		})
+	}
+}

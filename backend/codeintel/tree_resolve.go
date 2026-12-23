@@ -294,7 +294,9 @@ func (r *treeResolver) observe(n *ts.Node, refs *[]Reference) {
 		return
 	}
 	kind := r.kind(n)
-	if kind == "export_specifier" || kind == "export_statement" || (r.jsCommonJS && kind == "assignment_expression") {
+	commonJSExport := r.jsCommonJS && (kind == "assignment_expression" ||
+		kind == "pair" || kind == "shorthand_property_identifier")
+	if kind == "export_specifier" || kind == "export_statement" || commonJSExport {
 		if ref, ok := r.jsReexports[n.StartByte()]; ok {
 			*refs = append(*refs, ref)
 		}
