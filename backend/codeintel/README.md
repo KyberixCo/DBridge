@@ -79,7 +79,8 @@ relative path, 1-based line and byte column, name, language and kind.
   has no single target. `export * as api from "./module.mjs"` also
   coexists with disjoint named and wildcard exports. Plain calls such as
   `api.io.send()` can follow nested namespace exports through unshadowed
-  named or namespace imports, including through a standalone bare wildcard.
+  named or namespace imports. Explicit relative aliases and unreserved
+  names from single wildcards can forward those namespaces.
   Every intermediate member must identify a proven namespace; ordinary
   objects, computed members, and optional chains do not qualify.
   A module with several bare wildcards can resolve a named export when its
@@ -87,7 +88,7 @@ relative path, 1-based line and byte column, name, language and kind.
   competing origins, including nonfunctions, leave the name unresolved.
   An explicit slot in a branch stops wildcard lookup there; it must have a
   proven direct function target to resolve through the merge. A namespace
-  received only through a mixed or multiple wildcard is not followed as an
+  received only through a multiple-wildcard merge is not followed as an
   intermediate member. A local list such as `export {send as deliver}` can
   also target a unique top-level function declaration, a top-level `const`
   function binding, or a supported explicit relative named/default import.

@@ -1,9 +1,6 @@
 package codeintel
 
-import (
-	"context"
-	"strings"
-)
+import "context"
 
 const (
 	jsReexportKind       = "export"
@@ -108,6 +105,9 @@ func (i *Index) collectJSReexportTargets(ctx context.Context) error {
 	if err := i.collectJSStarOrigins(ctx, stars); err != nil {
 		return err
 	}
+	if err := i.collectJSNamespacePaths(ctx, edges, mixedStars); err != nil {
+		return err
+	}
 	if err := i.collectJSMixedStarOrigins(ctx, mixedStars); err != nil {
 		return err
 	}
@@ -144,24 +144,4 @@ func (i *Index) collectJSReexportTargets(ctx context.Context) error {
 		}
 	}
 	return ctx.Err()
-}
-
-func (i *Index) jsNamespaceMemberOrigin(key declarationKey) declarationKey {
-	// Every intermediate member must denote a proven module namespace.
-	// The finite member path bounds traversal even through mutual exports.
-	for {
-		slot, rest, more := strings.Cut(key.name, ".")
-		if !more {
-			return declarationKey{"js-export", key.scope, slot}
-		}
-		scope := key.scope
-		if pure := i.jsStarOrigins[scope]; pure != "" {
-			scope = pure
-		}
-		origin := i.jsNamespaceOrigins[declarationKey{"js-export", scope, slot}]
-		if origin == "" {
-			return declarationKey{}
-		}
-		key.scope, key.name = origin, rest
-	}
 }
