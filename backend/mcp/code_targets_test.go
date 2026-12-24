@@ -871,3 +871,41 @@ func TestJavaScriptMultiStarExportThroughStdioRefresh(t *testing.T) {
 		})
 	}
 }
+
+func TestJavaScriptMixedMultiStarExportThroughStdioRefresh(t *testing.T) {
+	const wildcards = "export * from './primary.mjs'; export * from './secondary.mjs';\n"
+	server, root := newCodeTargetTestServer(t, map[string]string{
+		"main.mjs":      "import {send as invoke} from './bridge.mjs'; function run() { invoke(); }",
+		"bridge.mjs":    wildcards,
+		"primary.mjs":   "export function send() {}",
+		"secondary.mjs": "export function alternate() {}",
+	})
+	for _, step := range []struct {
+		name, explicit, path string
+		line                 int
+	}{
+		{"unrelated explicit slot", "export const version = 1;", "primary.mjs", 1},
+		{"explicit const function wins", "export const send = () => {};", "bridge.mjs", 2},
+		{"nonfunction masks wildcard", "export const send = 0;", "", 0},
+		{"removing slot restores wildcard", "", "primary.mjs", 1},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			if err := os.WriteFile(filepath.Join(root, "bridge.mjs"), []byte(wildcards+step.explicit), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			calls, payload := readCodeTargetMatches(t, server, codeCallTargetRequest)
+			if len(calls) != 1 || calls[0].Kind != "call" || calls[0].Name != "invoke" ||
+				strings.Contains(payload, root) {
+				t.Fatalf("wrong call: %s", payload)
+			}
+			got := calls[0].Target
+			if step.path == "" {
+				if got != nil {
+					t.Fatalf("masked wildcard retained a destination: %s", payload)
+				}
+			} else if got == nil || got.Name != "send" || got.Path != step.path || got.Line != step.line {
+				t.Fatalf("wrong explicit or wildcard target: %s", payload)
+			}
+		})
+	}
+}

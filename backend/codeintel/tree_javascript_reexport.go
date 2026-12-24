@@ -10,9 +10,8 @@ import (
 )
 
 // jsExportAliases admits explicit relative forwarding and local export
-// specifiers alongside direct declarations when all outward names are known.
-// One bare wildcard can coexist with those slots. Multiple wildcards are
-// admitted only in a forwarding-only module.
+// specifiers and bare relative wildcards alongside direct declarations when
+// all explicit outward names are known.
 func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) {
 	if path.Ext(t.path) == ".cjs" {
 		return nil, false
@@ -20,9 +19,7 @@ func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) 
 	var refs map[uint32]Reference
 	var directStatements []*ts.Node
 	provenAliases := false
-	var starStatement *ts.Node
-	var star Reference
-	var extraStars map[uint32]Reference
+	var stars map[uint32]Reference
 	for i := 0; i < root.ChildCount(); i++ {
 		statement := root.Child(i)
 		if t.kind(statement) != "export_statement" {
@@ -35,14 +32,10 @@ func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) 
 				if !ok || ref.key.domain != jsStarExportBinding {
 					return nil, false
 				}
-				if starStatement == nil {
-					starStatement, star = statement, ref
-				} else {
-					if extraStars == nil {
-						extraStars = make(map[uint32]Reference)
-					}
-					extraStars[statement.StartByte()] = ref
+				if stars == nil {
+					stars = make(map[uint32]Reference)
 				}
+				stars[statement.StartByte()] = ref
 				continue
 			}
 			directStatements = append(directStatements, statement)
@@ -79,14 +72,7 @@ func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) 
 			}
 		}
 	}
-	if len(extraStars) != 0 {
-		if provenAliases || len(directStatements) != 0 {
-			return nil, false
-		}
-		extraStars[starStatement.StartByte()] = star
-		return extraStars, false
-	}
-	if !provenAliases && starStatement == nil {
+	if !provenAliases && len(stars) == 0 {
 		if len(directStatements) == 1 {
 			statement := directStatements[0]
 			if ref, ok := t.jsModuleForward(statement); ok {
@@ -95,7 +81,7 @@ func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) 
 		}
 		return nil, false
 	}
-	if len(directStatements) == 0 && starStatement == nil {
+	if len(directStatements) == 0 && len(stars) == 0 {
 		return refs, true
 	}
 	directNames := make(map[string]bool)
@@ -111,19 +97,23 @@ func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) 
 			refs[offset] = ref
 		}
 	}
-	if starStatement != nil {
+	if len(stars) != 0 {
 		for _, ref := range refs {
 			directNames[ref.Name] = true
 		}
+		var reserved *jsStarReservation
 		if len(directNames) != 0 {
-			star.jsStarReserved = &jsStarReservation{names: directNames}
+			reserved = &jsStarReservation{names: directNames}
 		}
 		if refs == nil {
 			refs = make(map[uint32]Reference)
 		}
-		refs[starStatement.StartByte()] = star
+		for offset, star := range stars {
+			star.jsStarReserved = reserved
+			refs[offset] = star
+		}
 	}
-	return refs, true
+	return refs, len(stars) <= 1 || len(directNames) != 0
 }
 
 // A closed direct catalog proves absence as well as presence. It is not

@@ -4,10 +4,15 @@ import "context"
 
 const jsDirectExportCatalogKind = "internal-js-direct-export-catalog"
 
+type jsStarGroup struct {
+	origins  []string
+	reserved map[string]bool
+}
+
 // Resolve only requested names, bounded across the snapshot. A closed
 // catalog distinguishes an absent name from a present nonfunction or an
 // unindexed module; only the former can be ignored during a merge.
-func (i *Index) collectJSMultiStarTargets(ctx context.Context, multi map[string][]string, catalogs map[string]map[string]bool) error {
+func (i *Index) collectJSMultiStarTargets(ctx context.Context, multi map[string]jsStarGroup, mixed map[string]jsMixedStar, catalogs map[string]map[string]bool) error {
 	if len(multi) == 0 {
 		return ctx.Err()
 	}
@@ -28,11 +33,12 @@ func (i *Index) collectJSMultiStarTargets(ctx context.Context, multi map[string]
 			continue
 		}
 		key, _ = i.jsFollowStar(key)
-		if len(multi[key.scope]) == 0 || seen[key] {
+		group, known := multi[key.scope]
+		if !known || group.reserved[key.name] || seen[key] {
 			continue
 		}
 		seen[key] = true
-		origin, err := i.jsMultiStarOrigin(ctx, key, multi, catalogs, &remaining)
+		origin, err := i.jsMultiStarOrigin(ctx, key, multi, mixed, catalogs, &remaining)
 		if err != nil {
 			return err
 		}
@@ -46,7 +52,7 @@ func (i *Index) collectJSMultiStarTargets(ctx context.Context, multi map[string]
 	return ctx.Err()
 }
 
-func (i *Index) jsMultiStarOrigin(ctx context.Context, key declarationKey, multi map[string][]string, catalogs map[string]map[string]bool, remaining *int) (string, error) {
+func (i *Index) jsMultiStarOrigin(ctx context.Context, key declarationKey, multi map[string]jsStarGroup, mixed map[string]jsMixedStar, catalogs map[string]map[string]bool, remaining *int) (string, error) {
 	queue := []string{key.scope}
 	visited := map[string]bool{key.scope: true}
 	var origin string
@@ -60,8 +66,13 @@ func (i *Index) jsMultiStarOrigin(ctx context.Context, key declarationKey, multi
 		*remaining -= 1
 		module := queue[len(queue)-1]
 		queue = queue[:len(queue)-1]
-		if names, closed := catalogs[module]; closed {
-			if names[key.name] {
+		group, multiple := multi[module]
+		edge, single := mixed[module]
+		names, closed := catalogs[module]
+		// An explicit slot stops this branch before any wildcards, even
+		// when the slot has no independently proven callable target.
+		if closed || group.reserved[key.name] || edge.reserved[key.name] {
+			if !closed || names[key.name] {
 				if origin != "" && origin != module {
 					return "", nil
 				}
@@ -69,8 +80,13 @@ func (i *Index) jsMultiStarOrigin(ctx context.Context, key declarationKey, multi
 			}
 			continue
 		}
-		branches, known := multi[module]
-		if !known {
+		var branches []string
+		switch {
+		case multiple:
+			branches = group.origins
+		case single:
+			branches = []string{edge.origin}
+		default:
 			source, standalone := i.jsStarOrigins[module]
 			if !standalone {
 				return "", nil

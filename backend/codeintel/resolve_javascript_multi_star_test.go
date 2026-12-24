@@ -31,7 +31,16 @@ func TestResolveJavaScriptMultiStarExports(t *testing.T) {
 		{"ordinary namespace sees the unique export", "import * as ns from './entry.mjs'; function run() { ns.send(); }", multi, send, halt, "a.mjs"},
 		{"explicit forwarding can consume the result", "import {send as invoke} from './bridge.mjs'; function run() { invoke(); }", multi, send, halt, "a.mjs"},
 		{"default does not cross the wildcards", "import invoke from './entry.mjs'; function run() { invoke(); }", multi, "export default function send() {}", halt, ""},
-		{"explicit slots coexistence is outside scope", bind, multi + "export const version = 1;", send, halt, ""},
+		{"unrelated explicit slot preserves wildcard lookup", bind, multi + "export const version = 1;", send, halt, "a.mjs"},
+		{"explicit callable wins over two wildcards", bind, multi + send, send, send, "entry.mjs"},
+		{"explicit forwarding wins over two wildcards", bind, multi + "export {send} from './leaf.mjs';", send, send, "leaf.mjs"},
+		{"explicit nonfunction masks two wildcards", bind, multi + "export const send = 0;", send, halt, ""},
+		{"unresolved explicit forwarding masks two wildcards", bind, multi + "export {send} from './missing.mjs';", send, halt, ""},
+		{"nested explicit callable wins before merging", bind, multi, "export * from './leaf.mjs';" + send, halt, "a.mjs"},
+		{"nested explicit nonfunction competes", bind, multi, "export * from './leaf.mjs'; export const send = 0;", send, ""},
+		{"nested mixed single with unrelated slot shares origin", bind, multi, "export * from './leaf.mjs'; export const version = 1;", "export * from './leaf.mjs';", "leaf.mjs"},
+		{"nested mixed multiple with unrelated slot shares origin", bind, multi, "export * from './leaf.mjs'; export * from './empty.mjs'; export const version = 1;", "export * from './leaf.mjs';", "leaf.mjs"},
+		{"mixed wildcard does not bypass an opaque branch", bind, multi + "export const version = 1;", send, "const x = () => {}; export {x};", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			index, err := codeintel.Build(t.Context(), fstest.MapFS{
@@ -40,6 +49,7 @@ func TestResolveJavaScriptMultiStarExports(t *testing.T) {
 				"a.mjs":      {Data: []byte(tc.a)},
 				"b.mjs":      {Data: []byte(tc.b)},
 				"leaf.mjs":   {Data: []byte(send)},
+				"empty.mjs":  {Data: []byte("")},
 				"bridge.mjs": {Data: []byte("export {send} from './entry.mjs';")},
 			})
 			if err != nil {
@@ -64,9 +74,6 @@ func TestResolveJavaScriptMultiStarExports(t *testing.T) {
 				}
 			}
 			want := 2
-			if tc.name == "explicit slots coexistence is outside scope" {
-				want = 0
-			}
 			if exported != want || len(index.References("")) != 0 {
 				t.Errorf("wildcard count %d, want %d; no private metadata should be visible", exported, want)
 			}

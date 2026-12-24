@@ -24,9 +24,7 @@ func (ref Reference) jsReexportKey() declarationKey {
 
 func (i *Index) collectJSReexportTargets(ctx context.Context) error {
 	var edges map[declarationKey]declarationKey
-	var stars map[string]string
-	var multiStars map[string][]string
-	var mixedStars map[string]jsMixedStar
+	var starGroups map[string]jsStarGroup
 	var catalogs map[string]map[string]bool
 	for _, ref := range i.references {
 		if err := ctx.Err(); err != nil {
@@ -43,27 +41,15 @@ func (i *Index) collectJSReexportTargets(ctx context.Context) error {
 			continue
 		}
 		if ref.key.domain == jsStarExportBinding {
-			if ref.jsStarReserved != nil {
-				if mixedStars == nil {
-					mixedStars = make(map[string]jsMixedStar)
-				}
-				mixedStars[ref.Path] = jsMixedStar{origin: ref.key.scope, reserved: ref.jsStarReserved.names}
-			} else {
-				if stars == nil {
-					stars = make(map[string]string)
-				}
-				if first, ok := stars[ref.Path]; ok {
-					if multiStars == nil {
-						multiStars = make(map[string][]string)
-					}
-					multiStars[ref.Path] = []string{first, ref.key.scope}
-					delete(stars, ref.Path)
-				} else if group, ok := multiStars[ref.Path]; ok {
-					multiStars[ref.Path] = append(group, ref.key.scope)
-				} else {
-					stars[ref.Path] = ref.key.scope
-				}
+			if starGroups == nil {
+				starGroups = make(map[string]jsStarGroup)
 			}
+			group := starGroups[ref.Path]
+			group.origins = append(group.origins, ref.key.scope)
+			if ref.jsStarReserved != nil {
+				group.reserved = ref.jsStarReserved.names
+			}
+			starGroups[ref.Path] = group
 			continue
 		}
 		key := ref.jsReexportKey()
@@ -93,13 +79,39 @@ func (i *Index) collectJSReexportTargets(ctx context.Context) error {
 		}
 	}
 
+	var stars map[string]string
+	var mixedStars map[string]jsMixedStar
+	var multiStars map[string]jsStarGroup
+	for module, group := range starGroups {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		switch {
+		case len(group.origins) > 1:
+			if multiStars == nil {
+				multiStars = make(map[string]jsStarGroup)
+			}
+			multiStars[module] = group
+		case len(group.reserved) != 0:
+			if mixedStars == nil {
+				mixedStars = make(map[string]jsMixedStar)
+			}
+			mixedStars[module] = jsMixedStar{origin: group.origins[0], reserved: group.reserved}
+		default:
+			if stars == nil {
+				stars = make(map[string]string)
+			}
+			stars[module] = group.origins[0]
+		}
+	}
+
 	if err := i.collectJSStarOrigins(ctx, stars); err != nil {
 		return err
 	}
 	if err := i.collectJSMixedStarOrigins(ctx, mixedStars); err != nil {
 		return err
 	}
-	if err := i.collectJSMultiStarTargets(ctx, multiStars, catalogs); err != nil {
+	if err := i.collectJSMultiStarTargets(ctx, multiStars, mixedStars, catalogs); err != nil {
 		return err
 	}
 	var chain []declarationKey
