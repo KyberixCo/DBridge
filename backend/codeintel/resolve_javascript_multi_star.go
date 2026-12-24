@@ -9,11 +9,25 @@ type jsStarGroup struct {
 	reserved map[string]bool
 }
 
+type jsStarGraph struct {
+	multi    map[string]jsStarGroup
+	mixed    map[string]jsMixedStar
+	catalogs map[string]map[string]bool
+}
+
+type jsStarLeaf uint8
+
+const (
+	jsStarForward jsStarLeaf = iota
+	jsStarClosed
+	jsStarOpaque
+)
+
 // Resolve only requested names, bounded across the snapshot. A closed
 // catalog distinguishes an absent name from a present nonfunction or an
 // unindexed module; only the former can be ignored during a merge.
-func (i *Index) collectJSMultiStarTargets(ctx context.Context, multi map[string]jsStarGroup, mixed map[string]jsMixedStar, catalogs map[string]map[string]bool) error {
-	if len(multi) == 0 {
+func (i *Index) collectJSMultiStarTargets(ctx context.Context, graph jsStarGraph) error {
+	if len(graph.multi) == 0 {
 		return ctx.Err()
 	}
 	remaining := maxJSMixedStarStates
@@ -33,12 +47,23 @@ func (i *Index) collectJSMultiStarTargets(ctx context.Context, multi map[string]
 			continue
 		}
 		key, _ = i.jsFollowStar(key)
-		group, known := multi[key.scope]
+		group, known := graph.multi[key.scope]
 		if !known || group.reserved[key.name] || seen[key] {
 			continue
 		}
 		seen[key] = true
-		origin, err := i.jsMultiStarOrigin(ctx, key, multi, mixed, catalogs, &remaining)
+		origin, err := i.jsMultiStarOrigin(ctx, key.scope, graph, &remaining, func(module string) (string, jsStarLeaf) {
+			if names, closed := graph.catalogs[module]; closed {
+				if names[key.name] {
+					return module, jsStarClosed
+				}
+				return "", jsStarClosed
+			}
+			if graph.reserved(module, key.name) {
+				return module, jsStarClosed
+			}
+			return "", jsStarForward
+		})
 		if err != nil {
 			return err
 		}
@@ -52,9 +77,15 @@ func (i *Index) collectJSMultiStarTargets(ctx context.Context, multi map[string]
 	return ctx.Err()
 }
 
-func (i *Index) jsMultiStarOrigin(ctx context.Context, key declarationKey, multi map[string]jsStarGroup, mixed map[string]jsMixedStar, catalogs map[string]map[string]bool, remaining *int) (string, error) {
-	queue := []string{key.scope}
-	visited := map[string]bool{key.scope: true}
+func (g jsStarGraph) reserved(module, name string) bool {
+	return g.multi[module].reserved[name] || g.mixed[module].reserved[name]
+}
+
+// Merge branch proofs only after visiting the complete reachable wildcard graph.
+// A repeated origin is harmless; an opaque or competing branch is not.
+func (i *Index) jsMultiStarOrigin(ctx context.Context, root string, graph jsStarGraph, remaining *int, leaf func(string) (string, jsStarLeaf)) (string, error) {
+	queue := []string{root}
+	visited := map[string]bool{root: true}
 	var origin string
 	for len(queue) != 0 {
 		if err := ctx.Err(); err != nil {
@@ -66,20 +97,21 @@ func (i *Index) jsMultiStarOrigin(ctx context.Context, key declarationKey, multi
 		*remaining -= 1
 		module := queue[len(queue)-1]
 		queue = queue[:len(queue)-1]
-		group, multiple := multi[module]
-		edge, single := mixed[module]
-		names, closed := catalogs[module]
-		// An explicit slot stops this branch before any wildcards, even
-		// when the slot has no independently proven callable target.
-		if closed || group.reserved[key.name] || edge.reserved[key.name] {
-			if !closed || names[key.name] {
-				if origin != "" && origin != module {
+		hit, state := leaf(module)
+		switch state {
+		case jsStarOpaque:
+			return "", nil
+		case jsStarClosed:
+			if hit != "" {
+				if origin != "" && origin != hit {
 					return "", nil
 				}
-				origin = module
+				origin = hit
 			}
 			continue
 		}
+		group, multiple := graph.multi[module]
+		edge, single := graph.mixed[module]
 		var branches []string
 		switch {
 		case multiple:

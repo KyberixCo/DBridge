@@ -80,16 +80,17 @@ relative path, 1-based line and byte column, name, language and kind.
   coexists with disjoint named and wildcard exports. Plain calls such as
   `api.io.send()` can follow nested namespace exports through unshadowed
   named or namespace imports. Explicit relative aliases and unreserved
-  names from single wildcards can forward those namespaces.
+  names from wildcard exports can forward those namespaces.
   Every intermediate member must identify a proven namespace; ordinary
   objects, computed members, and optional chains do not qualify.
   A module with several bare wildcards can resolve a named export when its
   reachable branches prove exactly one origin. Unknown branches and distinct
   competing origins, including nonfunctions, leave the name unresolved.
   An explicit slot in a branch stops wildcard lookup there; it must have a
-  proven direct function target to resolve through the merge. A namespace
-  received only through a multiple-wildcard merge is not followed as an
-  intermediate member. A local list such as `export {send as deliver}` can
+  proven direct function target to resolve a call through the merge. For
+  intermediate namespace members, all wildcard branches must agree on
+  the same module namespace or prove that the name is absent. An alias
+  inside a merge must have a proven linear path to its namespace. A local list such as `export {send as deliver}` can
   also target a unique top-level function declaration, a top-level `const`
   function binding, or a supported explicit relative named/default import.
   Export references use the outward name and do not create duplicate

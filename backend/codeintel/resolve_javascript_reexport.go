@@ -22,16 +22,24 @@ func (ref Reference) jsReexportKey() declarationKey {
 func (i *Index) collectJSReexportTargets(ctx context.Context) error {
 	var edges map[declarationKey]declarationKey
 	var starGroups map[string]jsStarGroup
-	var catalogs map[string]map[string]bool
+	var catalogs, indirectCatalogs map[string]map[string]bool
+	var namespaces map[declarationKey]string
 	for _, ref := range i.references {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		if ref.Kind == jsDirectExportCatalogKind {
-			if catalogs == nil {
-				catalogs = make(map[string]map[string]bool)
+			if ref.jsStarReserved.indirect {
+				if indirectCatalogs == nil {
+					indirectCatalogs = make(map[string]map[string]bool)
+				}
+				indirectCatalogs[ref.Path] = ref.jsStarReserved.names
+			} else {
+				if catalogs == nil {
+					catalogs = make(map[string]map[string]bool)
+				}
+				catalogs[ref.Path] = ref.jsStarReserved.names
 			}
-			catalogs[ref.Path] = ref.jsStarReserved.names
 			continue
 		}
 		if ref.Kind != jsReexportKind {
@@ -51,10 +59,10 @@ func (i *Index) collectJSReexportTargets(ctx context.Context) error {
 		}
 		key := ref.jsReexportKey()
 		if ref.key.domain == jsNamespaceExport {
-			if i.jsNamespaceOrigins == nil {
-				i.jsNamespaceOrigins = make(map[declarationKey]string)
+			if namespaces == nil {
+				namespaces = make(map[declarationKey]string)
 			}
-			i.jsNamespaceOrigins[key] = ref.key.scope
+			namespaces[key] = ref.key.scope
 			continue
 		}
 		if edges == nil {
@@ -105,13 +113,15 @@ func (i *Index) collectJSReexportTargets(ctx context.Context) error {
 	if err := i.collectJSStarOrigins(ctx, stars); err != nil {
 		return err
 	}
-	if err := i.collectJSNamespacePaths(ctx, edges, mixedStars); err != nil {
+	graph := jsStarGraph{multi: multiStars, mixed: mixedStars, catalogs: catalogs}
+	namespaceGraph := jsNamespaceGraph{stars: graph, direct: namespaces, edges: edges, indirectCatalogs: indirectCatalogs}
+	if err := i.collectJSNamespacePaths(ctx, namespaceGraph); err != nil {
 		return err
 	}
 	if err := i.collectJSMixedStarOrigins(ctx, mixedStars); err != nil {
 		return err
 	}
-	if err := i.collectJSMultiStarTargets(ctx, multiStars, mixedStars, catalogs); err != nil {
+	if err := i.collectJSMultiStarTargets(ctx, graph); err != nil {
 		return err
 	}
 	var chain []declarationKey

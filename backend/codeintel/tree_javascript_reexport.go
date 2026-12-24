@@ -12,9 +12,9 @@ import (
 // jsExportAliases admits explicit relative forwarding and local export
 // specifiers, namespace exports and bare relative wildcards alongside direct declarations when
 // all explicit outward names are known.
-func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) {
+func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool, *jsStarReservation) {
 	if path.Ext(t.path) == ".cjs" {
-		return nil, false
+		return nil, false, nil
 	}
 	var refs map[uint32]Reference
 	var directStatements []*ts.Node
@@ -31,7 +31,7 @@ func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) 
 			if t.direct(statement, "namespace_export") != nil || t.direct(statement, "*") != nil {
 				ref, ok := t.jsModuleForward(statement)
 				if !ok {
-					return nil, false
+					return nil, false, nil
 				}
 				offset := statement.StartByte()
 				if ref.key.domain == jsNamespaceExport {
@@ -59,7 +59,7 @@ func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) 
 		if t.field(statement, "source") != nil {
 			domain, module = "js-export", t.jsImportModule(statement)
 			if module == "" || t.direct(statement, "import_attribute") != nil {
-				return nil, false
+				return nil, false, nil
 			}
 		}
 		provenAliases = true
@@ -75,7 +75,7 @@ func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) 
 			}
 			from, name := t.jsModuleExportName(source), t.jsModuleExportName(out)
 			if from == "" || name == "" {
-				return nil, false
+				return nil, false, nil
 			}
 			if refs == nil {
 				refs = make(map[uint32]Reference)
@@ -87,15 +87,12 @@ func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) 
 		}
 	}
 	if !provenAliases && len(stars) == 0 {
-		return nil, false
-	}
-	if len(directStatements) == 0 && len(stars) == 0 && len(namespaces) == 0 {
-		return refs, true
+		return nil, false, nil
 	}
 	directNames := make(map[string]bool)
 	for _, statement := range directStatements {
 		if !t.jsReserveDirectExportNames(statement, directNames) {
-			return nil, false
+			return nil, false, nil
 		}
 	}
 	for _, ref := range refs {
@@ -110,10 +107,10 @@ func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) 
 			refs[offset] = ref
 		}
 	}
+	for _, ref := range refs {
+		directNames[ref.Name] = true
+	}
 	if len(stars) != 0 {
-		for _, ref := range refs {
-			directNames[ref.Name] = true
-		}
 		var reserved *jsStarReservation
 		if len(directNames) != 0 {
 			reserved = &jsStarReservation{names: directNames}
@@ -125,8 +122,12 @@ func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) 
 			star.jsStarReserved = reserved
 			refs[offset] = star
 		}
+		return refs, len(stars) == 1 || len(directNames) != 0, nil
 	}
-	return refs, len(stars) <= 1 || len(directNames) != 0
+	if len(refs) == 0 {
+		return refs, true, nil
+	}
+	return refs, true, &jsStarReservation{names: directNames, indirect: true}
 }
 
 // A closed direct catalog proves absence as well as presence. It is not

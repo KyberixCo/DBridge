@@ -656,6 +656,7 @@ func TestJavaScriptNamespaceReexportThroughStdioRefresh(t *testing.T) {
 		"origin.mjs": "export function send() {}",
 		"other.mjs":  "\nexport function send() {}",
 		"alias.mjs":  "export * as actual from './other.mjs';",
+		"named.mjs":  "export * as service from './other.mjs';",
 	})
 	for _, step := range []struct {
 		name, content, target string
@@ -664,6 +665,7 @@ func TestJavaScriptNamespaceReexportThroughStdioRefresh(t *testing.T) {
 		{"initial", "export * as service from './origin.mjs';", "origin.mjs", 1},
 		{"repointed mixed namespace", "export * as service from './other.mjs'; export const version = 1;", "other.mjs", 2},
 		{"forwarded namespace alias", "export {actual as service} from './alias.mjs';", "other.mjs", 2},
+		{"namespace through two wildcards", "export * from './named.mjs'; export * from './alias.mjs';", "other.mjs", 2},
 		{"colliding namespace", "export * as service from './other.mjs'; export function service() {}", "", 0},
 		{"removed namespace", "export {};", "", 0},
 	} {

@@ -7,7 +7,8 @@ import "context"
 const maxJSMixedStarStates = maxIndexBytes / 256
 
 type jsStarReservation struct {
-	names map[string]bool
+	names    map[string]bool
+	indirect bool // Closed catalog also contains explicit alias or namespace slots.
 }
 
 type jsMixedStar struct {
