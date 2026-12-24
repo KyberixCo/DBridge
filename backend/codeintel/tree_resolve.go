@@ -203,16 +203,21 @@ func (r *treeResolver) call(n *ts.Node, ref *Reference) {
 				ref.key = r.locals[ref.Name].key
 			}
 		} else if len(r.jsNamespaces) != 0 {
-			if object, member := r.jsNamespaceCallee(n); object != nil {
+			if object, member := r.jsNamespaceCallee(n, !r.jsCommonJS); object != nil {
 				if binding, ok := r.jsNamespaces[r.identifier(object)]; ok {
 					if r.jsCommonJS {
 						if binding.exported == "" {
 							ref.key = declarationKey{jsCommonJSExport, binding.module, member}
 						}
-					} else if binding.exported == "" {
-						ref.key = declarationKey{"js-export", binding.module, member}
 					} else {
-						ref.key = declarationKey{jsNamespaceMember, binding.module, binding.exported + "." + member}
+						if binding.exported != "" {
+							member = binding.exported + "." + member
+						}
+						domain := "js-export"
+						if strings.ContainsRune(member, '.') {
+							domain = jsNamespaceMember
+						}
+						ref.key = declarationKey{domain, binding.module, member}
 					}
 				}
 			}

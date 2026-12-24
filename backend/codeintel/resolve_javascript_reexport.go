@@ -147,13 +147,21 @@ func (i *Index) collectJSReexportTargets(ctx context.Context) error {
 }
 
 func (i *Index) jsNamespaceMemberOrigin(key declarationKey) declarationKey {
-	// Both parts are plain identifiers; a dot separates the namespace slot
-	// from the requested member without changing the outward call spelling.
-	alias, member, ok := strings.Cut(key.name, ".")
-	if ok {
-		if origin := i.jsNamespaceOrigins[declarationKey{"js-export", key.scope, alias}]; origin != "" {
-			return declarationKey{"js-export", origin, member}
+	// Every intermediate member must denote a proven module namespace.
+	// The finite member path bounds traversal even through mutual exports.
+	for {
+		slot, rest, more := strings.Cut(key.name, ".")
+		if !more {
+			return declarationKey{"js-export", key.scope, slot}
 		}
+		scope := key.scope
+		if pure := i.jsStarOrigins[scope]; pure != "" {
+			scope = pure
+		}
+		origin := i.jsNamespaceOrigins[declarationKey{"js-export", scope, slot}]
+		if origin == "" {
+			return declarationKey{}
+		}
+		key.scope, key.name = origin, rest
 	}
-	return declarationKey{}
 }

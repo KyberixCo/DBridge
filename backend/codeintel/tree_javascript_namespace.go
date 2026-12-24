@@ -3,6 +3,7 @@
 package codeintel
 
 import (
+	"slices"
 	"strings"
 
 	ts "github.com/odvcencio/gotreesitter"
@@ -72,7 +73,7 @@ func (t treeSource) jsUnshadowedNamespaces(root *ts.Node, candidates map[string]
 				return nil
 			}
 			if binding, ok := candidates[name]; ok && n.StartByte() != binding.nameOffset {
-				allowed := t.jsNamespaceReceiverRead(n) || (binding.exported != "" && t.jsNamedImportSource(n))
+				allowed := t.jsNamespaceReceiverRead(n, !commonJS) || (binding.exported != "" && t.jsNamedImportSource(n))
 				if commonJS && binding.exported != "" {
 					allowed = t.jsDirectCallee(n)
 				}
@@ -98,34 +99,52 @@ func (t treeSource) jsNamedImportSource(n *ts.Node) bool {
 
 // A computed or optional call does not support a destination, but merely
 // using the namespace as its receiver does not create another binding.
-func (t treeSource) jsNamespaceReceiverRead(n *ts.Node) bool {
-	access := n.Parent()
-	switch t.kind(access) {
-	case "member_expression", "subscript_expression":
-		call := access.Parent()
-		return t.kind(call) == "call_expression" &&
-			sameSpan(t.field(access, "object"), n) &&
-			sameSpan(t.field(call, "function"), access)
-	default:
-		return false
+func (t treeSource) jsNamespaceReceiverRead(n *ts.Node, nested bool) bool {
+	for depth := 0; depth < 16; depth++ {
+		access := n.Parent()
+		switch t.kind(access) {
+		case "member_expression", "subscript_expression":
+			if !sameSpan(t.field(access, "object"), n) {
+				return false
+			}
+		default:
+			return false
+		}
+		if call := access.Parent(); t.kind(call) == "call_expression" {
+			return sameSpan(t.field(call, "function"), access)
+		}
+		if !nested {
+			return false
+		}
+		n = access
 	}
+	return false
 }
 
-func (t treeSource) jsNamespaceCallee(n *ts.Node) (*ts.Node, string) {
+func (t treeSource) jsNamespaceCallee(n *ts.Node, nested bool) (*ts.Node, string) {
 	if t.kind(n) != "call_expression" || t.direct(n, "optional_chain") != nil {
 		return nil, ""
 	}
 	callee := t.field(n, "function")
-	if t.kind(callee) != "member_expression" || t.direct(callee, "optional_chain") != nil {
+	var members []string
+	for t.kind(callee) == "member_expression" {
+		if len(members) >= 15 || (!nested && len(members) != 0) || t.direct(callee, "optional_chain") != nil {
+			return nil, ""
+		}
+		property := t.field(callee, "property")
+		if t.kind(property) != "property_identifier" {
+			return nil, ""
+		}
+		name := t.identifier(property)
+		if name == "" || strings.ContainsRune(name, '\\') {
+			return nil, ""
+		}
+		members = append(members, name)
+		callee = t.field(callee, "object")
+	}
+	if t.kind(callee) != "identifier" || len(members) == 0 {
 		return nil, ""
 	}
-	object, property := t.field(callee, "object"), t.field(callee, "property")
-	if t.kind(object) != "identifier" || t.kind(property) != "property_identifier" {
-		return nil, ""
-	}
-	name := t.identifier(property)
-	if name == "" || strings.ContainsRune(name, '\\') {
-		return nil, ""
-	}
-	return object, name
+	slices.Reverse(members)
+	return callee, strings.Join(members, ".")
 }

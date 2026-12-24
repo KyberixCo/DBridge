@@ -10,7 +10,7 @@ import (
 )
 
 // jsExportAliases admits explicit relative forwarding and local export
-// specifiers and bare relative wildcards alongside direct declarations when
+// specifiers, namespace exports and bare relative wildcards alongside direct declarations when
 // all explicit outward names are known.
 func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) {
 	if path.Ext(t.path) == ".cjs" {
@@ -20,6 +20,7 @@ func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) 
 	var directStatements []*ts.Node
 	provenAliases := false
 	var stars map[uint32]Reference
+	var namespaces map[string]int
 	for i := 0; i < root.ChildCount(); i++ {
 		statement := root.Child(i)
 		if t.kind(statement) != "export_statement" {
@@ -27,15 +28,28 @@ func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) 
 		}
 		clause := t.direct(statement, "export_clause")
 		if clause == nil {
-			if t.direct(statement, "*") != nil {
+			if t.direct(statement, "namespace_export") != nil || t.direct(statement, "*") != nil {
 				ref, ok := t.jsModuleForward(statement)
-				if !ok || ref.key.domain != jsStarExportBinding {
+				if !ok {
 					return nil, false
 				}
-				if stars == nil {
-					stars = make(map[uint32]Reference)
+				offset := statement.StartByte()
+				if ref.key.domain == jsNamespaceExport {
+					if refs == nil {
+						refs = make(map[uint32]Reference)
+					}
+					if namespaces == nil {
+						namespaces = make(map[string]int)
+					}
+					namespaces[ref.Name]++
+					refs[offset] = ref
+					provenAliases = true
+				} else {
+					if stars == nil {
+						stars = make(map[uint32]Reference)
+					}
+					stars[offset] = ref
 				}
-				stars[statement.StartByte()] = ref
 				continue
 			}
 			directStatements = append(directStatements, statement)
@@ -73,15 +87,9 @@ func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) 
 		}
 	}
 	if !provenAliases && len(stars) == 0 {
-		if len(directStatements) == 1 {
-			statement := directStatements[0]
-			if ref, ok := t.jsModuleForward(statement); ok {
-				return map[uint32]Reference{statement.StartByte(): ref}, false
-			}
-		}
 		return nil, false
 	}
-	if len(directStatements) == 0 && len(stars) == 0 {
+	if len(directStatements) == 0 && len(stars) == 0 && len(namespaces) == 0 {
 		return refs, true
 	}
 	directNames := make(map[string]bool)
@@ -90,8 +98,13 @@ func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) 
 			return nil, false
 		}
 	}
+	for _, ref := range refs {
+		if ref.key.domain != jsNamespaceExport && namespaces[ref.Name] != 0 {
+			namespaces[ref.Name]++
+		}
+	}
 	for offset, ref := range refs {
-		if directNames[ref.Name] {
+		if directNames[ref.Name] || namespaces[ref.Name] > 1 {
 			// Keep the occurrence, but reserve this outward slot as ambiguous.
 			ref.key = declarationKey{}
 			refs[offset] = ref

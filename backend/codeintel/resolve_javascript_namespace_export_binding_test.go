@@ -27,8 +27,7 @@ func TestJavaScriptNamespaceReexportBindingProof(t *testing.T) {
 		{"escaped lexical shadow shadows receiver", bind + `function run() { let o\u0070s; ops.dispatch(); }`, forward, leaf, 2, 0, false},
 		{"default import collision shadows receiver", bind + "import ops from 'unindexed';\n" + invoke, forward, leaf, 3, 0, false},
 		{"attributed export stays unresolved", bind + invoke, "export * as tools from '../impl.mjs' with {type:'json'};", leaf, 2, 0, false},
-		{"multiple namespace exports stay unresolved", bind + invoke, forward + " export * as different from '../impl.mjs';", leaf, 2, 0, false},
-		{"nested namespace origin stays unresolved", bind + "function run() { ops.deep.dispatch(); }", forward, "export * as deep from './leaf.mjs';", 0, 0, false},
+		{"disjoint namespace exports coexist", bind + invoke, forward + " export * as different from '../impl.mjs';", leaf, 2, 26, true},
 		{"invalid leaf is not a declaration target", bind + invoke, forward, "export { missing as dispatch };", 2, 0, false},
 		{"ordinary namespace imports remain unchanged", "import * as ops from './impl.mjs';\n" + invoke, "export {};", leaf, 2, 0, true},
 	} {

@@ -661,7 +661,8 @@ func TestJavaScriptNamespaceReexportThroughStdioRefresh(t *testing.T) {
 		line                  int
 	}{
 		{"initial", "export * as service from './origin.mjs';", "origin.mjs", 1},
-		{"repointed namespace", "export * as service from './other.mjs';", "other.mjs", 2},
+		{"repointed mixed namespace", "export * as service from './other.mjs'; export const version = 1;", "other.mjs", 2},
+		{"colliding namespace", "export * as service from './other.mjs'; export function service() {}", "", 0},
 		{"removed namespace", "export {};", "", 0},
 	} {
 		t.Run(step.name, func(t *testing.T) {

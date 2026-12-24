@@ -76,14 +76,19 @@ relative path, 1-based line and byte column, name, language and kind.
   of such modules, but never forwards `default`. Bare relative wildcards can
   coexist with explicit exports whose names are known. Explicit names take
   precedence even if they have no function target. The wildcard occurrence
-  has no single target. A sole `export * as api from "./module.mjs"` can
-  resolve direct member calls through an unshadowed named import of `api`.
+  has no single target. `export * as api from "./module.mjs"` also
+  coexists with disjoint named and wildcard exports. Plain calls such as
+  `api.io.send()` can follow nested namespace exports through unshadowed
+  named or namespace imports, including through a standalone bare wildcard.
+  Every intermediate member must identify a proven namespace; ordinary
+  objects, computed members, and optional chains do not qualify.
   A module with several bare wildcards can resolve a named export when its
   reachable branches prove exactly one origin. Unknown branches and distinct
   competing origins, including nonfunctions, leave the name unresolved.
   An explicit slot in a branch stops wildcard lookup there; it must have a
-  proven direct function target to resolve through the merge. Mixed namespace
-  exports and nested namespace access are not resolved. A local list such as `export {send as deliver}` can
+  proven direct function target to resolve through the merge. A namespace
+  received only through a mixed or multiple wildcard is not followed as an
+  intermediate member. A local list such as `export {send as deliver}` can
   also target a unique top-level function declaration, a top-level `const`
   function binding, or a supported explicit relative named/default import.
   Export references use the outward name and do not create duplicate
