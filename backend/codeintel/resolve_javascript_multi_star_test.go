@@ -40,7 +40,8 @@ func TestResolveJavaScriptMultiStarExports(t *testing.T) {
 		{"nested explicit nonfunction competes", bind, multi, "export * from './leaf.mjs'; export const send = 0;", send, ""},
 		{"nested mixed single with unrelated slot shares origin", bind, multi, "export * from './leaf.mjs'; export const version = 1;", "export * from './leaf.mjs';", "leaf.mjs"},
 		{"nested mixed multiple with unrelated slot shares origin", bind, multi, "export * from './leaf.mjs'; export * from './empty.mjs'; export const version = 1;", "export * from './leaf.mjs';", "leaf.mjs"},
-		{"mixed wildcard does not bypass an opaque branch", bind, multi + "export const version = 1;", send, "const x = () => {}; export {x};", ""},
+		{"unrelated local export list does not compete", bind, multi + "export const version = 1;", send, "const x = () => {}; export {x};", "a.mjs"},
+		{"mixed wildcard does not bypass an opaque branch", bind, multi + "export const version = 1;", send, "export const {x} = {};", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			index, err := codeintel.Build(t.Context(), fstest.MapFS{

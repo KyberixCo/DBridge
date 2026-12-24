@@ -121,7 +121,7 @@ func (i *Index) collectJSReexportTargets(ctx context.Context) error {
 	if err := i.collectJSMixedStarOrigins(ctx, mixedStars); err != nil {
 		return err
 	}
-	if err := i.collectJSMultiStarTargets(ctx, graph); err != nil {
+	if err := i.collectJSMultiStarTargets(ctx, namespaceGraph); err != nil {
 		return err
 	}
 	var chain []declarationKey

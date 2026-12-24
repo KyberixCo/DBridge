@@ -26,17 +26,17 @@ const (
 // Resolve only requested names, bounded across the snapshot. A closed
 // catalog distinguishes an absent name from a present nonfunction or an
 // unindexed module; only the former can be ignored during a merge.
-func (i *Index) collectJSMultiStarTargets(ctx context.Context, graph jsStarGraph) error {
-	if len(graph.multi) == 0 {
+func (i *Index) collectJSMultiStarTargets(ctx context.Context, graph jsNamespaceGraph) error {
+	if len(graph.stars.multi) == 0 {
 		return ctx.Err()
 	}
-	remaining := maxJSMixedStarStates
+	proof := i.newJSMergeProof(graph)
 	seen := make(map[declarationKey]bool)
 	for _, ref := range i.references {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if remaining == 0 {
+		if proof.remaining <= 0 {
 			break
 		}
 		key := ref.key
@@ -47,31 +47,17 @@ func (i *Index) collectJSMultiStarTargets(ctx context.Context, graph jsStarGraph
 			continue
 		}
 		key, _ = i.jsFollowStar(key)
-		group, known := graph.multi[key.scope]
+		group, known := graph.stars.multi[key.scope]
 		if !known || group.reserved[key.name] || seen[key] {
 			continue
 		}
 		seen[key] = true
-		origin, err := i.jsMultiStarOrigin(ctx, key.scope, graph, &remaining, func(module string) (string, jsStarLeaf) {
-			if names, closed := graph.catalogs[module]; closed {
-				if names[key.name] {
-					return module, jsStarClosed
-				}
-				return "", jsStarClosed
-			}
-			if graph.reserved(module, key.name) {
-				return module, jsStarClosed
-			}
-			return "", jsStarForward
-		})
+		identity, err := proof.merge(ctx, key.scope, key.name)
 		if err != nil {
 			return err
 		}
-		if origin != "" {
-			hit, ok := i.targets[declarationKey{"js-export", origin, key.name}]
-			if ok && !hit.duplicate && hit.symbol.eligible && hit.symbol.jsReexportable {
-				i.addTarget(key, hit.symbol)
-			}
+		if symbol, ok := proof.functions[identity]; ok {
+			i.addTarget(key, symbol)
 		}
 	}
 	return ctx.Err()

@@ -40,7 +40,8 @@ func TestJavaScriptMultiStarNamespaceBranchRefresh(t *testing.T) {
 	}{
 		{"diamond and cyclic predecessor", "export class Stop {}", "lib/send.mjs", 2},
 		{"cached nonfunction ambiguity", "export class send {}", "", 0},
-		{"cached opaque indirect branch", "const Stop = 0; export {Stop};", "", 0},
+		{"cached unrelated export list", "const Stop = 0; export {Stop};", "lib/send.mjs", 2},
+		{"cached opaque branch", "export const {Stop} = {};", "", 0},
 		{"cached escaped competing name", `export const s\u0065nd = 0;`, "", 0},
 		{"cached malformed branch", "export const send = ;", "", 0},
 		{"cached missing branch", "", "", 0},

@@ -66,7 +66,7 @@ func TestJavaScriptNamespaceMergeIndependent(t *testing.T) {
 		{"mixed inner override masks the namespace", entry, "export * from './toolexport.mjs'; export const tools = {};", "export {};", "", 0},
 		{"entry explicit alias beats distinct wildcard namespaces", entry + "export {origin as tools} from './helper.mjs';", space, "export * as tools from './alt.mjs';", "leaf.mjs", 1},
 		{"namespace absent from all branches", entry, "export const alt = 0;", "export {};", "", 0},
-		{"alias inside merge has no linear proof", entry, space, "export {tools} from './nestedmerge.mjs';", "", 0},
+		{"alias inside merge proven through another merge", entry, space, "export {tools} from './nestedmerge.mjs';", "leaf.mjs", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			files["through.mjs"] = &fstest.MapFile{Data: []byte("export * from './helper.mjs'; export const other = 1;")}

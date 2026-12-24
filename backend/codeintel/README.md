@@ -86,11 +86,11 @@ relative path, 1-based line and byte column, name, language and kind.
   A module with several bare wildcards can resolve a named export when its
   reachable branches prove exactly one origin. Unknown branches and distinct
   competing origins, including nonfunctions, leave the name unresolved.
-  An explicit slot in a branch stops wildcard lookup there; it must have a
-  proven direct function target to resolve a call through the merge. For
-  intermediate namespace members, all wildcard branches must agree on
-  the same module namespace or prove that the name is absent. An alias
-  inside a merge must have a proven linear path to its namespace. A local list such as `export {send as deliver}` can
+  An explicit slot in a branch stops wildcard lookup there. An explicit alias
+  is followed to its binding, including through further wildcard merges, and
+  branches agree when they reach the same function declaration or the same
+  module namespace. An unproven alias, or an alias cycle, keeps the merged
+  name unresolved. A local list such as `export {send as deliver}` can
   also target a unique top-level function declaration, a top-level `const`
   function binding, or a supported explicit relative named/default import.
   Export references use the outward name and do not create duplicate

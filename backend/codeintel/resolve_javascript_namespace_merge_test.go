@@ -29,6 +29,7 @@ func TestResolveJavaScriptNamespaceWildcardMerge(t *testing.T) {
 		{"unresolved explicit alias is not absence", stars, namespace, "export {missing as io} from './other.mjs';", false},
 		{"opaque branch is not absence", stars, namespace, "export * from 'outside';", false},
 		{"direct namespace masks both wildcards", stars + namespace, disjoint, "export * as io from './other.mjs';", true},
+		{"alias inside a merge reached through another merge", stars, namespace, "export {io} from './nested.mjs';", true},
 		{"explicit nonnamespace masks wildcard", stars + "export const io = {};", namespace, disjoint, false},
 		{"alias above merge resolves the requested slot", "export {io} from './merge.mjs';", namespace, disjoint, true},
 		{"default namespace does not cross wildcards", stars, "export {io as default} from './facade.mjs';", disjoint, false},
@@ -45,6 +46,8 @@ func TestResolveJavaScriptNamespaceWildcardMerge(t *testing.T) {
 				"a.mjs":      {Data: []byte(tc.a)},
 				"b.mjs":      {Data: []byte(tc.b)},
 				"facade.mjs": {Data: []byte(namespace)},
+				"nested.mjs": {Data: []byte("export * from './facade.mjs'; export * from './empty.mjs';")},
+				"empty.mjs":  {Data: []byte("export {};")},
 				"leaf.mjs":   {Data: []byte("export function send() {}")},
 				"other.mjs":  {Data: []byte("export function send() {}")},
 			})
