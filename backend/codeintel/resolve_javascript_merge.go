@@ -19,8 +19,8 @@ type jsMergeProof struct {
 	graph     jsNamespaceGraph
 	remaining int
 	visiting  map[declarationKey]bool
-	// Only successful proofs are memoized: a failure may depend on the slots
-	// currently being visited.
+	// Failures are memoized too. A merge needs every branch, so a slot that
+	// failed, even on a cycle, cannot succeed from another starting point.
 	proven    map[declarationKey]string
 	functions map[string]Symbol
 }
@@ -113,9 +113,7 @@ func (p *jsMergeProof) follow(ctx context.Context, slot declarationKey) string {
 			identity, _ = p.merge(ctx, slot.scope, slot.name)
 		}
 	}
-	if identity != "" {
-		p.proven[slot] = identity
-	}
+	p.proven[slot] = identity
 	return identity
 }
 
