@@ -353,9 +353,55 @@ func (r *treeResolver) observe(n *ts.Node, refs *[]Reference) {
 	if r.kind(parent) == "import_specifier" || (r.kind(parent) == "import_clause" && defaultImport) || (r.kind(parent) == "call_expression" && sameSpan(r.field(parent, "function"), n)) {
 		return
 	}
+	// An ESM import binding is immutable, so reading it as a value cannot change
+	// what its calls reach.
+	if r.imports[name].domain == "js-export" && r.jsValueRead(n) {
+		return
+	}
 	// Treat any other use as a possible shadowing binding. Conservative but
 	// scope-safe for parameters, destructuring, local declarations and catches.
 	r.blocked[name] = true
+}
+
+// jsValueRead lists positions that can never declare or assign a binding.
+// Any other position stays unclassified.
+func (r *treeResolver) jsValueRead(n *ts.Node) bool {
+	parent := n.Parent()
+	switch r.kind(parent) {
+	case "arguments", "return_statement", "binary_expression", "ternary_expression", "jsx_expression":
+		return true
+	case "variable_declarator":
+		return sameSpan(r.field(parent, "value"), n)
+	case "assignment_expression":
+		return sameSpan(r.field(parent, "right"), n)
+	case "member_expression":
+		return sameSpan(r.field(parent, "object"), n)
+	case "array":
+		return r.jsLiteralIsValue(parent)
+	case "pair":
+		return sameSpan(r.field(parent, "value"), n) && r.jsLiteralIsValue(parent)
+	}
+	return false
+}
+
+// jsLiteralIsValue reports whether the outermost enclosing literal is used as a
+// value. Destructuring targets can parse as literals, so its position decides.
+func (r *treeResolver) jsLiteralIsValue(n *ts.Node) bool {
+	for {
+		parent := n.Parent()
+		switch r.kind(parent) {
+		case "object", "array", "pair":
+			n = parent
+		case "arguments", "return_statement":
+			return true
+		case "variable_declarator":
+			return sameSpan(r.field(parent, "value"), n)
+		case "assignment_expression":
+			return sameSpan(r.field(parent, "right"), n)
+		default:
+			return false
+		}
+	}
 }
 
 func sameSpan(a, b *ts.Node) bool {
