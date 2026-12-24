@@ -164,6 +164,9 @@ func build(ctx context.Context, repository fs.FS, parserFor func(string) extract
 	if err := index.collectTargets(ctx); err != nil {
 		return nil, err
 	}
+	index.references = slices.DeleteFunc(index.references, func(ref Reference) bool {
+		return ref.Kind == jsDirectExportCatalogKind
+	})
 	return index, nil
 }
 

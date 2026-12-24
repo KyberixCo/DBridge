@@ -11,8 +11,8 @@ import (
 
 // jsExportAliases admits explicit relative forwarding and local export
 // specifiers alongside direct declarations when all outward names are known.
-// One bare wildcard can coexist with those slots; namespace forwarding must
-// still be the sole export statement.
+// One bare wildcard can coexist with those slots. Multiple wildcards are
+// admitted only in a forwarding-only module.
 func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) {
 	if path.Ext(t.path) == ".cjs" {
 		return nil, false
@@ -22,6 +22,7 @@ func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) 
 	provenAliases := false
 	var starStatement *ts.Node
 	var star Reference
+	var extraStars map[uint32]Reference
 	for i := 0; i < root.ChildCount(); i++ {
 		statement := root.Child(i)
 		if t.kind(statement) != "export_statement" {
@@ -30,14 +31,18 @@ func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) 
 		clause := t.direct(statement, "export_clause")
 		if clause == nil {
 			if t.direct(statement, "*") != nil {
-				if starStatement != nil {
-					return nil, false
-				}
 				ref, ok := t.jsModuleForward(statement)
 				if !ok || ref.key.domain != jsStarExportBinding {
 					return nil, false
 				}
-				starStatement, star = statement, ref
+				if starStatement == nil {
+					starStatement, star = statement, ref
+				} else {
+					if extraStars == nil {
+						extraStars = make(map[uint32]Reference)
+					}
+					extraStars[statement.StartByte()] = ref
+				}
 				continue
 			}
 			directStatements = append(directStatements, statement)
@@ -73,6 +78,13 @@ func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) 
 				key: declarationKey{domain, module, from},
 			}
 		}
+	}
+	if len(extraStars) != 0 {
+		if provenAliases || len(directStatements) != 0 {
+			return nil, false
+		}
+		extraStars[starStatement.StartByte()] = star
+		return extraStars, false
 	}
 	if !provenAliases && starStatement == nil {
 		if len(directStatements) == 1 {
@@ -112,6 +124,32 @@ func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) 
 		refs[starStatement.StartByte()] = star
 	}
 	return refs, true
+}
+
+// A closed direct catalog proves absence as well as presence. It is not
+// available for alias lists, wildcards, or unmodeled outward declarations.
+func (t treeSource) jsDirectExportCatalog(root *ts.Node) *jsStarReservation {
+	names := make(map[string]bool)
+	exported := false
+	for i := 0; i < root.ChildCount(); i++ {
+		statement := root.Child(i)
+		if t.kind(statement) != "export_statement" {
+			continue
+		}
+		exported = true
+		if clause := t.direct(statement, "export_clause"); clause != nil &&
+			t.field(statement, "source") == nil && t.direct(clause, "export_specifier") == nil {
+			continue // An empty local export clause declares no outward slot.
+		}
+		if !t.jsReserveDirectExportNames(statement, names) {
+			return nil
+		}
+	}
+	// A .js/.jsx file without export syntax need not be ESM.
+	if !exported && path.Ext(t.path) != ".mjs" {
+		return nil
+	}
+	return &jsStarReservation{names: names}
 }
 
 func (t treeSource) jsModuleForward(statement *ts.Node) (Reference, bool) {

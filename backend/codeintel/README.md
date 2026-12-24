@@ -78,8 +78,12 @@ relative path, 1-based line and byte column, name, language and kind.
   precedence even if they have no function target. The wildcard occurrence
   has no single target. A sole `export * as api from "./module.mjs"` can
   resolve direct member calls through an unshadowed named import of `api`.
-  Multiple wildcards, mixed namespace exports, and nested namespace
-  access are not resolved. A local list such as `export {send as deliver}` can
+  A forwarding-only module with several bare wildcards can resolve a named
+  export when all reachable sources have known direct export names and
+  exactly one origin supplies it. Distinct competing origins, including
+  nonfunctions, leave the name unresolved. Multiple wildcards with explicit
+  exports, mixed namespace exports, and nested namespace access are not
+  resolved. A local list such as `export {send as deliver}` can
   also target a unique top-level function declaration, a top-level `const`
   function binding, or a supported explicit relative named/default import.
   Export references use the outward name and do not create duplicate

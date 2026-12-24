@@ -25,10 +25,19 @@ func (ref Reference) jsReexportKey() declarationKey {
 func (i *Index) collectJSReexportTargets(ctx context.Context) error {
 	var edges map[declarationKey]declarationKey
 	var stars map[string]string
+	var multiStars map[string][]string
 	var mixedStars map[string]jsMixedStar
+	var catalogs map[string]map[string]bool
 	for _, ref := range i.references {
 		if err := ctx.Err(); err != nil {
 			return err
+		}
+		if ref.Kind == jsDirectExportCatalogKind {
+			if catalogs == nil {
+				catalogs = make(map[string]map[string]bool)
+			}
+			catalogs[ref.Path] = ref.jsStarReserved.names
+			continue
 		}
 		if ref.Kind != jsReexportKind {
 			continue
@@ -43,7 +52,17 @@ func (i *Index) collectJSReexportTargets(ctx context.Context) error {
 				if stars == nil {
 					stars = make(map[string]string)
 				}
-				stars[ref.Path] = ref.key.scope
+				if first, ok := stars[ref.Path]; ok {
+					if multiStars == nil {
+						multiStars = make(map[string][]string)
+					}
+					multiStars[ref.Path] = []string{first, ref.key.scope}
+					delete(stars, ref.Path)
+				} else if group, ok := multiStars[ref.Path]; ok {
+					multiStars[ref.Path] = append(group, ref.key.scope)
+				} else {
+					stars[ref.Path] = ref.key.scope
+				}
 			}
 			continue
 		}
@@ -78,6 +97,9 @@ func (i *Index) collectJSReexportTargets(ctx context.Context) error {
 		return err
 	}
 	if err := i.collectJSMixedStarOrigins(ctx, mixedStars); err != nil {
+		return err
+	}
+	if err := i.collectJSMultiStarTargets(ctx, multiStars, catalogs); err != nil {
 		return err
 	}
 	var chain []declarationKey

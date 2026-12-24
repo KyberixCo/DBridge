@@ -834,3 +834,40 @@ func TestJavaScriptCommonJSObjectExportThroughStdioRefresh(t *testing.T) {
 		})
 	}
 }
+
+func TestJavaScriptMultiStarExportThroughStdioRefresh(t *testing.T) {
+	server, root := newCodeTargetTestServer(t, map[string]string{
+		"main.mjs":      "import {send as invoke} from './bridge.mjs'; function run() { invoke(); }",
+		"bridge.mjs":    "export * from './primary.mjs'; export * from './secondary.mjs';",
+		"primary.mjs":   "export function send() {}",
+		"secondary.mjs": "export function alternate() {}",
+	})
+	for _, step := range []struct {
+		name, source string
+		resolved     bool
+	}{
+		{"unique origin", "export function alternate() {}", true},
+		{"second function competes", "export function send() {}", false},
+		{"nonfunction still competes", "export const send = 0;", false},
+		{"name no longer competes", "export function alternate() {}", true},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			if err := os.WriteFile(filepath.Join(root, "secondary.mjs"), []byte(step.source), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			calls, payload := readCodeTargetMatches(t, server, codeCallTargetRequest)
+			if len(calls) != 1 || calls[0].Kind != "call" || calls[0].Name != "invoke" ||
+				strings.Contains(payload, root) {
+				t.Fatalf("wrong call: %s", payload)
+			}
+			got := calls[0].Target
+			if step.resolved {
+				if got == nil || got.Name != "send" || got.Path != "primary.mjs" || got.Line != 1 {
+					t.Fatalf("wrong resolved wildcard target: %s", payload)
+				}
+			} else if got != nil {
+				t.Fatalf("ambiguous wildcard retained a destination: %s", payload)
+			}
+		})
+	}
+}

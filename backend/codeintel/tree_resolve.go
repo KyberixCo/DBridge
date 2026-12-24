@@ -25,6 +25,7 @@ type treeResolver struct {
 	jsExportBindingCounts    map[string]int
 	jsHoisted                jsHoistedBindings
 	jsReexports              map[uint32]Reference
+	jsDirectExports          *jsStarReservation
 	jsLocalExportNames       map[string]bool
 	jsDefaultFunction        uint32
 	jsDefaultImports         map[string]uint32
@@ -51,6 +52,9 @@ func (t treeSource) scopeResolver(root *ts.Node, dialect string) *treeResolver {
 		r.jsHoisted = t.jsHoistedVarBindings(root)
 		var provenExportSlots bool
 		r.jsReexports, provenExportSlots = t.jsExportAliases(root)
+		if len(r.jsReexports) == 0 {
+			r.jsDirectExports = t.jsDirectExportCatalog(root)
+		}
 		r.jsExportBindingCounts = t.jsTopLevelBindingCounts(root, false, provenExportSlots)
 		if provenExportSlots {
 			// Newly admitted mixed const exports must also exclude var
@@ -289,6 +293,12 @@ func (r *treeResolver) observe(n *ts.Node, refs *[]Reference) {
 			}
 		}
 		return
+	}
+	if r.jsDirectExports != nil && r.kind(n) == "program" {
+		// Keep module facts with the cached extraction without exposing
+		// them as syntactic reference occurrences.
+		*refs = append(*refs, Reference{Location: Location{Path: r.path},
+			Kind: jsDirectExportCatalogKind, jsStarReserved: r.jsDirectExports})
 	}
 	if len(r.jsReexports) == 0 && len(r.imports) == 0 {
 		return
