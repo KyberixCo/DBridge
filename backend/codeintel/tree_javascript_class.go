@@ -266,6 +266,7 @@ func (t treeSource) jsReceiverChain(n *ts.Node) (*ts.Node, []string) {
 		case "member_expression":
 			name = t.identifier(t.field(n, "property"))
 		case "subscript_expression":
+			name = t.jsLiteralName(t.field(n, "index"))
 		case "identifier", "this":
 			return n, chain
 		default:
@@ -314,7 +315,8 @@ func (t treeSource) jsRecordMemberWrite(at jsContext, facts *jsClassFacts) {
 	if !at.written {
 		return
 	}
-	for len(chain) > 1 && (chain[0] == "prototype" || chain[0] == "constructor") {
+	// A computed first step, "*", may also lead back to the class.
+	for len(chain) > 1 && (chain[0] == "prototype" || chain[0] == "constructor" || chain[0] == "*") {
 		chain = chain[1:]
 	}
 	switch {
@@ -325,22 +327,39 @@ func (t treeSource) jsRecordMemberWrite(at jsContext, facts *jsClassFacts) {
 	}
 }
 
+// jsLiteralName reads an unescaped string index, or returns "".
+func (t treeSource) jsLiteralName(index *ts.Node) string {
+	if t.kind(index) != "string" {
+		return ""
+	}
+	raw := index.Text(t.source)
+	if len(raw) < 3 || strings.ContainsRune(raw, '\\') {
+		return ""
+	}
+	return raw[1 : len(raw)-1]
+}
+
 // jsReflectiveTarget returns the argument an Object or Reflect helper may
 // assign members on. A helper chosen by a computed name may be any of them.
 func (t treeSource) jsReflectiveTarget(n *ts.Node) *ts.Node {
 	callee := t.jsUngroupExpression(t.field(n, "function"))
+	// helper.call(receiver, target) and helper.apply(receiver, [target]) move
+	// the target one argument further.
+	var via string
+	if t.kind(callee) == "member_expression" {
+		if property := t.identifier(t.field(callee, "property")); property == "call" || property == "apply" {
+			inner := t.jsUngroupExpression(t.field(callee, "object"))
+			if kind := t.kind(inner); kind == "member_expression" || kind == "subscript_expression" {
+				via, callee = property, inner
+			}
+		}
+	}
 	var name string
 	switch t.kind(callee) {
 	case "member_expression":
 		name = t.identifier(t.field(callee, "property"))
 	case "subscript_expression":
-		index := t.field(callee, "index")
-		if t.kind(index) == "string" {
-			if raw := index.Text(t.source); len(raw) > 1 && !strings.ContainsRune(raw, '\\') {
-				name = raw[1 : len(raw)-1]
-			}
-		}
-		if t.kind(index) != "string" || name == "" {
+		if name = t.jsLiteralName(t.field(callee, "index")); name == "" {
 			name = "assign"
 		}
 	default:
@@ -357,9 +376,27 @@ func (t treeSource) jsReflectiveTarget(n *ts.Node) *ts.Node {
 		return nil
 	}
 	args := t.field(n, "arguments")
-	for i := 0; args != nil && i < args.ChildCount(); i++ {
-		if arg := args.Child(i); arg != nil && arg.IsNamed() && t.kind(arg) != "comment" {
-			return arg
+	switch via {
+	case "call":
+		return t.jsNthValue(args, 1)
+	case "apply":
+		list := t.jsNthValue(args, 1)
+		if t.kind(list) == "array" {
+			return t.jsNthValue(list, 0)
+		}
+		return list
+	}
+	return t.jsNthValue(args, 0)
+}
+
+// jsNthValue returns the nth named child of a list, ignoring comments.
+func (t treeSource) jsNthValue(list *ts.Node, n int) *ts.Node {
+	for i := 0; list != nil && i < list.ChildCount(); i++ {
+		if child := list.Child(i); child != nil && child.IsNamed() && t.kind(child) != "comment" {
+			if n == 0 {
+				return child
+			}
+			n--
 		}
 	}
 	return nil

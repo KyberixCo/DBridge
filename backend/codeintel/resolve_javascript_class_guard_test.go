@@ -27,20 +27,24 @@ func TestResolveJavaScriptClassReflectiveWrites(t *testing.T) {
 		"static i() { Object['assign'](this, y) }",
 		"static i() { Object[`assign`](this, y) }",
 		"static i(k) { Reflect[k](this, y) }",
+		"init() { this['constructor'].make = x }",
+		"init(k) { this[k].make = x }",
+		"static i() { Object.assign.call(null, this, y) }",
 	} {
 		cases = append(cases, jsClassCase{name: write,
 			files: jsMain("class Job {\n static make() {}\n " + write + "\n}\nJob.make();"), call: "Job.make"})
 	}
 	for _, write := range []string{
 		"Object['assign'](Job, {make(){}});", `Object["defineProperty"](Job, 'make', d);`,
-		"(Object).assign(Job, x);", "Object[k](Job, x);", "Object.assign(y || Job, x);",
+		"(Object).assign(Job, x);", "Object.assign.call(null, Job, x);", "Object.assign.apply(null, [Job, x]);",
+		"Reflect.set.call(null, Job, 'make', x);", "Object[k](Job, x);", "Object.assign(y || Job, x);",
 	} {
 		cases = append(cases, jsClassCase{name: "caller " + write,
 			files: jsWithLib("import {Job} from './lib.js';\n"+write+"\nJob.make();", "export "+jsClassSource), call: "Job.make"})
 	}
 	for _, other := range []string{
 		"Object.assign(this.state, x)", "Object.assign({...this}, x)", "Object.assign(out, this)",
-		"Object['keys'](this)",
+		"Object['keys'](this)", "Object.assign.call(null, out, this)", "this['state'].make = x",
 	} {
 		cases = append(cases, jsClassCase{"unaffected by " + other,
 			jsMain("class Job {\n static make() {}\n static i(out) { " + other + " }\n}\nJob.make();"), "Job.make", "main.js", "method", 2})
