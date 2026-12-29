@@ -456,6 +456,7 @@ func (r treeSource) jsRelativeModulePath(source *ts.Node, commonJS bool) string 
 		return ""
 	}
 	// Check the raw final segment, before Join removes directory syntax.
+	var pending, directory string
 	switch path.Ext(module) {
 	case ".cjs":
 		if !commonJS {
@@ -466,13 +467,21 @@ func (r treeSource) jsRelativeModulePath(source *ts.Node, commonJS bool) string 
 			return ""
 		}
 	default:
-		return ""
+		// Bundlers complete these from .js and .jsx importers. Native ESM,
+		// which .mjs always uses, and require do not get that here.
+		if ext := path.Ext(r.path); commonJS || (ext != ".js" && ext != ".jsx") {
+			return ""
+		}
+		pending = jsPendingSpecifier
+		if strings.HasSuffix(module, "/") {
+			directory = "/"
+		}
 	}
 	module = path.Join(path.Dir(r.path), module)
 	if !fs.ValidPath(module) {
 		return ""
 	}
-	return module
+	return pending + module + directory
 }
 
 func (r *treeResolver) bindImports(n *ts.Node) {

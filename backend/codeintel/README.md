@@ -51,6 +51,12 @@ relative path, 1-based line and byte column, name, language and kind.
 - **JavaScript:** named imports (including aliases) from explicit relative
   `.js`, `.mjs` or `.jsx` paths to directly exported named functions, and
   their direct identifier calls when no possible shadowing is detected.
+  In `.js` and `.jsx` importers, ESM specifiers without a recognized
+  extension, including directory ones such as `./pkg`, follow the bundler
+  convention: they resolve only when exactly one `.js`, `.mjs` or `.jsx` file
+  or `index` file matches and no other file (exact name, `.cjs`, `.json`,
+  TypeScript, native addon or `package.json`) could be chosen instead. `.mjs`
+  importers require extensions, as do `require` calls.
   Reading an imported binding as a value (an argument, property value,
   assigned value, returned value, member object or JSX expression) keeps the
   destination; other non-call uses are still treated as possible shadowing.
