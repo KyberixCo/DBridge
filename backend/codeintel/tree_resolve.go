@@ -29,6 +29,7 @@ type treeResolver struct {
 	jsLocalExportNames       map[string]bool
 	jsDefaultFunction        uint32
 	jsDefaultImports         map[string]uint32
+	jsClasses                *jsClassFacts
 	locals                   map[string]jsLocalFunction
 	blocked                  map[string]bool
 	importRefs               map[uint32]Reference
@@ -48,6 +49,7 @@ func (t treeSource) scopeResolver(root *ts.Node, dialect string) *treeResolver {
 			return r
 		}
 		r.locals = t.jsLocalFunctions(root)
+		r.jsClasses = t.jsCollectClassFacts(root)
 		r.jsNamespaces = t.jsNamespaceImports(root)
 		r.jsHoisted = t.jsHoistedVarBindings(root)
 		var provenExportSlots bool
@@ -109,6 +111,10 @@ func (r *treeResolver) declaration(n *ts.Node, symbol *Symbol) {
 				symbol.key = declarationKey{jsCommonJSLocal, r.path, symbol.Name}
 				symbol.eligible, symbol.jsReexportable = true, true
 			}
+			return
+		}
+		if symbol.Kind == "class" || symbol.Kind == "method" {
+			r.jsClassDeclaration(n, symbol)
 			return
 		}
 		symbol.jsLocalExport = r.jsIsLocalExport(n, *symbol)
@@ -191,6 +197,10 @@ func (r *treeResolver) javaOwner(n *ts.Node) *ts.Node {
 
 func (r *treeResolver) call(n *ts.Node, ref *Reference) {
 	if r.dialect == "javascript" {
+		if r.kind(n) == "new_expression" {
+			r.jsConstruct(n, ref)
+			return
+		}
 		if fun := r.field(n, "function"); r.kind(fun) == "identifier" {
 			if r.jsCommonJS {
 				if binding := r.jsNamespaces[ref.Name]; binding.exported != "" && r.direct(n, "optional_chain") == nil {
@@ -210,17 +220,13 @@ func (r *treeResolver) call(n *ts.Node, ref *Reference) {
 							ref.key = declarationKey{jsCommonJSExport, binding.module, member}
 						}
 					} else {
-						if binding.exported != "" {
-							member = binding.exported + "." + member
-						}
-						domain := "js-export"
-						if strings.ContainsRune(member, '.') {
-							domain = jsNamespaceMember
-						}
-						ref.key = declarationKey{domain, binding.module, member}
+						ref.key = jsSlotKey(binding, member)
 					}
 				}
 			}
+		}
+		if !r.jsCommonJS {
+			r.jsMethodCall(n, ref)
 		}
 		return
 	}
@@ -368,6 +374,8 @@ func (r *treeResolver) observe(n *ts.Node, refs *[]Reference) {
 func (r *treeResolver) jsValueRead(n *ts.Node) bool {
 	parent := n.Parent()
 	switch r.kind(parent) {
+	case "new_expression":
+		return sameSpan(r.field(parent, "constructor"), n)
 	case "arguments", "return_statement", "binary_expression", "ternary_expression", "jsx_expression":
 		return true
 	case "variable_declarator":
@@ -410,7 +418,18 @@ func sameSpan(a, b *ts.Node) bool {
 
 func (r *treeResolver) finish(refs []Reference) {
 	for i := range refs {
-		if refs[i].Kind == "call" && (r.dynamic || r.blocked[refs[i].Name]) {
+		if refs[i].Kind != "call" {
+			continue
+		}
+		// A shadowed import also hides the class read through it.
+		root, _, _ := strings.Cut(refs[i].Name, ".")
+		if r.dynamic || r.blocked[root] {
+			refs[i].jsClass = declarationKey{}
+			if refs[i].jsUse == jsConstructUse {
+				refs[i].key = declarationKey{}
+			}
+		}
+		if r.dynamic || r.blocked[refs[i].Name] {
 			refs[i].key = declarationKey{}
 		}
 	}

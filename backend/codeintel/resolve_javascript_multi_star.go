@@ -39,25 +39,26 @@ func (i *Index) collectJSMultiStarTargets(ctx context.Context, graph jsNamespace
 		if proof.remaining <= 0 {
 			break
 		}
-		key := ref.key
-		if key.domain == jsNamespaceMember {
-			key = i.jsNamespaceMemberOrigin(key)
-		}
-		if !jsMayFollowStar(key) {
-			continue
-		}
-		key, _ = i.jsFollowStar(key)
-		group, known := graph.stars.multi[key.scope]
-		if !known || group.reserved[key.name] || seen[key] {
-			continue
-		}
-		seen[key] = true
-		identity, err := proof.merge(ctx, key.scope, key.name)
-		if err != nil {
-			return err
-		}
-		if symbol, ok := proof.functions[identity]; ok {
-			i.addTarget(key, symbol)
+		for _, key := range ref.jsKeys() {
+			if key.domain == jsNamespaceMember {
+				key = i.jsNamespaceMemberOrigin(key)
+			}
+			if !jsMayFollowStar(key) {
+				continue
+			}
+			key, _ = i.jsFollowStar(key)
+			group, known := graph.stars.multi[key.scope]
+			if !known || group.reserved[key.name] || seen[key] {
+				continue
+			}
+			seen[key] = true
+			identity, err := proof.merge(ctx, key.scope, key.name)
+			if err != nil {
+				return err
+			}
+			if symbol, ok := proof.functions[identity]; ok {
+				i.addTarget(key, symbol)
+			}
 		}
 	}
 	return ctx.Err()

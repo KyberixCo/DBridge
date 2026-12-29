@@ -45,6 +45,7 @@ type Symbol struct {
 	javaStaticScope    string
 	javaStaticMethod   bool
 	javaInstanceMethod bool
+	jsClassScope       string // Set only for a JavaScript class destination.
 }
 
 // Reference is a syntactic occurrence. Target is present only when the
@@ -58,6 +59,9 @@ type Reference struct {
 
 	key            declarationKey
 	jsStarReserved *jsStarReservation
+	jsUse          jsUse
+	jsClass        declarationKey // Class reading of a static method call.
+	jsMember       string
 }
 
 // SkippedSource identifies a supported source omitted from this snapshot.
@@ -225,7 +229,7 @@ func (i *Index) filterReferences(match func(Reference) bool) []Reference {
 			if ref.Kind == jsReexportKind {
 				key = ref.jsReexportKey()
 			}
-			if target, ok := i.referenceTarget(key); ok {
+			if target, ok := i.occurrenceTarget(ref, key); ok {
 				// Do not expose a pointer into the snapshot.
 				ref.Target = &target
 			}

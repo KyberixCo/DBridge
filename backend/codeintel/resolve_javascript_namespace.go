@@ -70,8 +70,10 @@ func (i *Index) collectJSNamespacePaths(ctx context.Context, graph jsNamespaceGr
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if ref.key.domain == jsNamespaceMember {
-			i.jsNamespacePath(ref.key, lookup)
+		for _, key := range ref.jsKeys() {
+			if key.domain == jsNamespaceMember {
+				i.jsNamespacePath(key, lookup)
+			}
 		}
 	}
 	return ctx.Err()

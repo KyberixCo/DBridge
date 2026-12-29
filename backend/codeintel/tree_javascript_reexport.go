@@ -195,13 +195,13 @@ func (r *treeResolver) bindJSLocalExports() {
 }
 
 func (r *treeResolver) jsIsLocalExport(n *ts.Node, symbol Symbol) bool {
-	if symbol.Kind != "function" || !r.jsLocalExportNames[symbol.Name] ||
+	if (symbol.Kind != "function" && symbol.Kind != "class") || !r.jsLocalExportNames[symbol.Name] ||
 		r.identifier(r.field(n, "name")) != symbol.Name {
 		return false
 	}
 	parent := n.Parent()
 	switch r.kind(n) {
-	case "function_declaration", "generator_function_declaration":
+	case "function_declaration", "generator_function_declaration", "class_declaration":
 	case "variable_declarator":
 		if r.kind(parent) != "lexical_declaration" || r.direct(parent, "const") == nil {
 			return false

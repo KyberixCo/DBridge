@@ -14,6 +14,9 @@ func (t treeSource) jsDefaultFunctionOffset(root *ts.Node, hoisted jsHoistedBind
 			continue
 		}
 		fn := t.direct(statement, "function_declaration")
+		if fn == nil {
+			fn = t.direct(statement, "class_declaration")
+		}
 		if id != nil || fn == nil {
 			return 0
 		}

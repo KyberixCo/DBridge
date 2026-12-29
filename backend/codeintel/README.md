@@ -120,6 +120,21 @@ relative path, 1-based line and byte column, name, language and kind.
   are not resolved. A target identifies the static binding, not a guarantee of
   the runtime function value.
 
+  `new Widget()` and `new api.Widget()` are indexed as calls whose target is
+  the class declaration: an unshadowed top-level class in the same file, or one
+  reached through the ESM imports and re-exports above, including default
+  classes. `Widget.make()` targets the single `static` method declared in that
+  class body, and `this.run()` the single method of the same staticness in the
+  enclosing class, from a method body or arrow functions inside it. Inherited
+  methods are not looked up, and no runtime dispatch is claimed. A class or
+  method has no target when its binding is shadowed or reassigned, the class or
+  a member is decorated, a computed, string or numeric member name exists, a
+  method is duplicated or shares its name with a field or accessor, or the
+  declaring file (for `this`, `prototype` and the class name) or the calling
+  file may assign the member, including through `Object.assign` and similar
+  helpers. Replacements made through another alias or from a third file are not
+  detected. `.cjs` classes are not resolved.
+
 Unresolved references retain their source location and have no `target`.
 Queries use exact, case-sensitive spelling. The index retains no source text.
 
