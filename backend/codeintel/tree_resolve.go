@@ -473,7 +473,8 @@ func (r treeSource) jsRelativeModulePath(source *ts.Node, commonJS bool) string 
 			return ""
 		}
 		pending = jsPendingSpecifier
-		if strings.HasSuffix(module, "/") {
+		// A final slash or dot segment names a directory, never a file.
+		if last := module[strings.LastIndexByte(module, '/')+1:]; last == "" || last == "." || last == ".." {
 			directory = "/"
 		}
 	}
