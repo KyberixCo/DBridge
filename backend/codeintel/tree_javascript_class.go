@@ -34,6 +34,18 @@ type jsClassFacts struct {
 	// parents follows the child links. The embedded parser's Parent can
 	// report a discarded parse alternative, which would hide a write.
 	parents map[*ts.Node]*ts.Node
+	// Context found on the way down, so no node needs a walk to the root.
+	literalValues map[*ts.Node]bool     // Literals used as values.
+	reflected     map[*ts.Node]bool     // First arguments of mutating helpers.
+	thisMethods   map[*ts.Node]*ts.Node // Method whose this a call observes.
+	staticMethods map[*ts.Node]bool     // static on the line before the name.
+}
+
+// jsContext is what a node inherits from its ancestors.
+type jsContext struct {
+	node               *ts.Node
+	written, reflected bool
+	owner, method      *ts.Node // Class of this, and its observing method.
 }
 
 type jsClassMembers struct {
@@ -51,6 +63,8 @@ func (t treeSource) jsCollectClassFacts(root *ts.Node) *jsClassFacts {
 		locals: make(map[string]declarationKey), reassigned: make(map[string]bool),
 		writes: make(jsMembers[string]), thisWrites: make(jsMembers[uint32]),
 		members: make(map[uint32]jsClassMembers), parents: make(map[*ts.Node]*ts.Node),
+		literalValues: make(map[*ts.Node]bool), reflected: make(map[*ts.Node]bool),
+		thisMethods: make(map[*ts.Node]*ts.Node), staticMethods: make(map[*ts.Node]bool),
 	}
 	names := make(map[uint32]bool) // Declaration name offsets.
 	for i := 0; i < root.ChildCount(); i++ {
@@ -78,10 +92,11 @@ func (t treeSource) jsCollectClassFacts(root *ts.Node) *jsClassFacts {
 		}
 	}
 
-	stack := []*ts.Node{root}
+	stack := []jsContext{{node: root}}
 	for len(stack) > 0 {
-		n := stack[len(stack)-1]
+		at := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
+		n := at.node
 		switch t.kind(n) {
 		case "with_statement":
 			return nil
@@ -90,77 +105,155 @@ func (t treeSource) jsCollectClassFacts(root *ts.Node) *jsClassFacts {
 			if name == "eval" || strings.ContainsRune(name, '\\') {
 				return nil
 			}
-			written := t.jsWritten(n, facts)
-			if written {
+			if at.written {
 				facts.reassigned[name] = true
 			}
-			if _, ok := facts.locals[name]; ok && !names[n.StartByte()] && (written || !t.jsClassUse(n, facts.parents[n])) {
+			if at.reflected {
+				facts.writes.add(name, "*")
+			}
+			if _, ok := facts.locals[name]; ok && !names[n.StartByte()] && (at.written || !t.jsClassUse(n, facts)) {
 				facts.locals[name] = declarationKey{}
+			}
+		case "this":
+			if at.reflected {
+				t.jsTaint(at, n, "*", facts)
 			}
 		case "property_identifier":
 			if strings.ContainsRune(n.Text(t.source), '\\') {
 				return nil
 			}
 		case "member_expression", "subscript_expression":
-			t.jsRecordMemberWrite(n, facts)
+			t.jsRecordMemberWrite(at, facts)
 		case "call_expression":
-			t.jsRecordReflectiveWrite(n, facts)
+			if at.method != nil {
+				facts.thisMethods[n] = at.method
+			}
+			if arg := t.jsReflectiveTarget(n); arg != nil {
+				facts.reflected[arg] = true
+			}
+		case "class_body":
+			t.jsRecordStaticNewlines(n, facts)
 		}
 		for i := n.ChildCount() - 1; i >= 0; i-- {
 			if child := n.Child(i); child != nil && child.IsNamed() {
 				facts.parents[child] = n
-				stack = append(stack, child)
+				stack = append(stack, t.jsChildContext(at, child, facts))
 			}
 		}
 	}
 	return facts
 }
 
+// jsChildContext derives what child inherits from its parent.
+func (t treeSource) jsChildContext(at jsContext, child *ts.Node, facts *jsClassFacts) jsContext {
+	parent := at.node
+	next := jsContext{node: child, owner: at.owner, method: at.method}
+
+	// Destructuring can parse as literals, so wrappers pass the target down.
+	switch t.kind(parent) {
+	case "assignment_expression", "augmented_assignment_expression", "for_in_statement":
+		next.written = sameSpan(t.field(parent, "left"), child)
+	case "update_expression":
+		next.written = true
+	case "unary_expression":
+		next.written = t.direct(parent, "delete") != nil
+	case "assignment_pattern", "object_assignment_pattern":
+		next.written = at.written && sameSpan(t.field(parent, "left"), child)
+	case "pair", "pair_pattern":
+		next.written = at.written && !sameSpan(t.field(parent, "key"), child)
+	case "object", "array", "object_pattern", "array_pattern", "rest_pattern",
+		"spread_element", "parenthesized_expression":
+		next.written = at.written
+	}
+
+	// Follow a helper's target through anything that can still denote it.
+	next.reflected = at.reflected || facts.reflected[child]
+	if at.reflected {
+		switch t.kind(parent) {
+		case "member_expression":
+			switch t.identifier(t.field(parent, "property")) {
+			case "constructor", "prototype", "__proto__":
+				next.reflected = sameSpan(t.field(parent, "object"), child)
+			default:
+				next.reflected = false
+			}
+		case "subscript_expression":
+			next.reflected = sameSpan(t.field(parent, "object"), child)
+		case "object", "arrow_function", "function_expression", "function":
+			next.reflected = false
+		case "array":
+			next.reflected = t.kind(facts.parents[parent]) == "spread_element"
+		}
+	}
+
+	switch t.kind(child) {
+	case "object", "array", "pair":
+		switch t.kind(parent) {
+		case "object", "array", "pair":
+			facts.literalValues[child] = facts.literalValues[parent]
+		case "arguments", "return_statement":
+			facts.literalValues[child] = true
+		case "variable_declarator":
+			facts.literalValues[child] = sameSpan(t.field(parent, "value"), child)
+		case "assignment_expression":
+			facts.literalValues[child] = sameSpan(t.field(parent, "right"), child)
+		}
+	}
+
+	switch t.kind(parent) {
+	case "method_definition":
+		next.method = nil
+		if body := facts.parents[parent]; t.kind(body) == "class_body" {
+			if name := t.field(parent, "name"); name != nil && child.StartByte() >= name.EndByte() {
+				next.owner, next.method = facts.parents[body], parent
+			}
+		}
+	case "field_definition":
+		next.method = nil
+		if sameSpan(t.field(parent, "value"), child) {
+			next.owner = facts.parents[facts.parents[parent]]
+		}
+	case "class_static_block":
+		next.method, next.owner = nil, facts.parents[facts.parents[parent]]
+	case "function_declaration", "function_expression", "function", "generator_function",
+		"generator_function_declaration", "class_body":
+		next.method = nil
+	}
+	return next
+}
+
+// The parser reads `static` followed by a newline as a field of its own, while
+// JavaScript applies it to the method that follows.
+func (t treeSource) jsRecordStaticNewlines(body *ts.Node, facts *jsClassFacts) {
+	static := false
+	for i := 0; i < body.ChildCount(); i++ {
+		item := body.Child(i)
+		switch t.kind(item) {
+		case "comment":
+			continue
+		case "method_definition":
+			if static {
+				facts.staticMethods[item] = true
+			}
+		}
+		static = t.kind(item) == "field_definition" && item.ChildCount() == 1 && item.Text(t.source) == "static"
+	}
+}
+
 // jsClassUse lists the occurrences that cannot declare or assign a binding.
-func (t treeSource) jsClassUse(n, parent *ts.Node) bool {
+func (t treeSource) jsClassUse(n *ts.Node, facts *jsClassFacts) bool {
+	parent := facts.parents[n]
 	if t.kind(n) == "shorthand_property_identifier" {
-		r := &treeResolver{treeSource: t}
-		return t.kind(parent) == "object" && r.jsLiteralIsValue(parent)
+		return t.kind(parent) == "object" && facts.literalValues[parent]
 	}
 	if t.kind(n) != "identifier" {
 		return false
 	}
 	switch t.kind(parent) {
-	case "new_expression":
-		return sameSpan(t.field(parent, "constructor"), n)
 	case "export_specifier", "export_statement", "class_heritage":
 		return true
 	}
-	return (&treeResolver{treeSource: t}).jsValueRead(n)
-}
-
-// jsWritten reports an assignment, update, delete or destructuring target.
-// Destructuring can parse as literals, so wrappers are followed outward.
-func (t treeSource) jsWritten(n *ts.Node, facts *jsClassFacts) bool {
-	for {
-		parent := facts.parents[n]
-		switch t.kind(parent) {
-		case "assignment_expression", "augmented_assignment_expression", "for_in_statement":
-			return sameSpan(t.field(parent, "left"), n)
-		case "update_expression":
-			return true
-		case "unary_expression":
-			return t.direct(parent, "delete") != nil
-		case "assignment_pattern", "object_assignment_pattern":
-			if !sameSpan(t.field(parent, "left"), n) {
-				return false
-			}
-		case "pair", "pair_pattern":
-			if sameSpan(t.field(parent, "key"), n) {
-				return false
-			}
-		case "object", "array", "object_pattern", "array_pattern", "rest_pattern",
-			"spread_element", "parenthesized_expression":
-		default:
-			return false
-		}
-		n = parent
-	}
+	return t.jsValueReadAt(n, parent, func(literal *ts.Node) bool { return facts.literalValues[literal] })
 }
 
 // jsReceiverChain splits a member access into its identifier or this root and
@@ -188,22 +281,21 @@ func (t treeSource) jsReceiverChain(n *ts.Node) (*ts.Node, []string) {
 }
 
 // taint records that member of the object named by root may be replaced. at is
-// the traversed node holding the access.
-func (t treeSource) jsTaint(at, root *ts.Node, member string, facts *jsClassFacts) {
+// the context holding the access.
+func (t treeSource) jsTaint(at jsContext, root *ts.Node, member string, facts *jsClassFacts) {
 	if t.kind(root) != "this" {
 		if name := t.identifier(root); name != "" {
 			facts.writes.add(name, member)
 		}
 		return
 	}
-	for p := facts.parents[at]; p != nil; p = facts.parents[p] {
-		if t.kind(p) == "class_body" && facts.parents[p] != nil {
-			facts.thisWrites.add(facts.parents[p].StartByte(), member)
-		}
+	if at.owner != nil {
+		facts.thisWrites.add(at.owner.StartByte(), member)
 	}
 }
 
-func (t treeSource) jsRecordMemberWrite(n *ts.Node, facts *jsClassFacts) {
+func (t treeSource) jsRecordMemberWrite(at jsContext, facts *jsClassFacts) {
+	n := at.node
 	root, chain := t.jsReceiverChain(n)
 	if root == nil || len(chain) == 0 {
 		return
@@ -214,12 +306,12 @@ func (t treeSource) jsRecordMemberWrite(n *ts.Node, facts *jsClassFacts) {
 		parent := facts.parents[n]
 		kind := t.kind(parent)
 		if (kind != "member_expression" && kind != "subscript_expression") ||
-			!sameSpan(t.field(parent, "object"), n) || t.jsWritten(n, facts) {
-			t.jsTaint(n, root, "*", facts)
+			!sameSpan(t.field(parent, "object"), n) || at.written {
+			t.jsTaint(at, root, "*", facts)
 		}
 		return
 	}
-	if !t.jsWritten(n, facts) {
+	if !at.written {
 		return
 	}
 	for len(chain) > 1 && (chain[0] == "prototype" || chain[0] == "constructor") {
@@ -227,37 +319,50 @@ func (t treeSource) jsRecordMemberWrite(n *ts.Node, facts *jsClassFacts) {
 	}
 	switch {
 	case chain[0] == "__proto__":
-		t.jsTaint(n, root, "*", facts)
+		t.jsTaint(at, root, "*", facts)
 	case len(chain) == 1:
-		t.jsTaint(n, root, chain[0], facts)
+		t.jsTaint(at, root, chain[0], facts)
 	}
 }
 
-// Object and Reflect helpers can assign members without an assignment.
-func (t treeSource) jsRecordReflectiveWrite(n *ts.Node, facts *jsClassFacts) {
-	callee := t.field(n, "function")
-	if t.kind(callee) != "member_expression" {
-		return
+// jsReflectiveTarget returns the argument an Object or Reflect helper may
+// assign members on. A helper chosen by a computed name may be any of them.
+func (t treeSource) jsReflectiveTarget(n *ts.Node) *ts.Node {
+	callee := t.jsUngroupExpression(t.field(n, "function"))
+	var name string
+	switch t.kind(callee) {
+	case "member_expression":
+		name = t.identifier(t.field(callee, "property"))
+	case "subscript_expression":
+		index := t.field(callee, "index")
+		if t.kind(index) == "string" {
+			if raw := index.Text(t.source); len(raw) > 1 && !strings.ContainsRune(raw, '\\') {
+				name = raw[1 : len(raw)-1]
+			}
+		}
+		if t.kind(index) != "string" || name == "" {
+			name = "assign"
+		}
+	default:
+		return nil
 	}
-	switch t.identifier(t.field(callee, "object")) {
+	switch t.identifier(t.jsUngroupExpression(t.field(callee, "object"))) {
 	case "Object", "Reflect":
 	default:
-		return
+		return nil
 	}
-	switch t.identifier(t.field(callee, "property")) {
+	switch name {
 	case "assign", "defineProperty", "defineProperties", "setPrototypeOf", "set":
 	default:
-		return
+		return nil
 	}
 	args := t.field(n, "arguments")
 	for i := 0; args != nil && i < args.ChildCount(); i++ {
 		if arg := args.Child(i); arg != nil && arg.IsNamed() && t.kind(arg) != "comment" {
-			if kind := t.kind(arg); kind == "identifier" || kind == "this" {
-				t.jsTaint(n, arg, "*", facts)
-			}
-			return
+			return arg
 		}
 	}
+	return nil
 }
 
 // jsClassMemberFacts summarizes what prevents a method of class from being the
@@ -352,7 +457,7 @@ func (r *treeResolver) jsClassDeclaration(n *ts.Node, symbol *Symbol) {
 			facts.thisWrites.has(class.StartByte(), name) || facts.writes.has(r.jsClassName(class, facts), name) {
 			return
 		}
-		symbol.key = declarationKey{r.jsMethodDomain(n), r.javaClassScope(class), name}
+		symbol.key = declarationKey{r.jsMethodDomain(n, facts), r.javaClassScope(class), name}
 		symbol.eligible = true
 	}
 }
@@ -367,8 +472,8 @@ func (t treeSource) jsClassName(class *ts.Node, facts *jsClassFacts) string {
 	return ""
 }
 
-func (t treeSource) jsMethodDomain(method *ts.Node) string {
-	if t.direct(method, "static") != nil {
+func (t treeSource) jsMethodDomain(method *ts.Node, facts *jsClassFacts) string {
+	if t.direct(method, "static") != nil || facts.staticMethods[method] {
 		return jsStaticMethod
 	}
 	return jsInstanceMethod
@@ -429,9 +534,9 @@ func (r *treeResolver) jsMethodCall(n *ts.Node, ref *Reference) {
 	}
 	object := r.field(callee, "object")
 	if r.kind(object) == "this" {
-		if method := r.jsThisMethod(n); method != nil {
+		if method := r.jsClasses.thisMethods[n]; method != nil {
 			class := r.jsClasses.parents[r.jsClasses.parents[method]]
-			ref.key = declarationKey{r.jsMethodDomain(method), r.javaClassScope(class), name}
+			ref.key = declarationKey{r.jsMethodDomain(method, r.jsClasses), r.javaClassScope(class), name}
 		}
 		return
 	}
@@ -448,24 +553,4 @@ func (r *treeResolver) jsMethodCall(n *ts.Node, ref *Reference) {
 		return
 	}
 	ref.jsMember = name
-}
-
-// jsThisMethod returns the class method whose this a call observes: arrow
-// functions keep it, every other function or initializer does not.
-func (r *treeResolver) jsThisMethod(n *ts.Node) *ts.Node {
-	parents := r.jsClasses.parents
-	for p := parents[n]; p != nil; p = parents[p] {
-		switch r.kind(p) {
-		case "method_definition":
-			name := r.field(p, "name")
-			if r.kind(parents[p]) != "class_body" || name == nil || n.StartByte() < name.EndByte() {
-				return nil
-			}
-			return p
-		case "function_declaration", "function_expression", "function", "generator_function",
-			"generator_function_declaration", "class_body", "field_definition", "class_static_block":
-			return nil
-		}
-	}
-	return nil
 }

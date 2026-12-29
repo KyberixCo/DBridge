@@ -122,8 +122,9 @@ relative path, 1-based line and byte column, name, language and kind.
 
   `new Widget()` and `new api.Widget()` are indexed as calls whose target is
   the class declaration: an unshadowed top-level class in the same file, or one
-  reached through the ESM imports and re-exports above, including default
-  classes. `Widget.make()` targets the single `static` method declared in that
+  reached through the ESM imports and re-exports above, including a named
+  `export default class Widget`. Anonymous `export default class {}` has no
+  target. `Widget.make()` targets the single `static` method declared in that
   class body, and `this.run()` the single method of the same staticness in the
   enclosing class, from a method body or arrow functions inside it. Inherited
   methods are not looked up, and no runtime dispatch is claimed. A class or

@@ -372,22 +372,25 @@ func (r *treeResolver) observe(n *ts.Node, refs *[]Reference) {
 // jsValueRead lists positions that can never declare or assign a binding.
 // Any other position stays unclassified.
 func (r *treeResolver) jsValueRead(n *ts.Node) bool {
-	parent := n.Parent()
-	switch r.kind(parent) {
+	return r.jsValueReadAt(n, n.Parent(), r.jsLiteralIsValue)
+}
+
+func (t treeSource) jsValueReadAt(n, parent *ts.Node, literalIsValue func(*ts.Node) bool) bool {
+	switch t.kind(parent) {
 	case "new_expression":
-		return sameSpan(r.field(parent, "constructor"), n)
+		return sameSpan(t.field(parent, "constructor"), n)
 	case "arguments", "return_statement", "binary_expression", "ternary_expression", "jsx_expression":
 		return true
 	case "variable_declarator":
-		return sameSpan(r.field(parent, "value"), n)
+		return sameSpan(t.field(parent, "value"), n)
 	case "assignment_expression":
-		return sameSpan(r.field(parent, "right"), n)
+		return sameSpan(t.field(parent, "right"), n)
 	case "member_expression":
-		return sameSpan(r.field(parent, "object"), n)
+		return sameSpan(t.field(parent, "object"), n)
 	case "array":
-		return r.jsLiteralIsValue(parent)
+		return literalIsValue(parent)
 	case "pair":
-		return sameSpan(r.field(parent, "value"), n) && r.jsLiteralIsValue(parent)
+		return sameSpan(t.field(parent, "value"), n) && literalIsValue(parent)
 	}
 	return false
 }
