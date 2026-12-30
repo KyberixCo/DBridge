@@ -245,6 +245,49 @@ func TestResolvePowerShellGroupLimit(t *testing.T) {
 	}
 }
 
+func TestResolvePowerShellScriptBlocks(t *testing.T) {
+	var cases []psCase
+	add := func(want string, codes ...string) {
+		for _, code := range codes {
+			cases = append(cases, psCase{name: code, files: goFiles{"main.ps1": psDef + code + "\n"}, want: psNames(want)})
+		}
+	}
+	add("",
+		"Start-Job { f }", "sajb { f }", "Start-Job -ScriptBlock { f }", "& Start-Job { f }",
+		"Start-ThreadJob { f }", "Start-Job -InitializationScript { f } -ScriptBlock { 1 }",
+		"1 | ForEach-Object -Parallel { f }", "1 | % -Par { f }", "1 | % -pa { f }", "1 | % @p { f }",
+		"Invoke-Command -ComputerName x { f }", "icm -com x -ScriptBlock { f }", "icm -cn x { f }",
+		"icm x { f }", "icm x -ScriptBlock { f }", "icm -Session $s { f }", "icm -se $s { f }",
+		"icm -s $s { f }", "icm { f } -AsJob", "icm @p { f }",
+		"pwsh -Command { f }", "powershell -c { f }",
+		"Register-ObjectEvent $t Elapsed -Action { f }", "Register-EngineEvent x -Action { f }",
+		"$sb = { f }.GetNewClosure()", "& { f }.GetNewClosure()", "$sb = { f }\nStart-Job $sb",
+		"$sb = { f }\n& $sb", "$h = @{ a = { f } }", "Start-Job { 1 | % { f } }",
+		"Start-Job {\n  if (1) { f }\n}",
+	)
+	add("main.ps1:1 function f",
+		"& { f }", ". { f }", "1 | % { f }", "1 | ForEach-Object -Process { f }", "1 | ? { f }",
+		"1 | Where-Object -FilterScript { f }", "1 | % -Begin { f } -Process { f } -End { f }",
+		"1 | % { f }, { f }", "Invoke-Command { f }", "icm -ScriptBlock { f } -ArgumentList 1",
+		"icm { f } -NoNewScope", "foreach ($i in 1) { & { f } }",
+	)
+	for name, code := range map[string]string{
+		"alias": "Set-Alias f g", "iex": "iex $x", "dot": ". $x",
+	} {
+		for ending, newline := range map[string]string{"lf": "\n", "crlf": "\r\n", "space": " \n"} {
+			cases = append(cases, psCase{name: "stop parsing " + name + " " + ending,
+				files: goFiles{"main.ps1": psDef + "cmd --%" + newline + code + "\nf\n"}, want: psNames("")})
+		}
+	}
+	cases = append(cases,
+		psCase{name: "stop parsing with arguments", files: goFiles{"main.ps1": psDef + "cmd --% /c x\nf\n"},
+			want: psNames("main.ps1:1 function f")},
+		psCase{name: "variable block runs early", files: goFiles{"main.ps1": "function g { f }\n1 | % $sb\n" + psDef},
+			want: psNames("")},
+	)
+	runPsCases(t, cases)
+}
+
 // A long source chain and many calls stay linear.
 func TestResolvePowerShellLargeGraph(t *testing.T) {
 	files := goFiles{"main.ps1": psDef + strings.Repeat("f\n", 20000)}

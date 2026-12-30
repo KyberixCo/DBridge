@@ -143,7 +143,12 @@ relative path, 1-based line and byte column, name, language and kind.
   exactly, with no other file differing only in case. A module passes on all its
   functions and those it dot-sources, or the literal names of
   `Export-ModuleMember`.
-  These stay unresolved: a name defined twice in those files; conditional, loop,
+  These stay unresolved: calls inside a script block, unless it is run by `&` or
+  `.`, or is an argument of `ForEach-Object`, `Where-Object` or `Invoke-Command`
+  without `-Parallel`, a computer, a session or other unlisted parameters (so
+  blocks for jobs, `pwsh -Command`, event actions, `.GetNewClosure()` and blocks
+  held in variables abstain); every file with a `--%` that ends its line;
+  a name defined twice in those files; conditional, loop,
   `try`, script block and nested definitions; workflows and calls inside them or
   inside class methods; calls before the definition; a name that any indexed
   file makes an alias (`Set-Alias`, `New-Alias`, `sal`, `nal`, `[Alias()]`) or
@@ -162,7 +167,7 @@ relative path, 1-based line and byte column, name, language and kind.
   absolute, bare, missing, hidden, `vendor`, or a literal relative path when a
   connected file changes location), or when more than 256 files are involved.
   The grammar reports errors for some valid code, which therefore gets no
-  destinations: an unquoted `$PSScriptRoot/x.ps1`, an unquoted
+  destinations: an unquoted `$PSScriptRoot/x.ps1` (forward slash), an unquoted
   `$PSScriptRoot\x.psm1` argument, named blocks such as `process` and `end` on
   one line, a `switch` with `default` after another clause, `.ForEach({ })`,
   and command names that begin with `class` or `enum`.

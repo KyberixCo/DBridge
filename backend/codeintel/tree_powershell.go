@@ -17,6 +17,9 @@ var (
 	// psAliasAttribute matches the attribute that gives a function aliases.
 	psAliasAttribute = regexp.MustCompile(`(?i)\[\s*alias\s*\(([^)]*)\)`)
 	psModuleName     = regexp.MustCompile(`^[\w.-]+$`)
+	// psStopParsing matches a --% that ends its line: the parser then reads the
+	// next line as its argument.
+	psStopParsing = regexp.MustCompile(`--%\s*[\r\n]`)
 )
 
 type psFrame struct {
@@ -31,18 +34,20 @@ type psArgument struct {
 	param string // Lower-case parameter name without the dash.
 	text  string
 	kind  string
+	start uint32
 }
 
 // psAnalyze records on each call where it runs and appends the hidden
 // reference that carries the file's facts to the snapshot.
 func (t treeSource) psAnalyze(root *ts.Node, refs []Reference) []Reference {
-	m := &psModule{opaque: root.HasError() || psOpaque.Match(t.source), returns: -1}
+	m := &psModule{opaque: root.HasError() || psOpaque.Match(t.source) || psStopParsing.Match(t.source), returns: -1}
 	for _, match := range psAliasAttribute.FindAllSubmatch(t.source, -1) {
 		for _, name := range strings.Split(string(match[1]), ",") {
 			m.globals = append(m.globals, strings.ToLower(strings.Trim(strings.TrimSpace(name), `"'`)))
 		}
 	}
 	uses := make(map[Location]*psUse)
+	local := make(map[uint32]bool) // Starts of blocks proven to run in this session.
 	stack := []psFrame{{node: root, body: -1}}
 	for len(stack) > 0 {
 		f := stack[len(stack)-1]
@@ -68,6 +73,9 @@ func (t treeSource) psAnalyze(root *ts.Node, refs []Reference) []Reference {
 		case "class_statement":
 			inner.noTarget = true
 			enter()
+		case "script_block_expression":
+			// Any other block may be handed to a job, a remote or a new session.
+			inner.noTarget = inner.noTarget || !local[n.StartByte()]
 		case "trap_statement":
 			inner.body = 0 // A handler may run from anywhere.
 		case "flow_control_statement":
@@ -84,7 +92,7 @@ func (t treeSource) psAnalyze(root *ts.Node, refs []Reference) []Reference {
 				m.commands = append(m.commands, psRun{pos: n.StartByte(), dynamic: true})
 			}
 		case "command":
-			t.psCommand(m, n, f, uses)
+			t.psCommand(m, n, f, uses, local)
 		}
 		chains := 0
 		if kind == "pipeline" {
@@ -133,7 +141,7 @@ func (t treeSource) psDefine(m *psModule, n *ts.Node, certain bool) {
 	})
 }
 
-func (t treeSource) psCommand(m *psModule, n *ts.Node, f psFrame, uses map[Location]*psUse) {
+func (t treeSource) psCommand(m *psModule, n *ts.Node, f psFrame, uses map[Location]*psUse, local map[uint32]bool) {
 	var operator string
 	var id, elements *ts.Node
 	for i := range n.NamedChildCount() {
@@ -161,6 +169,12 @@ func (t treeSource) psCommand(m *psModule, n *ts.Node, f psFrame, uses map[Locat
 		name = name[at+1:] // A module-qualified name.
 	}
 	args := t.psArguments(elements)
+	if expr := t.psUnwrap(id); operator != "" && expr.Type(t.lang) == "script_block_expression" {
+		local[expr.StartByte()] = true
+	}
+	for _, start := range psLocalBlocks(name, args) {
+		local[start] = true
+	}
 	if id.Type(t.lang) == "command_name" {
 		uses[t.location(id)] = &psUse{pos: n.StartByte(), body: f.body, noTarget: f.noTarget}
 	}
@@ -192,29 +206,90 @@ func (t treeSource) psCommand(m *psModule, n *ts.Node, f psFrame, uses map[Locat
 	}
 }
 
+// psUnwrap descends the single-child chain the grammar wraps expressions in.
+func (t treeSource) psUnwrap(n *ts.Node) *ts.Node {
+	for n.Type(t.lang) != "string_literal" && n.ChildCount() == 1 && n.NamedChildCount() == 1 {
+		n = n.NamedChild(0)
+	}
+	return n
+}
+
 func (t treeSource) psArguments(elements *ts.Node) []psArgument {
 	var args []psArgument
 	if elements == nil {
 		return nil
 	}
+	add := func(n *ts.Node) {
+		args = append(args, psArgument{text: n.Text(t.source), kind: n.Type(t.lang), start: n.StartByte()})
+	}
 	for i := range elements.NamedChildCount() {
 		child := elements.NamedChild(i)
-		kind := child.Type(t.lang)
-		switch kind {
+		switch child.Type(t.lang) {
 		case "command_argument_sep", "redirection", "comment":
-			continue
 		case "command_parameter":
 			args = append(args, psArgument{param: strings.ToLower(strings.TrimRight(strings.TrimLeft(child.Text(t.source), "-"), ":"))})
-		case "array_literal_expression":
-			for j := range child.NamedChildCount() {
-				item := child.NamedChild(j)
-				args = append(args, psArgument{text: item.Text(t.source), kind: item.Type(t.lang)})
-			}
 		default:
-			args = append(args, psArgument{text: child.Text(t.source), kind: kind})
+			value := t.psUnwrap(child)
+			if value.Type(t.lang) != "array_literal_expression" {
+				add(value)
+				continue
+			}
+			for j := range value.NamedChildCount() {
+				add(t.psUnwrap(value.NamedChild(j)))
+			}
 		}
 	}
 	return args
+}
+
+// psLocalBlocks returns where the script block arguments that certainly run in
+// this session start. Unknown parameters may move them elsewhere.
+func psLocalBlocks(name string, args []psArgument) []uint32 {
+	// Each parameter is listed with its shortest unambiguous spelling.
+	var allowed map[string]int
+	remote := false
+	switch name {
+	case "%", "foreach", "foreach-object":
+		allowed = map[string]int{"begin": 1, "process": 3, "end": 1, "remainingscripts": 1, "inputobject": 1}
+	case "?", "where", "where-object":
+		allowed = map[string]int{"filterscript": 1, "inputobject": 1}
+	case "invoke-command", "icm":
+		allowed = map[string]int{"scriptblock": 2, "argumentlist": 3, "args": 4, "nonewscope": 3, "inputobject": 3, "erroraction": 6}
+		remote = true // The first positional argument may name a computer.
+	default:
+		return nil
+	}
+	var blocks []uint32
+	positional, value := 0, false
+	for _, arg := range args {
+		if arg.param != "" {
+			full := ""
+			for candidate, shortest := range allowed {
+				if len(arg.param) >= shortest && strings.HasPrefix(candidate, arg.param) {
+					full = candidate
+				}
+			}
+			if full == "" {
+				return nil
+			}
+			value = full == "argumentlist" || full == "args" || full == "inputobject" || full == "erroraction"
+			continue
+		}
+		if arg.kind == "variable" && strings.HasPrefix(arg.text, "@") {
+			return nil // A splat may add any parameter.
+		}
+		if !value {
+			positional++
+			if arg.kind == "script_block_expression" {
+				blocks = append(blocks, arg.start)
+			}
+		}
+		value = false
+	}
+	if remote && positional != 1 {
+		return nil
+	}
+	return blocks
 }
 
 // psLiteral returns the value of an argument that involves no expansion.

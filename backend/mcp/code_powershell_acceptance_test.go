@@ -91,6 +91,20 @@ send-it
 		"caught":   "try {} catch { function caught_f {} }\ncaught_f\n",
 		"ordered":  "ordered_f\nfunction ordered_f {}\n",
 	}
+	for name, block := range map[string]string{
+		"jobbed":   "Start-Job { NAME_f }",
+		"threaded": "Start-ThreadJob { NAME_f }",
+		"initial":  "Start-Job -InitializationScript { NAME_f }",
+		"parallel": "1 | ForEach-Object -Parallel { NAME_f }",
+		"remote":   "Invoke-Command -Comp x { NAME_f }",
+		"hosted":   "pwsh -Command { NAME_f }",
+		"evented":  "Register-EngineEvent x -Action { NAME_f }",
+		"closed":   "$s = { NAME_f }.GetNewClosure()",
+		"held":     "$s = { NAME_f }",
+		"stopped":  "cmd --%\nSet-Alias NAME_f x\nNAME_f",
+	} {
+		unreached[name] = strings.ReplaceAll("function NAME_f {}\n"+block+"\n", "NAME", name)
+	}
 	unreachedCalls := map[string]string{"keyword": "sort", "member": "member_f", "flowed": "flowed_f"}
 	for name, body := range unreached {
 		fixtures["u_"+name+".ps1"] = body
