@@ -37,6 +37,7 @@ type Symbol struct {
 	Language string `json:"language"`
 
 	key                declarationKey
+	goDecl             *goDecl
 	eligible           bool
 	jsDefaultExport    bool
 	jsLocalExport      bool
@@ -58,6 +59,7 @@ type Reference struct {
 	Target *Symbol `json:"target,omitempty"`
 
 	key            declarationKey
+	goUse          *goUse
 	jsStarReserved *jsStarReservation
 	jsUse          jsUse
 	jsClass        declarationKey // Class reading of a static method call.
@@ -89,6 +91,7 @@ type Index struct {
 	jsNamespaceOrigins  map[declarationKey]string
 	javaStaticUncertain bool
 	javaTypeUncertain   bool
+	golang              goSnapshot
 }
 
 // Build indexes supported regular files from repository. The filesystem must
@@ -119,6 +122,26 @@ func build(ctx context.Context, repository fs.FS, parserFor func(string) extract
 			return nil
 		}
 		files[name] = entry.Type().IsRegular()
+		if entry.Name() == "go.mod" {
+			// A go.mod that cannot be read still bounds its module.
+			var content []byte
+			if entry.Type().IsRegular() {
+				if content, err = readSource(repository, name); err != nil {
+					return fmt.Errorf("read %s: %w", name, err)
+				}
+				if totalBytes += len(content); totalBytes > maxIndexBytes {
+					return fmt.Errorf("source index exceeds %d bytes", maxIndexBytes)
+				}
+				if len(content) > maxFileBytes {
+					content = nil
+				}
+			}
+			index.golang.addModule(path.Dir(name), content)
+			return nil
+		}
+		if path.Ext(name) == ".go" && !entry.Type().IsRegular() && !strings.HasPrefix(entry.Name(), ".") {
+			index.golang.skip(name)
+		}
 		parse := parserFor(name)
 		if parse == nil || !entry.Type().IsRegular() || strings.HasPrefix(entry.Name(), ".") {
 			return nil
@@ -141,6 +164,9 @@ func build(ctx context.Context, repository fs.FS, parserFor func(string) extract
 			return fmt.Errorf("source index exceeds %d bytes", maxIndexBytes)
 		}
 		if len(content) > maxFileBytes {
+			if path.Ext(name) == ".go" {
+				index.golang.skip(name)
+			}
 			index.skipped = append(index.skipped, SkippedSource{Path: name, Reason: "file_size_limit"})
 			return nil
 		}
@@ -161,7 +187,13 @@ func build(ctx context.Context, repository fs.FS, parserFor func(string) extract
 			return fmt.Errorf("index %s: %w", name, err)
 		}
 		index.symbols = append(index.symbols, symbols...)
-		index.references = append(index.references, refs...)
+		for _, ref := range refs {
+			if ref.Kind == goPackageKind {
+				index.golang.addPackage(name, ref.goUse.file)
+				continue
+			}
+			index.references = append(index.references, ref)
+		}
 		return nil
 	})
 	if err != nil {
