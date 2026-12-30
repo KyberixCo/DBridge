@@ -21,7 +21,12 @@ relative path, 1-based line and byte column, name, language and kind.
 
 - **Go:** a package is a directory plus its package clause, and a destination
   needs one declaration with that name; duplicates, for example one per build
-  tag, stay unresolved. `f()` targets a top-level function of the same package
+  tag, stay unresolved. Build constraints are compared, not evaluated: a
+  declaration in a file with a `//go:build` or `+build` line, or a GOOS or
+  GOARCH filename suffix, is a destination only for uses in a file with the same
+  constraint as written, even when another spelling is equivalent. It still
+  counts as a declaration of that name. Methods declared through an alias
+  receiver count as methods of the aliased type. `f()` targets a top-level function of the same package
   when `f` is not locally bound. `alias.F()` targets an exported function of a
   package in the caller's own module, found through the nearest `go.mod`; the
   default import name comes from the package clause. `x.M()` targets the method

@@ -31,6 +31,9 @@ func (i *Index) collectTargets(ctx context.Context) error {
 			i.addTarget(key, symbol)
 		}
 	}
+	if err := i.collectGoAliases(ctx); err != nil {
+		return err
+	}
 	return i.collectJSReexportTargets(ctx)
 }
 

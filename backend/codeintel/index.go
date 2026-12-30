@@ -199,6 +199,9 @@ func build(ctx context.Context, repository fs.FS, parserFor func(string) extract
 	if err != nil {
 		return nil, err
 	}
+	if err := index.golang.resolveImports(ctx); err != nil {
+		return nil, err
+	}
 	if err := index.resolveJSSpecifiers(ctx, files); err != nil {
 		return nil, err
 	}

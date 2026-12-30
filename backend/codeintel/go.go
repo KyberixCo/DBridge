@@ -9,7 +9,7 @@ import (
 
 func extractGo(name string, source []byte) ([]Symbol, []Reference, error) {
 	set := token.NewFileSet()
-	file, parseErr := parser.ParseFile(set, name, source, parser.SkipObjectResolution|parser.AllErrors)
+	file, parseErr := parser.ParseFile(set, name, source, parser.SkipObjectResolution|parser.AllErrors|parser.ParseComments)
 	if file == nil || file.Name == nil {
 		return nil, nil, nil
 	}
@@ -19,6 +19,7 @@ func extractGo(name string, source []byte) ([]Symbol, []Reference, error) {
 		return Location{Path: name, Line: p.Line, Column: p.Column}
 	}
 	facts := &goFile{dir: path.Dir(name), pkg: file.Name.Name, broken: parseErr != nil}
+	facts.constraint = goConstraint(name, file)
 	facts.imports, facts.dot = goImports(file)
 	var symbols []Symbol
 	refs := []Reference{{Location: Location{Path: name}, Kind: goPackageKind, goUse: &goUse{file: facts, from: name}}}
@@ -34,6 +35,7 @@ func extractGo(name string, source []byte) ([]Symbol, []Reference, error) {
 				key = ""
 			} else {
 				key = receiver + "." + key
+				symbol.goDecl.receiver = receiver
 			}
 		}
 		if key != "" {
@@ -87,6 +89,9 @@ func extractGo(name string, source []byte) ([]Symbol, []Reference, error) {
 				case *ast.TypeSpec:
 					_, isInterface := ast.Unparen(s.Type).(*ast.InterfaceType)
 					addSymbol(s.Name, "type", "", !s.Assign.IsValid() && !isInterface)
+					if target, ok := goUnindexed(s.Type).(*ast.Ident); ok && s.Assign.IsValid() && s.Name.Name != "_" {
+						symbols[len(symbols)-1].goDecl.alias = target.Name
+					}
 				case *ast.ValueSpec:
 					for _, id := range s.Names {
 						addSymbol(id, d.Tok.String(), "", false)

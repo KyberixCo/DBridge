@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"oramcp/backend/codeintel"
 )
@@ -335,5 +336,72 @@ func TestGoOccurrencesAreAdditive(t *testing.T) {
 	}
 	if !slices.Equal(names, []string{"first", "second", "third"}) || len(index.References("")) != 0 || len(index.References("int")) != 0 {
 		t.Fatalf("occurrences: %q %+v", names, index.References(""))
+	}
+}
+
+// A constrained declaration may not be part of the build of its user.
+func TestResolveGoBuildConstraints(t *testing.T) {
+	const main = "package p\ntype Base struct{}\nfunc (Base) Close() {}\ntype E struct{ Base }\nfunc run(e E) { min(1, 2); print(); e.Close() }"
+	unresolved := map[string]string{"min": "", "print": "", "e.Close": ""}
+	cases := []goCase{
+		{name: "filename and build line", files: goFiles{"p/main.go": main,
+			"p/min_windows.go": "package p\nfunc min(a, b int) int { return a }\nfunc (E) Close() {}",
+			"p/gen.go":         "//go:build ignore\n\npackage p\nfunc print() {}"}, want: unresolved},
+	}
+	for name, file := range map[string][2]string{
+		"go:build":      {"p/f.go", "//go:build integration\n\npackage p\n"},
+		"plus build":    {"p/f.go", "// +build integration\n\npackage p\n"},
+		"arch suffix":   {"p/f_arm64.go", "package p\n"},
+		"os and arch":   {"p/f_linux_amd64.go", "package p\n"},
+		"broken line":   {"p/f.go", "//go:build (\n\npackage p\n"},
+		"test of linux": {"p/f_linux_test.go", "package p\n"},
+	} {
+		cases = append(cases, goCase{name: name, files: goFiles{"p/main.go": "package p\nfunc run() { F() }", file[0]: file[1] + "func F() {}"}, want: map[string]string{"F": ""}})
+	}
+	const tagged = "//go:build integration\n\npackage p\n"
+	cases = append(cases,
+		goCase{name: "same build line", files: goFiles{"p/main.go": tagged + "func run() { F() }", "p/f.go": tagged + "func F() {}"}, want: map[string]string{"F": "p/f.go:4 function F"}},
+		goCase{name: "same suffix", files: goFiles{"p/main_linux.go": "package p\nfunc run() { F() }", "p/f_linux.go": "package p\nfunc F() {}"}, from: "p/main_linux.go", want: map[string]string{"F": "p/f_linux.go:2 function F"}},
+		goCase{name: "different suffix", files: goFiles{"p/main_darwin.go": "package p\nfunc run() { F() }", "p/f_linux.go": "package p\nfunc F() {}"}, from: "p/main_darwin.go", want: map[string]string{"F": ""}},
+		goCase{name: "constrained user of common code", files: goFiles{"p/main_linux.go": "package p\nfunc run() { F() }", "p/f.go": "package p\nfunc F() {}"}, from: "p/main_linux.go", want: map[string]string{"F": "p/f.go:2 function F"}},
+		goCase{name: "not a suffix without prefix", files: goFiles{"p/main.go": "package p\nfunc run() { F() }", "p/linux.go": "package p\nfunc F() {}"}, want: map[string]string{"F": "p/linux.go:2 function F"}},
+		goCase{name: "comment after package", files: goFiles{"p/main.go": "package p\nfunc run() { F() }", "p/f.go": "package p\n//go:build ignore\nfunc F() {}"}, want: map[string]string{"F": "p/f.go:3 function F"}},
+		goCase{name: "imported", files: goFiles{"go.mod": "module m\n", "lib/f_windows.go": "package lib\nfunc F() {}", "main.go": "package main\nimport \"m/lib\"\nfunc run() { lib.F() }"}, want: map[string]string{"lib.F": ""}},
+	)
+	runGoCases(t, cases)
+}
+
+func TestResolveGoAliasReceivers(t *testing.T) {
+	const main = "package p\nfunc run(x T) { x.M() }"
+	const types = "package p\ntype T struct{}"
+	runGoCases(t, []goCase{
+		{name: "one per platform", files: goFiles{"p/main.go": main, "p/t.go": types,
+			"p/m_linux.go": "package p\nfunc (T) M() {}", "p/m_darwin.go": "package p\ntype A = T\nfunc (A) M() {}"}, want: map[string]string{"x.M": ""}},
+		{name: "duplicate through alias chain", files: goFiles{"p/main.go": main, "p/t.go": types + "\ntype A = T\ntype B = A\nfunc (B) M() {}", "p/u.go": "package p\nfunc (T) M() {}"}, want: map[string]string{"x.M": ""}},
+		{name: "only through alias", files: goFiles{"p/main.go": main, "p/t.go": types + "\ntype A = T\nfunc (*A) M() {}"}, want: map[string]string{"x.M": "p/t.go:4 method M"}},
+		{name: "alias differs per platform", files: goFiles{"p/main.go": main, "p/t.go": types + "\ntype U struct{}\nfunc (A) M() {}", "p/a_linux.go": "package p\ntype A = T", "p/a_darwin.go": "package p\ntype A = U"}, want: map[string]string{"x.M": ""}},
+		{name: "alias cycle", files: goFiles{"p/main.go": main, "p/t.go": types + "\ntype A = B\ntype B = A\nfunc (A) M() {}"}, want: map[string]string{"x.M": ""}},
+	})
+}
+
+// Import matching is precomputed, so queries do not grow with imports x calls.
+func TestGoQueryTimeWithManyImports(t *testing.T) {
+	var source strings.Builder
+	source.WriteString("package main\nimport (\n")
+	for i := range 4000 {
+		fmt.Fprintf(&source, "a%d \"m/lib\"\n", i)
+	}
+	source.WriteString(")\nfunc run() {\n" + strings.Repeat("a0.F()\n", 40000) + "}")
+	index, err := codeintel.Build(t.Context(), goFiles{"go.mod": "module m\n", "lib/f.go": "package lib\nfunc F() {}", "main.go": source.String()}.mapFS())
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	calls := index.Calls("run")
+	if took := time.Since(start); took > 5*time.Second {
+		t.Fatalf("query took %s", took)
+	}
+	if len(calls) != 40000 || calls[0].Target == nil {
+		t.Fatalf("calls: %d %+v", len(calls), calls[:1])
 	}
 }
