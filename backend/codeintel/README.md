@@ -332,6 +332,34 @@ relative path, 1-based line and byte column, name, language and kind.
   parameter. Narrowing by type predicates, `in` or discriminant properties is
   not detected, nor is declaration merging from another file.
 
+SQL destinations apply to `.sql` files. A directly named `FROM` source gets the
+single `CREATE TABLE` or `CREATE VIEW` of that name among all SQL and PL/SQL
+files, and a function call gets the single `CREATE FUNCTION` of its name; such
+functions are also listed as symbols. Unquoted names ignore case, quoted names
+are exact, and both sides must be quoted alike. A qualified name matches only
+the same qualifiers; an unqualified name needs one declaration in any schema.
+These stay unresolved:
+
+- more than one declaration of the name, including `OR REPLACE`, materialized or
+  virtual tables, synonyms, `SELECT INTO`, procedures and SQL held in literals;
+  a qualified name also when an unqualified declaration shares it;
+- names that any file drops, renames or redefines with `ALTER`; `DROP SCHEMA`,
+  `DROP DATABASE`, `sp_rename`, or an omitted SQL file (too large or not a
+  regular file) disables every SQL destination;
+- CTE and alias names in the same statement, temporary objects from another file
+  or used before their declaration, database links and built-in function names;
+- everything in a file that uses `search_path`, `SET SCHEMA`, `USE`, `ATTACH`,
+  `DETACH`, `ALTER SESSION`, computed object names, `#`, backslashes outside
+  literals, `\'`, `/*!` or nested comments, or unterminated literals, and its
+  declarations are no destination for other files (`pg_dump` output sets
+  `search_path`, so it gets none);
+- PL/SQL files, including `.sql` files routed to the Oracle parser.
+
+The SQL grammar records only some `FROM` sources (joins and many subqueries are
+missing) and rejects some statements; only recorded occurrences get destinations.
+A computed name disables only its own file, so objects that dynamic SQL creates
+elsewhere are unknown, as are those created by non-SQL sources.
+
 Unresolved references retain their source location and have no `target`.
 Queries use exact, case-sensitive spelling. The index retains no source text.
 
