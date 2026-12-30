@@ -131,6 +131,45 @@ relative path, 1-based line and byte column, name, language and kind.
   or `cd` run through a variable, or by functions exported in the environment; `PATH`
   lookup of a sourced name without `/`; and a changed working directory set by a
   caller.
+- **PowerShell:** names compare without case. A command targets the only
+  function or filter of that name among the files that can share a session with
+  the caller: its file, every script that dot-sources it (a `.psm1` has its own
+  scope, so its importers do not count), and all that those load. The definition
+  must be a top-level statement and in effect at the call, under the same order
+  rules as Bash. Loads are top-level `.` of a `.ps1` or `Import-Module`/`ipmo`
+  of a `.psm1`, with a path rooted at `$PSScriptRoot`, or starting with `.\`,
+  `./`, `..\` or `../` and taken from the script's directory or the repository
+  root when only one of them has a file. The path must match the file's spelling
+  exactly, with no other file differing only in case. A module passes on all its
+  functions and those it dot-sources, or the literal names of
+  `Export-ModuleMember`.
+  These stay unresolved: a name defined twice in those files; conditional, loop,
+  `try`, script block and nested definitions; workflows and calls inside them or
+  inside class methods; calls before the definition; a name that any indexed
+  file makes an alias (`Set-Alias`, `New-Alias`, `sal`, `nal`, `[Alias()]`) or
+  defines with a scope qualifier (`function global:f`); built-in aliases and
+  keywords; `&` and `.` with strings, variables or expressions; nested modules;
+  a module export that is computed, conditional or a partial wildcard;
+  `Import-Module` with `-Prefix`, `-Function` or other filtering parameters,
+  by module name, of a manifest, or of several modules; `using module` and
+  `#requires -Modules`; and module functions when a file sharing the session
+  also imports a module by name or another indexed file defines the same name. A whole group of files gets no destinations
+  when one of them uses `Invoke-Expression`/`iex`, `Import-Alias`, `New-Module`,
+  `Remove-Module`, the `function:` or `alias:` drives (including
+  `$function:f =`), script blocks built from text, `$ExecutionContext` or
+  session state, assigns `$PSScriptRoot`, computes an alias name, has a syntax
+  error, or loads a path that cannot be identified (variable, `Join-Path`,
+  absolute, bare, missing, hidden, `vendor`, or a literal relative path when a
+  connected file changes location), or when more than 256 files are involved.
+  The grammar reports errors for some valid code, which therefore gets no
+  destinations: an unquoted `$PSScriptRoot/x.ps1`, an unquoted
+  `$PSScriptRoot\x.psm1` argument, named blocks such as `process` and `end` on
+  one line, a `switch` with `default` after another clause, `.ForEach({ })`,
+  and command names that begin with `class` or `enum`.
+  Quoting the path avoids the first two. Not detected:
+  redefinition by scripts or modules outside the index, profiles, aliases from
+  external modules, a function or alias drive named through a variable, and code
+  run through a computed command.
 - **Java:** exact non-static imports of indexed top-level types and
   no-argument, unqualified or `this` calls to a unique private method in
   the same top-level class, when that class has no explicit superclass

@@ -78,6 +78,9 @@ func (i *Index) occurrenceTarget(ref Reference, key declarationKey) (Symbol, boo
 	if ref.pyTarget != nil {
 		return *ref.pyTarget, true
 	}
+	if ref.psTarget != nil {
+		return *ref.psTarget, true
+	}
 	if ref.shTarget != nil {
 		return *ref.shTarget, true
 	}
