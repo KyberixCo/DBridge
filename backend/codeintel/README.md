@@ -136,6 +136,14 @@ relative path, 1-based line and byte column, name, language and kind.
   helpers. Replacements made through another alias or from a third file are not
   detected. `.cjs` classes are not resolved.
 
+  Resolution is source-only and needs no Node, linter or language server.
+  These stay unresolved: methods on an instance held in a variable or on an
+  object literal, inherited and `super` methods, calls through a callback
+  parameter or a dynamic `import()`, package specifiers, bundler path
+  aliases, a bare `.` or `..` specifier, anonymous default classes and
+  CommonJS classes. These rules cover JavaScript files; TypeScript files get
+  no destinations from them.
+
 Unresolved references retain their source location and have no `target`.
 Queries use exact, case-sensitive spelling. The index retains no source text.
 
