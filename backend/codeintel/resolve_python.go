@@ -16,6 +16,9 @@ const (
 	pyDefinition
 	pyModuleName // `import a.b` and `import a.b as c`.
 	pyFromName   // `from a import b`.
+	pyClassDef   // A module-level class.
+	pyReceiver   // The first parameter of a method.
+	pyTyped      // A name whose class the source states.
 )
 
 type pyBinding struct {
@@ -27,6 +30,41 @@ type pyBinding struct {
 	name   string            // Imported name.
 	chains map[string]uint32 // Prefixes of plain imports and where each is bound.
 	loc    Location          // Name of a definition.
+
+	class       *pyClass // Of a class definition or a method receiver.
+	wrapper     string   // Transparent decorator of a method.
+	resolvable  bool     // Calls on this receiver reach its class.
+	narrowed    bool     // A runtime test may refine the type.
+	typed       *pyCall  // Written type or constructor of a variable.
+	constructed bool     // The type comes from calling it.
+}
+
+type pyScopeKind uint8
+
+const (
+	pyModuleScope pyScopeKind = iota
+	pyFunctionScope
+	pyClassScope
+	pyExpressionScope // Lambdas and comprehensions.
+)
+
+type pyScope struct {
+	kind              pyScopeKind
+	parent            *pyScope
+	depth             int
+	inClass           bool
+	bindings          map[string]*pyBinding
+	globals, nonlocal map[string]bool
+	class             *pyClass // Set only for the body of a module-level class.
+}
+
+// pyCall is a name read at a position of a scope.
+type pyCall struct {
+	scope *pyScope
+	chain []string
+	start uint32
+	at    Location // Set only for a reported call.
+	depth int      // Times the use of a variable's type has been followed.
 }
 
 // pyUse is a call waiting for the whole snapshot.
@@ -36,6 +74,12 @@ type pyUse struct {
 	rest   []string
 	global bool   // The binding belongs to the module.
 	limit  uint32 // Imports ending after this offset have not run yet.
+
+	member      string // Method read from the class that the rest names.
+	receiver    bool   // The class is the one enclosing the call.
+	constructed bool   // The variable holds the result of calling the class.
+	variable    string // Module variable through which the member is read.
+	typeUse     bool
 }
 
 // pyModule is what a file binds and patches. It is shared with the parse cache
@@ -61,6 +105,7 @@ func (r pyRef) key() string { return r.file + "\x00" + r.dir }
 type pyValue struct {
 	function *Symbol
 	module   *pyRef
+	class    *pyClass
 }
 
 type pyAttribute struct {
@@ -76,6 +121,8 @@ type pySnapshot struct {
 	patched        map[string]bool
 	patchedModules map[string]bool
 	memo           map[pyAttribute]pyValue
+	traits         map[*pyClass]*pyTraits
+	patchedClasses map[*pyClass]bool
 }
 
 // resolvePython gives calls their destinations.
@@ -84,7 +131,8 @@ func (i *Index) resolvePython(ctx context.Context, files map[string]bool) error 
 		return nil
 	}
 	s := &pySnapshot{modules: i.pyModules, files: files, dirs: map[string]bool{},
-		patched: map[string]bool{}, patchedModules: map[string]bool{}, memo: map[pyAttribute]pyValue{}}
+		patched: map[string]bool{}, patchedModules: map[string]bool{}, memo: map[pyAttribute]pyValue{},
+		traits: map[*pyClass]*pyTraits{}, patchedClasses: map[*pyClass]bool{}}
 	for name := range files {
 		if ext := path.Ext(name); ext == ".py" || ext == ".pyi" {
 			for dir := path.Dir(name); dir != "." && !s.dirs[dir]; dir = path.Dir(dir) {
@@ -98,24 +146,32 @@ func (i *Index) resolvePython(ctx context.Context, files map[string]bool) error 
 		}
 	}
 	var patched []string
+	var classes []*pyClass
 	for file, m := range s.modules {
 		for _, use := range m.patchedImports {
-			if value := s.evaluate(file, &use); value.module != nil {
+			switch value := s.evaluate(file, &use); {
+			case value.module != nil:
 				patched = append(patched, value.module.key())
+			case value.class != nil:
+				classes = append(classes, value.class)
 			}
 		}
 	}
 	for _, key := range patched {
 		s.patchedModules[key] = true
 	}
+	for _, class := range classes {
+		s.patchedClasses[class] = true
+	}
 	clear(s.memo)
+	clear(s.traits)
 	for pos := range i.references {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 		ref := &i.references[pos]
 		if ref.py != nil {
-			ref.pyTarget = s.evaluate(ref.Path, ref.py).function
+			ref.pyTarget = s.destination(ref.Path, ref.py)
 		}
 	}
 	return nil
@@ -132,7 +188,16 @@ func (s *pySnapshot) evaluate(file string, use *pyUse) pyValue {
 	}
 	var value pyValue
 	rest := use.rest
+	if use.receiver {
+		return pyValue{class: b.class}
+	}
 	switch b.kind {
+	case pyClassDef:
+		if s.patched[use.head] || s.patchedModules[pyRef{file: file}.key()] ||
+			(path.Base(file) == "__init__.py" && s.patchedModules[pyRef{file, path.Dir(file)}.key()]) {
+			return pyValue{}
+		}
+		value = pyValue{class: b.class}
 	case pyDefinition:
 		if len(rest) != 0 || s.patched[use.head] || s.patchedModules[pyRef{file: file}.key()] ||
 			(path.Base(file) == "__init__.py" && s.patchedModules[pyRef{file, path.Dir(file)}.key()]) {
@@ -162,7 +227,10 @@ func (s *pySnapshot) evaluate(file string, use *pyUse) pyValue {
 		}
 	}
 	prefix := use.head
-	for _, name := range rest {
+	for pos, name := range rest {
+		if value.class != nil && pos == len(rest)-1 {
+			return pyValue{function: s.method(value.class, name)}
+		}
 		if value.module == nil || len(prefix) > 1024 {
 			return pyValue{}
 		}
@@ -227,6 +295,8 @@ func (s *pySnapshot) lookup(module pyRef, name string, submodule bool, depth int
 			}
 		} else {
 			switch {
+			case b.kind == pyClassDef:
+				return pyValue{class: b.class}
 			case b.kind == pyDefinition:
 				return pyValue{function: &Symbol{Location: b.loc, Name: name, Kind: "function", Language: "python"}}
 			case b.kind == pyFromName && path.Base(module.file) == "__init__.py":

@@ -9,24 +9,6 @@ import (
 	ts "github.com/odvcencio/gotreesitter"
 )
 
-type pyScopeKind uint8
-
-const (
-	pyModuleScope pyScopeKind = iota
-	pyFunctionScope
-	pyClassScope
-	pyExpressionScope // Lambdas and comprehensions.
-)
-
-type pyScope struct {
-	kind              pyScopeKind
-	parent            *pyScope
-	depth             int
-	inClass           bool
-	bindings          map[string]*pyBinding
-	globals, nonlocal map[string]bool
-}
-
 func pyChild(parent *pyScope, kind pyScopeKind) *pyScope {
 	return &pyScope{kind: kind, parent: parent, depth: parent.depth + 1,
 		inClass: parent.inClass || kind == pyClassScope}
@@ -58,13 +40,13 @@ type pyFrame struct {
 	scope       *pyScope
 	conditional bool // Not a direct statement of its module or function.
 	decorated   bool
+	wrapper     string // Sole decorator, when it keeps the function's body.
 }
 
-type pyCall struct {
+// pyName is a name of a scope that later statements refine.
+type pyName struct {
 	scope *pyScope
-	chain []string
-	start uint32
-	at    Location // Set only for a reported call.
+	name  string
 }
 
 type pyWalk struct {
@@ -75,6 +57,12 @@ type pyWalk struct {
 	stack    []pyFrame
 	calls    []pyCall
 	patching []pyCall // Receivers of setattr with a computed name.
+
+	types     []pyCall // Annotations that are a plain or dotted name.
+	classes   []pyClassBody
+	writes    []pyWrite
+	narrowed  []pyName // Receivers a runtime test may refine.
+	nonlocals []pyName
 }
 
 // pyAnalyze records the bindings of a module and what each call may denote,
@@ -87,21 +75,34 @@ func (t treeSource) pyAnalyze(root *ts.Node, refs []Reference) []Reference {
 		w.stack = w.stack[:len(w.stack)-1]
 		w.visit(f)
 	}
+	w.finishClasses()
 	w.facts.bindings = make(map[string]pyBinding, len(w.module.bindings))
 	for name, b := range w.module.bindings {
 		b.ok = b.ok && !w.globaled[name]
 		w.facts.bindings[name] = *b
 	}
 	for _, call := range w.patching {
-		if use := w.use(call); use != nil && use.b.kind != pyDefinition {
+		switch use := w.use(call); {
+		case use == nil || use.b.kind == pyDefinition:
+		case use.b.kind == pyClassDef:
+			if len(use.rest) == 0 {
+				use.b.class.dynamic = true
+			}
+		default:
 			w.facts.patchedImports = append(w.facts.patchedImports, *use)
 		}
 	}
+	uses := make(map[Location]*pyUse, len(w.calls))
 	if !w.facts.uncertain {
-		uses := make(map[Location]*pyUse, len(w.calls))
 		for _, call := range w.calls {
 			if use := w.use(call); use != nil {
 				uses[call.at] = use
+			}
+		}
+		for _, annotation := range w.types {
+			if use := w.use(annotation); use != nil && use.member == "" {
+				use.typeUse = true
+				uses[annotation.at] = use
 			}
 		}
 		for i := range refs {
@@ -110,6 +111,10 @@ func (t treeSource) pyAnalyze(root *ts.Node, refs []Reference) []Reference {
 			}
 		}
 	}
+	for _, annotation := range w.types {
+		refs = append(refs, Reference{Location: annotation.at, Name: strings.Join(annotation.chain, "."),
+			Kind: "type", py: uses[annotation.at]})
+	}
 	return append(refs, Reference{Location: Location{Path: t.path}, Kind: pyModuleKind, pyModule: w.facts, hidden: true})
 }
 
@@ -117,7 +122,7 @@ func (t treeSource) pyAnalyze(root *ts.Node, refs []Reference) []Reference {
 // unless one unconditional definition or import can be the value read.
 func (w *pyWalk) use(call pyCall) *pyUse {
 	head := call.chain[0]
-	if call.scope.depth > 32 {
+	if call.scope.depth > 32 || call.depth > 1 {
 		return nil
 	}
 	for _, name := range call.chain {
@@ -144,7 +149,7 @@ func (w *pyWalk) use(call pyCall) *pyUse {
 		// A class body is invisible to the scopes nested in it.
 		if s.kind != pyClassScope || s == call.scope {
 			if b = s.bindings[head]; b != nil {
-				if s.kind == pyClassScope || b.kind == pyDefinition {
+				if s.kind == pyClassScope || b.kind == pyDefinition || b.kind == pyClassDef {
 					return nil
 				}
 				break
@@ -163,6 +168,30 @@ func (w *pyWalk) use(call pyCall) *pyUse {
 	}
 	if !b.ok || b.end > limit {
 		return nil
+	}
+	switch b.kind {
+	case pyReceiver:
+		if !b.resolvable || b.narrowed || len(call.chain) != 2 {
+			return nil
+		}
+		return &pyUse{b: pyBinding{kind: pyClassDef, ok: true, class: b.class}, head: b.class.name,
+			member: call.chain[1], receiver: true}
+	case pyTyped:
+		if b.narrowed || len(call.chain) != 2 {
+			return nil
+		}
+		// The type is read where it is written and must not be a variable itself.
+		written := *b.typed
+		written.depth = call.depth + 1
+		typed := w.use(written)
+		if typed == nil || typed.member != "" {
+			return nil
+		}
+		typed.member, typed.constructed = call.chain[1], b.constructed
+		if global {
+			typed.variable = head
+		}
+		return typed
 	}
 	return &pyUse{b: *b, head: head, rest: call.chain[1:], global: global, limit: limit}
 }
@@ -195,37 +224,15 @@ func (w *pyWalk) visit(f pyFrame) {
 	other := pyBinding{kind: pyOther}
 	switch w.kind(n) {
 	case "function_definition", "class_definition":
-		name := w.identifier(w.field(n, "name"))
-		kind, inner := pyDefinition, pyFunctionScope
-		if w.kind(n) == "class_definition" {
-			kind, inner = pyOther, pyClassScope
-		}
-		s.bind(name, pyBinding{kind: kind, ok: !f.conditional && !f.decorated, end: n.EndByte(),
-			loc: w.location(w.field(n, "name"))})
-		scope := pyChild(s, inner)
-		// Parameters bind inside; defaults, bases and annotations are read outside.
-		if parameters := w.field(n, "parameters"); parameters != nil {
-			w.parameters(parameters, scope)
-		}
-		body := w.field(n, "body")
-		for i := 0; i < n.ChildCount(); i++ {
-			child := n.Child(i)
-			switch {
-			case child == nil || !child.IsNamed():
-			case body != nil && child.StartByte() == body.StartByte():
-				w.push(child, pyFrame{scope: scope})
-			default:
-				w.push(child, next)
-			}
-		}
+		w.definition(f, next)
 		return
 	case "decorated_definition":
-		next.decorated = true
+		next.decorated, next.wrapper = true, w.wrapper(n)
 	case "lambda":
 		scope := pyChild(s, pyExpressionScope)
 		parameters := w.field(n, "parameters")
 		if parameters != nil {
-			w.parameters(parameters, scope)
+			w.parameters(parameters, scope, s, n.StartByte())
 			w.push(parameters, next)
 		}
 		w.push(w.field(n, "body"), pyFrame{scope: scope})
@@ -250,13 +257,24 @@ func (w *pyWalk) visit(f pyFrame) {
 		return
 	case "if_statement", "for_statement", "while_statement", "try_statement", "with_statement", "match_statement":
 		next.conditional = true
+		if w.kind(n) == "match_statement" {
+			for i := 0; i < n.ChildCount(); i++ {
+				if child := n.Child(i); child != nil && child.IsNamed() && w.kind(child) != "block" {
+					w.narrow(child, s)
+				}
+			}
+		}
 		if w.kind(n) == "for_statement" {
 			w.targets(w.field(n, "left"), s, other)
 		}
 	case "for_in_clause":
 		w.targets(w.field(n, "left"), s, other)
-	case "assignment", "augmented_assignment":
+	case "assignment":
+		w.assignment(n, f)
+	case "augmented_assignment":
 		w.targets(w.field(n, "left"), s, other)
+	case "comparison_operator":
+		w.comparison(n, s)
 	case "named_expression":
 		scope := s
 		for scope.kind == pyExpressionScope {
@@ -284,6 +302,7 @@ func (w *pyWalk) visit(f pyFrame) {
 		for i := 0; i < n.NamedChildCount(); i++ {
 			name := w.identifier(n.NamedChild(i))
 			if w.kind(n) == "nonlocal_statement" {
+				w.nonlocals = append(w.nonlocals, pyName{s, name})
 				if s.nonlocal == nil {
 					s.nonlocal = make(map[string]bool)
 				}
@@ -322,16 +341,27 @@ func (w *pyWalk) visit(f pyFrame) {
 	w.children(n, next)
 }
 
-func (w *pyWalk) parameters(n *ts.Node, scope *pyScope) {
+// parameters binds the names of a signature. Annotations are read in the outer
+// scope when the definition runs.
+func (w *pyWalk) parameters(n *ts.Node, scope, outer *pyScope, start uint32) {
 	for i := 0; i < n.NamedChildCount(); i++ {
 		p := n.NamedChild(i)
+		b := pyBinding{kind: pyOther}
 		switch w.kind(p) {
-		case "default_parameter", "typed_default_parameter":
+		case "default_parameter":
+			p = w.field(p, "name")
+		case "typed_default_parameter":
+			// The default may be of another type.
+			w.annotation(w.field(p, "type"), outer, start)
 			p = w.field(p, "name")
 		case "typed_parameter":
+			written := w.annotation(w.field(p, "type"), outer, start)
 			p = p.NamedChild(0)
+			if written != nil && w.kind(p) == "identifier" {
+				b = pyBinding{kind: pyTyped, ok: true, typed: written}
+			}
 		}
-		w.targets(p, scope, pyBinding{kind: pyOther})
+		w.targets(p, scope, b)
 	}
 }
 
@@ -346,8 +376,14 @@ func (w *pyWalk) targets(n *ts.Node, s *pyScope, b pyBinding) {
 		case "identifier":
 			s.bind(n.Text(w.source), b)
 		case "attribute":
-			if receiver := w.identifier(w.field(n, "object")); receiver != "self" && receiver != "cls" {
-				w.facts.patch(w.identifier(w.field(n, "attribute")))
+			receiver, member := w.identifier(w.field(n, "object")), w.identifier(w.field(n, "attribute"))
+			switch {
+			case member == "__class__":
+				w.facts.uncertain = true
+			case receiver == "self" || receiver == "cls":
+				w.writes = append(w.writes, pyWrite{scope: s, receiver: receiver, member: member})
+			default:
+				w.facts.patch(member)
 			}
 		case "subscript":
 		default:
@@ -438,7 +474,12 @@ func (w *pyWalk) call(n *ts.Node, s *pyScope) {
 		member = w.identifier(w.field(function, "attribute"))
 	}
 	if written != "" {
-		w.calls = append(w.calls, pyCall{s, strings.Split(written, "."), n.StartByte(), w.location(function)})
+		w.calls = append(w.calls, pyCall{scope: s, chain: strings.Split(written, "."), start: n.StartByte(), at: w.location(function)})
+	}
+	if written == "isinstance" || written == "issubclass" {
+		if arguments := w.field(n, "arguments"); arguments != nil && arguments.NamedChildCount() > 0 {
+			w.narrow(arguments.NamedChild(0), s)
+		}
 	}
 	if member != "setattr" && member != "delattr" && written != "patch.object" && written != "mock.patch.object" {
 		return
@@ -453,10 +494,16 @@ func (w *pyWalk) call(n *ts.Node, s *pyScope) {
 		return
 	}
 	object := w.qualified(receiver, 0)
-	if object == "self" || object == "cls" || arguments.NamedChildCount() < 2 {
+	if arguments.NamedChildCount() < 2 {
 		return
 	}
-	if name, ok := w.literal(arguments.NamedChild(1)); ok {
+	name, literal := w.literal(arguments.NamedChild(1))
+	if object == "self" || object == "cls" {
+		w.writes = append(w.writes, pyWrite{scope: s, receiver: object, member: name, dynamic: !literal})
+		return
+	}
+	w.narrow(receiver, s)
+	if literal {
 		w.facts.patch(name)
 	} else if object != "" {
 		w.patching = append(w.patching, pyCall{scope: s, chain: strings.Split(object, "."), start: math.MaxUint32})
