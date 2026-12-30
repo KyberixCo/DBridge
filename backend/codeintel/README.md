@@ -94,7 +94,8 @@ relative path, 1-based line and byte column, name, language and kind.
   calling code has no destination. Helpers that receive the object or the name
   as parameters, such as `def inst(o, n): setattr(o, n, g)`, and `setattr`
   passed as a value are **not** followed: a destination can be reported for an
-  attribute they replace.
+  attribute they replace. The same holds for `setattr` with a computed name
+  through an alias of an instance.
 - **Java:** exact non-static imports of indexed top-level types and
   no-argument, unqualified or `this` calls to a unique private method in
   the same top-level class, when that class has no explicit superclass
