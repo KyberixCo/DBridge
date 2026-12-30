@@ -44,6 +44,27 @@ relative path, 1-based line and byte column, name, language and kind.
   variables; method expressions, function values, conversions and other receiver
   expressions such as `list[0].M()`. No Go toolchain, module download or
   `go/packages` is used.
+- **Python:** only calls to functions have destinations, in `.py` files; `.pyi`
+  stubs are never destinations. `f()` targets the single top-level `def` of the
+  module when no enclosing scope binds `f` otherwise. `from m import f [as g]`,
+  `import m [as n]`, their relative forms and `from x import f` re-exports in a
+  package `__init__.py` are followed, to `m.f()` and `f()` calls, from module
+  level or a function's own imports. Absolute imports name exactly one module
+  under the repository root or `src/`; standard-library names are never followed
+  through an absolute import, nor is a script's import that a sibling file would
+  shadow. A binding must be unique, unconditional and undecorated, and module
+  level code must run it before the call. A submodule is reached through an
+  attribute only after an `import` of it, and a name that is both a package
+  attribute and a submodule is unresolved.
+  Also unresolved: classes and methods, redefinition or reassignment,
+  `global` rebinding, `nonlocal` names, and third-party modules. A function name
+  assigned or `setattr` on any receiver other than `self` or `cls`, anywhere in
+  the repository, has no destination. A file that uses `exec`, `eval`,
+  `globals`, `locals`, `vars`, `__dict__`, `__path__`, `sys.modules` or a star
+  import, or that has syntax errors, gets no destinations from it or into it;
+  nor does an import reach into a module that defines `__getattr__`. `sys.path`
+  changes, packaging path configuration and patching done at run time by other
+  means are not detected.
 - **Java:** exact non-static imports of indexed top-level types and
   no-argument, unqualified or `this` calls to a unique private method in
   the same top-level class, when that class has no explicit superclass
