@@ -115,15 +115,20 @@ relative path, 1-based line and byte column, name, language and kind.
   and commands passed to `command`, `builtin`, `exec`, `env`, `sudo` or `xargs`.
   A whole group of files gets no destinations when one of them uses `eval`,
   `alias`, a computed `unset`, code in a `trap` handler, `command` or `builtin`
-  to run `eval`, `source` or `unset`, redefines `cd`, `trap`, `source` and the
+  `command`,
+  `builtin`, `time` or `coproc` running `eval`, `alias`, `unset`, `source`,
+  `enable`, a brace group or a computed word, an ANSI-C quoted command word, a
+  line continuation that may split a word, redefines `cd`, `trap`, `source` and the
   like, has a syntax error, or sources a path that cannot be identified
   (variable, absolute, missing, extensionless, hidden, `vendor` or
-  `node_modules`, a literal relative path in a file that uses `cd`, or `$0` in a
-  file that is itself sourced), or when more than 256 files are involved. A call
+  `node_modules`, `$0` in a file that is itself sourced, a literal relative path
+  when a file sharing the shell may run `cd`, `pushd` or `popd`, or a `$0` or
+  `BASH_SOURCE` path that such a change may precede), or when more than 256 files are involved. A call
   inside a function body is also unresolved when any file with such an
-  unidentified source defines the name. Not detected: redefinition by scripts
-  outside the index (including extensionless ones), by an `eval` or `source`
-  run through a variable, or by functions exported in the environment; `PATH`
+  unidentified source defines the name. An unquoted heredoc that runs commands counts as a command that could run a
+  function. Not detected: redefinition by scripts
+  outside the index (including extensionless ones), by an `eval`, `source`
+  or `cd` run through a variable, or by functions exported in the environment; `PATH`
   lookup of a sourced name without `/`; and a changed working directory set by a
   caller.
 - **Java:** exact non-static imports of indexed top-level types and

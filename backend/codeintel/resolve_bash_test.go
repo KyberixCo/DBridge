@@ -3,10 +3,12 @@
 package codeintel_test
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"oramcp/backend/codeintel"
 )
@@ -217,5 +219,127 @@ func TestResolveBashRefresh(t *testing.T) {
 		if got := goDestinations(index.References("f"), "main.sh", "call"); len(got) != 1 || got[0] != step.want {
 			t.Fatalf("destinations %q; want %q", got, step.want)
 		}
+	}
+}
+
+// Wrappers, directory changes, rewritten command words and heredocs.
+func TestResolveBashHidden(t *testing.T) {
+	const orig = "f() { echo ORIG; }\n"
+	var cases []shCase
+	for name, code := range map[string]string{
+		"time eval":         "time eval 'f(){ :; }'\n",
+		"time flag eval":    "time -p eval x\n",
+		"time end of flags": "time -- eval x\n",
+		"time group":        "time { eval x; }\n",
+		"time group unset":  "time -p { unset -f f; }\n",
+		"time unset":        "time unset -f f\n",
+		"time source":       "time . ./none.sh\n",
+		"time assignment":   "time A=1 eval x\n",
+		"negated time":      "! time eval x\n",
+		"time negated":      "time ! eval x\n",
+		"negated eval":      "! eval x\n",
+		"coproc eval":       "coproc eval x\n",
+		"command unset":     "command unset -f f\n",
+		"builtin command":   "builtin command eval x\n",
+		"time command":      "time command eval x\n",
+		"ansi eval":         "$'eval' x\n",
+		"ansi unset":        "$'unset' -f f\n",
+		"split eval":        "ev\\\nal x\n",
+		"split unset":       "un\\\nset -f f\n",
+		"leading splice":    "\\\neval x\n",
+		"later splice":      "x; \\\n eval y\n",
+	} {
+		cases = append(cases, shCase{name: name, files: goFiles{"main.sh": orig + code + "f\n"}, want: map[string]string{"f": ""}})
+	}
+	const local = "main.sh:1 function f"
+	for name, code := range map[string]string{
+		"time function":    "time f\n",
+		"continued args":   "ls -a \\\n  -l\n",
+		"query":            "command -v eval\n",
+		"quoted heredoc":   "cat <<'E'\n`x`\nE\n",
+		"timed subcommand": "time find . -name x\n",
+	} {
+		cases = append(cases, shCase{name: name, files: goFiles{"main.sh": orig + code + "f\n"}, want: map[string]string{"f": local}})
+	}
+	// ./x.sh must not mean the sibling once the directory may have changed.
+	moved := func(name, main string, extra ...string) shCase {
+		files := goFiles{"main.sh": main, "x.sh": orig, "sub/x.sh": orig}
+		for i := 0; i+1 < len(extra); i += 2 {
+			files[extra[i]] = extra[i+1]
+		}
+		return shCase{name: name, files: files, want: map[string]string{"f": ""}}
+	}
+	for name, main := range map[string]string{
+		"builtin cd": "builtin cd sub\n. ./x.sh\nf\n",
+		"command cd": "command cd sub\n. ./x.sh\nf\n",
+		"time cd":    "time cd sub\n. ./x.sh\nf\n",
+		"cd dirname": "cd sub\n. \"$(dirname \"$0\")/x.sh\"\nf\n",
+		"cd source":  "cd sub\n. \"${BASH_SOURCE%/*}/x.sh\"\nf\n",
+		"cd in body": "g() { cd sub; }\ng\n. \"${BASH_SOURCE%/*}/x.sh\"\nf\n",
+	} {
+		cases = append(cases, moved(name, main))
+	}
+	cases = append(cases,
+		moved("sourced cd", ". ./c.sh\n. ./x.sh\nf\n", "c.sh", "cd sub\n"),
+		moved("sourced function cd", ". ./c.sh\ngo\n. ./x.sh\nf\n", "c.sh", "go() { cd sub; }\n"),
+		moved("sourced cd then dirname", ". \"$(dirname \"$0\")/c.sh\"\n. \"$(dirname \"$0\")/x.sh\"\nf\n", "c.sh", "cd sub\n"),
+		moved("sourcer cd", "cd sub\n. ./lib.sh\n", "lib.sh", ". \"${BASH_SOURCE%/*}/x.sh\"\nf\n"),
+	)
+	cases[len(cases)-1].from = "lib.sh"
+	cases = append(cases,
+		shCase{name: "cd after source", files: goFiles{"main.sh": ". \"$(dirname \"$0\")/x.sh\"\ncd sub\nf\n", "x.sh": orig},
+			want: map[string]string{"f": "x.sh:1 function f"}},
+		shCase{name: "cd in substitution", files: goFiles{"main.sh": "d=$(cd a && pwd)\n. \"$(dirname \"$0\")/x.sh\"\nf\n", "x.sh": orig},
+			want: map[string]string{"f": "x.sh:1 function f"}},
+	)
+	for name, word := range map[string]string{"command return": "command return 0", "builtin return": "builtin return 0"} {
+		cases = append(cases, shCase{name: name, files: goFiles{"main.sh": ". ./lib.sh\nf\n", "lib.sh": word + "\n" + orig},
+			want: map[string]string{"f": ""}})
+	}
+	// g runs from a heredoc before f exists.
+	for name, heredoc := range map[string]string{
+		"backticks":  "cat <<E\n`g`\nE\n",
+		"tabbed":     "cat <<-E\n\t$(g) `g`\n\tE\n",
+		"arithmetic": "cat <<E\n$(( $(g) + 1 ))\nE\n",
+		"plain":      "cat <<E\n$(g)\nE\n",
+	} {
+		cases = append(cases, shCase{name: "heredoc " + name,
+			files: goFiles{"main.sh": "g() { f; }\n" + heredoc + orig}, want: map[string]string{"f": ""}})
+	}
+	runShCases(t, cases)
+}
+
+// Files that all source each other stay fast. The deadline is far above the
+// linear cost and far below the quadratic one.
+func TestResolveBashMutualGroup(t *testing.T) {
+	const size, names = 255, 400
+	var all, defs, calls strings.Builder
+	for n := range size {
+		fmt.Fprintf(&all, ". ./m%d.sh\n", n)
+	}
+	for n := range names {
+		fmt.Fprintf(&defs, "h%d() { :; }\n", n)
+		fmt.Fprintf(&calls, "h%d\n", n)
+	}
+	files := goFiles{}
+	for n := range size {
+		files[fmt.Sprintf("m%d.sh", n)] = all.String() + calls.String()
+	}
+	last := fmt.Sprintf("m%d.sh", size-1)
+	files[last] = defs.String() + files[last]
+	// The first refresh fills the parse cache, so only resolution is timed.
+	cache := codeintel.NewRepositoryIndex(files.mapFS())
+	if _, err := cache.Refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	index, err := cache.Refresh(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs := index.References("h7")
+	if len(refs) != size || slices.ContainsFunc(refs, func(r codeintel.Reference) bool { return r.Target == nil }) {
+		t.Fatalf("references: %d", len(refs))
 	}
 }
