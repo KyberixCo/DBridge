@@ -95,6 +95,34 @@ func (c *plCatalog) scan(path, source string, shifted bool) {
 	c.unusable[path] = c.unusable[path] || shifted
 	c.keywords[path] = map[string]int{}
 	c.read(path, tokens, 0)
+	if rest, found := plWithoutClientQuotes(trimmed); found {
+		// Read again without those lines so nothing after them stays hidden.
+		c.unusable[path] = true
+		tokens, _, _ = sqlLex(rest)
+		c.read(path, tokens, 0)
+	}
+}
+
+// plWithoutClientQuotes blanks SQL*Plus HOST, !, PROMPT and REMARK lines that
+// open a quote or comment they do not close.
+func plWithoutClientQuotes(source string) (string, bool) {
+	lines, found := strings.Split(source, "\n"), false
+	for n, line := range lines {
+		command := strings.ToLower(strings.TrimSpace(line))
+		if !strings.HasPrefix(command, "!") {
+			word, _, _ := strings.Cut(command, " ")
+			switch word {
+			case "ho", "host", "pro", "prompt", "rem", "remark":
+			default:
+				continue
+			}
+		}
+		if strings.Count(line, "'")%2 != 0 || strings.Count(line, `"`)%2 != 0 ||
+			strings.Count(line, "/*") != strings.Count(line, "*/") {
+			lines[n], found = "", true
+		}
+	}
+	return strings.Join(lines, "\n"), found
 }
 
 func (c *plCatalog) read(path string, tokens []sqlToken, depth int) {
@@ -193,6 +221,17 @@ dbtimezone sessiontimezone current_date vsize dump ora_hash standard_hash charto
 lengthb substrb instrb nchr unistr asciistr compose decompose soundex treat value ref deref cursor
 nanvl to_binary_float to_binary_double to_timestamp_tz next_day new_time sys_extract_utc scn_to_timestamp
 timestamp_to_scn exists count delete extend trim first last prior next limit multiset collect set
+nls_upper nls_lower nls_initcap nlssort nls_charset_id nls_charset_name nls_charset_decl_len
+nls_collation_id nls_collation_name collation sinh cosh tanh bfilename substr2 substr4 substrc instr2 instr4
+instrc length2 length4 lengthc to_single_byte to_multi_byte uid rowidtonchar rawtonhex to_lob reftohex
+make_ref empty lnnvl sys_connect_by_path powermultiset width_bucket ratio_to_report grouping_id group_id
+cube rollup presentv presentnnv previous iteration_number cv validate_conversion approx_count_distinct
+bit_and_agg checksum kurtosis skewness sys_dburigen sys_typeid sys_xmlagg sys_xmlgen xmlcdata xmlcomment
+xmlconcat xmlpi xmlroot xmlpatch xmltransform xmlexists xmltable existsnode extractvalue updatexml deletexml
+insertxmlbefore insertchildxml appendchildxml json_table json_exists inserting updating deleting
+ora_dst_affected ora_dst_convert ora_dst_error ora_invoking_user ora_invoking_userid ora_login_user
+ora_sysevent ora_database_name ora_instance_num ora_dict_obj_name ora_dict_obj_owner ora_dict_obj_type
+ora_server_error ora_is_servererror
 xmltype xmlelement xmlforest xmlserialize xmlquery xmlcast json_value json_query anydata anytype`)
 
 // plSupplied reports a qualifier or name of an Oracle-supplied package.
@@ -339,6 +378,14 @@ func (r *plResolver) resolve(at sqlPosition, use *plUse) (Symbol, bool) {
 	var own sqlPart
 	if unit.kind == plPackageUnit && len(unit.name) > 0 {
 		own = unit.name[len(unit.name)-1]
+	}
+	// The own specification declares objects that look like qualifiers.
+	if own.text != "" && len(chain) > 1 {
+		spec, _, ok := r.pkg(own)
+		if !ok || spec != nil && spec.unit.shadow[sqlFold(chain[0])] ||
+			spec == nil && sqlFold(chain[0]) != sqlFold(own) {
+			return Symbol{}, false
+		}
 	}
 	// enter resolves a package member, checking names the package declares.
 	enter := func(written sqlPart, qualifier sqlName) (Symbol, bool) {

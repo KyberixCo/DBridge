@@ -95,9 +95,14 @@ func (f *plFacts) unit(node antlr.ParserRuleContext) *plUnit {
 		for n := 0; n < maxSQLChain && f.text(head-1) == "."; n++ {
 			head -= 2
 		}
-		switch strings.ToLower(f.text(head - 1)) {
+		switch before := strings.ToLower(f.text(head - 1)); before {
 		case "procedure", "function", "end", "package", "body", "trigger":
 		default:
+			// A name that is a whole statement is a parameterless call.
+			if f.text(i+1) == ";" && (slices.Contains([]string{";", "begin", "then", "else", "loop", ">>"}, before) ||
+				before == ">" && f.text(head-2) == ">") { // After a label.
+				continue
+			}
 			unit.shadow[sqlFold(f.part(i))] = true
 		}
 	}

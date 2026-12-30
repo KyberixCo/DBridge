@@ -249,3 +249,91 @@ END billing;
 		})
 	}
 }
+
+// Items of the own specification are objects, never package qualifiers.
+func TestPLSQLSpecificationItemQualifier(t *testing.T) {
+	for name, item := range map[string]string{"variable": "ledger ledger_t;", "record": "ledger accounts%ROWTYPE;", "constant": "ledger CONSTANT ledger_t := make_it;"} {
+		t.Run(name, func(t *testing.T) {
+			files := map[string]string{
+				"ledger.pks": plsqlSpec, "ledger.pkb": plsqlBody,
+				"p.pks": "CREATE PACKAGE p AS\n  " + item + "\n  PROCEDURE run;\nEND;\n/\n",
+				"p.pkb": "CREATE PACKAGE BODY p AS\n  PROCEDURE run IS BEGIN\n    ledger.post(1);\n  END;\nEND;\n/\n",
+				"q.prc": "CREATE PROCEDURE ledger.wipe(a NUMBER) IS BEGIN NULL; END;\n/\n",
+			}
+			if got := plsqlDestinations(t, files, "run"); len(got) != 1 || got["p.pkb:3 ledger.post"] != "" {
+				t.Errorf("calls = %v", got)
+			}
+			delete(files, "ledger.pks")
+			delete(files, "ledger.pkb")
+			files["p.pkb"] = "CREATE PACKAGE BODY p AS\n  PROCEDURE run IS BEGIN\n    ledger.wipe(1);\n  END;\nEND;\n/\n"
+			if got := plsqlDestinations(t, files, "run"); len(got) != 1 || got["p.pkb:3 ledger.wipe"] != "" {
+				t.Errorf("standalone calls = %v", got)
+			}
+		})
+	}
+}
+
+func TestPLSQLParameterlessCalls(t *testing.T) {
+	files := map[string]string{
+		"settle.prc": "CREATE PROCEDURE settle(a NUMBER DEFAULT 0) IS BEGIN NULL; END;\n/\n",
+		"p.pks":      "CREATE PACKAGE p AS\n  PROCEDURE run;\nEND;\n/\n",
+		"p.pkb": `CREATE PACKAGE BODY p AS
+  PROCEDURE init_state IS BEGIN NULL; END;
+  PROCEDURE run IS BEGIN
+    settle;
+    settle(1);
+    IF TRUE THEN init_state; ELSE init_state; END IF;
+  END;
+END;
+/
+`,
+	}
+	got := plsqlDestinations(t, files, "run")
+	for at, want := range map[string]string{"p.pkb:4 settle": "settle.prc:1", "p.pkb:5 settle": "settle.prc:1", "p.pkb:6 init_state": "p.pkb:2"} {
+		if to, ok := got[at]; !ok || to != want {
+			t.Errorf("%s destination = %q (%v); want %q", at, to, ok, want)
+		}
+	}
+	// A declaration or a label of the name still hides it.
+	for name, unit := range map[string]string{
+		"variable": plsqlRun("settle NUMBER;", "settle;"),
+		"label":    plsqlRun("", "<<settle>> NULL;\n  settle(1);"),
+		"goto":     plsqlRun("", "GOTO settle;\n  settle(1);"),
+	} {
+		files["main.prc"] = unit
+		for at, to := range plsqlDestinations(t, files, "main_run") {
+			if to != "" {
+				t.Errorf("%s: %s destination = %q", name, at, to)
+			}
+		}
+	}
+}
+
+func TestPLSQLStandardBuiltins(t *testing.T) {
+	for _, name := range strings.Fields(`nls_upper nls_lower nls_initcap nlssort sinh cosh tanh bfilename substr2 substr4
+		substrc instr2 instr4 instrc length2 length4 lengthc to_single_byte to_multi_byte uid rowidtonchar rawtonhex`) {
+		files := map[string]string{
+			"f.fnc":    "CREATE FUNCTION " + name + "(a NUMBER) RETURN NUMBER IS BEGIN RETURN a; END;\n/\n",
+			"main.prc": plsqlRun("", "x := "+name+"(1);"),
+		}
+		for at, to := range plsqlDestinations(t, files, "main_run") {
+			if to != "" {
+				t.Errorf("%s destination = %q", at, to)
+			}
+		}
+	}
+}
+
+// Client command lines must not hide what follows them.
+func TestPLSQLClientCommandQuotes(t *testing.T) {
+	for _, line := range []string{"PROMPT don't stop", "REM it's here", "HOST echo \"", "!echo '"} {
+		files := map[string]string{
+			"settle.prc": plsqlSolo,
+			"x.sql":      line + "\nCREATE PROCEDURE settle(a NUMBER) IS BEGIN NULL; END;\n/\n" + line + "\n",
+			"main.prc":   plsqlRun("", "settle(1);"),
+		}
+		if got := plsqlDestinations(t, files, "main_run"); got["main.prc:3 settle"] != "" {
+			t.Errorf("%s: %v", line, got)
+		}
+	}
+}
