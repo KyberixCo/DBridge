@@ -250,3 +250,109 @@ func TestSQLUnreadAndUnrecordedSources(t *testing.T) {
 		}
 	}
 }
+
+// s.sql declares, m.sql changes, use.sql reads.
+func TestSQLChangesElsewhere(t *testing.T) {
+	const (
+		declared = "CREATE TABLE orders (id int);\n"
+		view     = "CREATE TABLE t (id int);\nCREATE VIEW orders AS SELECT id FROM t;\n"
+		child    = "CREATE TABLE t (id int);\nCREATE TABLE orders () INHERITS (t);\n"
+		block    = "BEGIN\n  NULL;\nEND;\n/\n"
+		from     = "SELECT * FROM orders;"
+	)
+	var cases []sqlCase
+	for _, c := range []struct{ title, s, m, use, name string }{
+		{"oracle rename", declared, "RENAME orders TO orders_old;", from, "orders"},
+		{"oracle rename after block", declared, block + "RENAME orders TO orders_old;", from, "orders"},
+		{"temp schema", "CREATE TABLE temp.orders (id int);", "", from, "orders"},
+		{"pg_temp schema", "CREATE TABLE pg_temp.orders (id int);", "", "SELECT * FROM pg_temp.orders;", "pg_temp.orders"},
+		{"cascade view", view, "DROP TABLE t CASCADE;", from, "orders"},
+		{"cascade column", view, "ALTER TABLE t DROP COLUMN id CASCADE;", from, "orders"},
+		{"cascade child", child, "DROP TABLE t CASCADE;", from, "orders"},
+		{"schema transfer", declared, "ALTER SCHEMA x TRANSFER dbo.orders;", from, "orders"},
+		{"schema transfer object", declared, "ALTER SCHEMA x TRANSFER OBJECT::dbo.orders;", from, "orders"},
+		{"drop user", declared, "DROP USER hr CASCADE;", from, "orders"},
+		{"drop schema", declared, "DROP SCHEMA hr;", from, "orders"},
+		{"swap after rename", declared, "ALTER TABLE a RENAME TO b, SWAP WITH orders;", from, "orders"},
+		{"mysql double minus", declared, "SELECT 1--1; DROP TABLE orders;", from, "orders"},
+		{"uppercase extension", declared, "", from, "orders"},
+		{"computed drop", declared, "BEGIN EXECUTE IMMEDIATE 'DROP TABLE ' || 'orders'; END;\n/", from, "orders"},
+		{"computed drop prefix", declared, "DO $$ BEGIN EXECUTE 'DROP TABLE ord' || 'ers'; END $$;", from, "orders"},
+		{"computed drop plus", declared, "EXEC('DROP TABLE ' + @name);", from, "orders"},
+		{"computed drop concat", declared, "SET @q = CONCAT('DROP TABLE ', @name);", from, "orders"},
+		{"computed drop format", declared, "DO $$ BEGIN EXECUTE format('DROP TABLE %I', name); END $$;", from, "orders"},
+	} {
+		files := map[string]string{"s.sql": c.s, "m.sql": c.m}
+		if c.title == "uppercase extension" {
+			files = map[string]string{"s.sql": c.s, "m.SQL": "DROP TABLE orders;"}
+		}
+		cases = append(cases, sqlCase{c.title, files, c.use, c.name, ""})
+	}
+	for _, c := range []struct{ title, s, m string }{
+		{"cascade keeps tables", declared, "DROP TABLE other CASCADE;"},
+		{"delete cascade keeps views", view, "CREATE TABLE u (id int REFERENCES t ON DELETE CASCADE);\nDROP TABLE u;"},
+		{"spaced comment", declared, "SELECT 1; -- DROP TABLE orders;"},
+		{"banner comment", declared, "----------\nSELECT 1;"},
+		{"concatenated prose", declared, "SELECT 'drop-off ' || name FROM x;"},
+		{"computed create is local", declared, "DO $$ BEGIN EXECUTE 'CREATE TABLE p_' || x; END $$;"},
+	} {
+		want := "s.sql:1"
+		if c.s == view {
+			want = "s.sql:2"
+		}
+		cases = append(cases, sqlCase{c.title, map[string]string{"s.sql": c.s, "m.sql": c.m}, from, "orders", want})
+	}
+	runSQLCases(t, cases)
+}
+
+func TestSQLPostgresFunctionFiles(t *testing.T) {
+	const (
+		dollar = "CREATE OR REPLACE FUNCTION order_total() RETURNS int AS $$ SELECT 1 $$ LANGUAGE sql;\n"
+		quoted = "CREATE FUNCTION order_total() RETURNS int LANGUAGE sql AS 'SELECT 1';\n"
+	)
+	runSQLCases(t, []sqlCase{
+		{"dollar body", schema(dollar), "SELECT order_total();", "order_total", "schema.sql:1"},
+		{"language clause", schema(quoted), "SELECT order_total();", "order_total", "schema.sql:1"},
+		{"use in the same file", nil, dollar + "SELECT order_total();", "order_total", "use.sql:1"},
+		{"trigger function", schema("CREATE FUNCTION touch() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END $$;\n"), "SELECT touch();", "touch", "schema.sql:1"},
+	})
+	index, err := codeintel.Build(context.Background(), fstest.MapFS{
+		"pg.sql":     {Data: []byte(dollar)},
+		"oracle.sql": {Data: []byte("CREATE OR REPLACE FUNCTION f RETURN NUMBER IS BEGIN RETURN $$PLSQL_LINE END;\n/")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := index.Symbols("order_total"); len(got) != 1 || got[0].Language != "sql" || got[0].Kind != "function" {
+		t.Fatalf("symbols: %+v", got)
+	}
+	if got := index.SkippedSources(); len(got) != 1 || got[0].Path != "oracle.sql" {
+		t.Fatalf("skipped: %+v", got)
+	}
+}
+
+func TestSQLStatementsWithoutSeparatorsAreLinear(t *testing.T) {
+	files := fstest.MapFS{}
+	for name, unit := range map[string]string{
+		"swap": "swap ", "alter": "alter table x add ", "rename": "rename table a ", "schema": "alter schema x ",
+		"session": "alter session ", "drop": "drop table a ", "create": "create table ", "into": "into a.",
+		"tags": "", "chain": "into.", "renamed": "rename.",
+	} {
+		source := "alter table x " + strings.Repeat(unit, (256<<10)/max(len(unit), 1))
+		if name == "tags" {
+			var tags strings.Builder
+			for n := range 30_000 {
+				fmt.Fprintf(&tags, "$a%d$ ", n)
+			}
+			source = tags.String() + strings.Repeat(" ", 100_000)
+		}
+		files[name+".sql"] = &fstest.MapFile{Data: []byte(source)}
+	}
+	start := time.Now()
+	if _, err := codeintel.Build(context.Background(), files); err != nil {
+		t.Fatal(err)
+	}
+	if elapsed := time.Since(start); elapsed > 20*time.Second {
+		t.Fatalf("resolution took %s", elapsed)
+	}
+}

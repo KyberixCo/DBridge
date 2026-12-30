@@ -2,6 +2,9 @@ package codeintel
 
 import "strings"
 
+// maxSQLUnclosedTags stops searching for closers, which keeps lexing linear.
+const maxSQLUnclosedTags = 16
+
 // sqlToken kinds. Strings keep their unescaped content so that dynamic SQL
 // can be inspected.
 type sqlKind uint8
@@ -17,6 +20,7 @@ type sqlToken struct {
 	kind      sqlKind
 	text      string // Source text; the content for strings.
 	line, col int
+	dollar    bool // A dollar-quoted string.
 }
 
 // word reports whether the token is the unquoted keyword, given in lower case.
@@ -33,7 +37,9 @@ func sqlNameByte(c byte) bool {
 // sqlLex tokenizes one source in linear time. doubtful reports a construct
 // whose meaning depends on the dialect or client, so strings or comments may
 // have been delimited differently than here.
-func sqlLex(s string) (tokens []sqlToken, doubtful bool) {
+// hidden returns the `--` comments without a following space, which MySQL runs
+// as operators.
+func sqlLex(s string) (tokens []sqlToken, doubtful bool, hidden []string) {
 	line, lineStart := 1, 0
 	i := 0
 	// advance moves to end, keeping the line count.
@@ -45,7 +51,7 @@ func sqlLex(s string) (tokens []sqlToken, doubtful bool) {
 		}
 	}
 	emit := func(kind sqlKind, text string, end int) {
-		tokens = append(tokens, sqlToken{kind, text, line, i - lineStart + 1})
+		tokens = append(tokens, sqlToken{kind: kind, text: text, line: line, col: i - lineStart + 1})
 		advance(end)
 	}
 	// delimited returns the end of a literal closed by c, which doubling escapes.
@@ -83,6 +89,9 @@ func sqlLex(s string) (tokens []sqlToken, doubtful bool) {
 			if end < 0 {
 				end = len(s) - i
 			}
+			if body := strings.TrimLeft(s[i:i+end], "-"); body != "" && !strings.ContainsRune(" \t\r", rune(body[0])) {
+				hidden = append(hidden, body)
+			}
 			advance(i + end)
 		case c == '/' && next == '*':
 			if i+2 < len(s) && (s[i+2] == '!' || s[i+2] == '+') {
@@ -113,7 +122,7 @@ func sqlLex(s string) (tokens []sqlToken, doubtful bool) {
 			for j < len(s) && j-i < 64 && sqlNameByte(s[j]) {
 				j++
 			}
-			if j >= len(s) || s[j] != '$' || (j > i+1 && s[i+1] >= '0' && s[i+1] <= '9') || unclosed[s[i:j+1]] {
+			if j >= len(s) || s[j] != '$' || (j > i+1 && s[i+1] >= '0' && s[i+1] <= '9') || unclosed[s[i:j+1]] || len(unclosed) >= maxSQLUnclosedTags {
 				emit(sqlPunct, "$", i+1)
 				break
 			}
@@ -125,6 +134,7 @@ func sqlLex(s string) (tokens []sqlToken, doubtful bool) {
 				break
 			}
 			emit(sqlString, s[j+1:j+1+end], j+1+end+len(tag))
+			tokens[len(tokens)-1].dollar = true
 		case (c == 'q' || c == 'Q') && next == '\'' && i+2 < len(s):
 			closer := s[i+2]
 			if k := strings.IndexByte("[({<", closer); k >= 0 {
@@ -150,7 +160,7 @@ func sqlLex(s string) (tokens []sqlToken, doubtful bool) {
 			emit(sqlPunct, s[i:i+1], i+1)
 		}
 	}
-	return tokens, doubtful
+	return tokens, doubtful, hidden
 }
 
 // sqlBracketName distinguishes a bracketed identifier from a subscript.

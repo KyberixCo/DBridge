@@ -13,9 +13,13 @@ import (
 
 const (
 	maxSQLNameParts = 3
+	maxSQLChain     = 8
 	maxSQLDynamic   = 3   // Nesting of SQL inside literals that is inspected.
 	maxSQLColumns   = 512 // Tokens of a column list before `AS (`.
 )
+
+// sqlPostgresKind marks an Oracle-routed file that was read as PostgreSQL.
+const sqlPostgresKind = "sql-postgres"
 
 type sqlOccurrence struct {
 	at  sqlPosition
@@ -69,6 +73,7 @@ type sqlDecl struct {
 	name      sqlName
 	at        sqlPosition
 	temporary bool
+	dependent bool // A CASCADE elsewhere may drop it.
 	usable    bool // A plain table, view or function outside doubtful files.
 }
 
@@ -86,7 +91,9 @@ type sqlUse struct {
 type sqlCatalog struct {
 	relations, routines map[string]*sqlGroup
 	uses                map[sqlPosition]sqlUse
-	off                 bool // Some statement could concern any name.
+	oracle, postgres    map[string]bool // Files by routing and parser.
+	cascaded            bool            // Some drop also removes dependents.
+	off                 bool            // Some statement could concern any name.
 }
 
 func (c *sqlCatalog) group(routine bool, name string) *sqlGroup {
@@ -113,7 +120,7 @@ func (c *sqlCatalog) declare(routine bool, decl sqlDecl) {
 }
 
 func isSQLSource(name string) bool {
-	switch path.Ext(name) {
+	switch strings.ToLower(path.Ext(name)) {
 	case ".sql", ".plsql", ".pls", ".pks", ".pkb", ".prc", ".fnc", ".trg":
 		return true
 	}
@@ -125,29 +132,36 @@ type sqlFile struct {
 	catalog *sqlCatalog
 	path    string
 	// shifted: names depend on the session or the delimiting is doubtful.
-	// Oracle sources only contribute declarations.
-	shifted, oracle bool
-	declared        []sqlDecl
-	routines        []bool // Parallel to declared.
-	uses            []sqlOccurrence
+	// removing: the text may not run, so it only removes names.
+	shifted, removing bool
+	declared          []sqlDecl
+	routines          []bool // Parallel to declared.
+	uses              []sqlOccurrence
 }
 
 func (c *sqlCatalog) add(name string, content []byte) {
-	f := &sqlFile{catalog: c, path: name, oracle: path.Ext(name) != ".sql" || oracleSQLPrefix(content)}
+	f := &sqlFile{catalog: c, path: name}
+	if strings.ToLower(path.Ext(name)) != ".sql" || oracleSQLPrefix(content) {
+		if c.oracle == nil {
+			c.oracle = make(map[string]bool)
+		}
+		c.oracle[name] = true
+	}
 	source := string(content)
-	tokens, doubtful := sqlLex(source)
+	tokens, doubtful, hidden := sqlLex(source)
 	f.shifted = doubtful
 	f.read(tokens, 0)
 	if doubtful {
 		// Read again ignoring every delimiter, so nothing stays hidden.
-		flat, _ := sqlLex(strings.NewReplacer("'", " ", "\"", " ", "`", " ", "#", " ", "\\", " ", "/*", " ", "*/", " ", "$", " ").Replace(source))
+		flat, _, _ := sqlLex(strings.NewReplacer("'", " ", "\"", " ", "`", " ", "#", " ", "\\", " ", "/*", " ", "*/", " ", "$", " ").Replace(source))
 		f.read(flat, maxSQLDynamic)
 	}
+	f.comments(hidden)
 	for i, decl := range f.declared {
-		decl.usable = decl.usable && !f.shifted && !f.oracle
+		decl.usable = decl.usable && !f.shifted
 		c.declare(f.routines[i], decl)
 	}
-	if f.shifted || f.oracle {
+	if f.shifted {
 		return
 	}
 	if c.uses == nil {
@@ -156,6 +170,17 @@ func (c *sqlCatalog) add(name string, content []byte) {
 	for _, occurrence := range f.uses {
 		c.uses[occurrence.at] = occurrence.use
 	}
+}
+
+// comments applies the removals that commented text would make if it ran.
+func (f *sqlFile) comments(hidden []string) {
+	shifted := f.shifted
+	f.removing = true
+	for _, comment := range hidden {
+		tokens, _, _ := sqlLex(comment)
+		f.read(tokens, 1)
+	}
+	f.removing, f.shifted = false, shifted
 }
 
 // read splits tokens into statements. depth is positive for SQL held in a
@@ -175,6 +200,10 @@ func (f *sqlFile) read(tokens []sqlToken, depth int) {
 func sqlChain(tokens []sqlToken, i int) (sqlName, int) {
 	var name sqlName
 	for i < len(tokens) && (tokens[i].kind == sqlWord || tokens[i].kind == sqlQuoted) {
+		// Longer chains name nothing; bounding them keeps reading linear.
+		if len(name) == maxSQLChain {
+			break
+		}
 		name = append(name, sqlPart{tokens[i].text, tokens[i].kind == sqlQuoted})
 		i++
 		if i+1 >= len(tokens) || !tokens[i].punct(".") {
@@ -194,10 +223,13 @@ func sqlSkip(tokens []sqlToken, i int, words ...string) int {
 
 func (f *sqlFile) statement(tokens []sqlToken, depth int) {
 	aliases := map[string]bool{}
+	declared := len(f.declared)
+	drops, cascades, child := false, false, false
 	var uses []sqlOccurrence
 	var parens []bool // Whether each open parenthesis holds a query.
 	functions := 0    // Open parentheses that do not.
 	queried := false
+	formats := false // Builds text with CONCAT or FORMAT.
 	// The sources of these statements are roles, streams or cursors.
 	foreign := len(tokens) > 0 && slices.ContainsFunc([]string{"grant", "revoke", "copy", "fetch", "move", "show"}, tokens[0].word)
 	for i, t := range tokens {
@@ -225,6 +257,12 @@ func (f *sqlFile) statement(tokens []sqlToken, depth int) {
 			}
 		case t.kind == sqlString || (t.kind == sqlQuoted && strings.ContainsAny(t.text, " \n\t")):
 			f.literal(t, depth)
+			// A removal completed at run time could name anything.
+			concatenated := next.punct("|") || next.punct("+") || previous.punct("+") || previous.punct("|") ||
+				(previous.punct("(") || previous.punct(",")) && (next.punct(",") || next.punct(")")) && formats
+			if t.kind == sqlString && sqlRemoves(t.text) && (concatenated || strings.ContainsAny(t.text, "%{")) {
+				f.catalog.off = true
+			}
 		}
 		if t.kind == sqlString {
 			if strings.Contains(strings.ToLower(t.text), "search_path") {
@@ -235,7 +273,11 @@ func (f *sqlFile) statement(tokens []sqlToken, depth int) {
 		if t.kind == sqlPunct {
 			continue
 		}
+		formats = formats || t.word("concat") || t.word("concat_ws") || t.word("format")
 		f.effect(tokens, i, depth)
+		drops = drops || t.word("drop")
+		cascades = cascades || t.word("cascade") && !previous.word("delete") && !previous.word("update")
+		child = child || t.word("inherits") || t.word("partition") && next.word("of")
 		queried = queried || t.word("select") || t.word("delete")
 		if depth > 0 {
 			continue
@@ -276,6 +318,10 @@ func (f *sqlFile) statement(tokens []sqlToken, depth int) {
 			uses = append(uses, sqlOccurrence{at, sqlUse{name, false}})
 		}
 	}
+	f.catalog.cascaded = f.catalog.cascaded || drops && cascades
+	for n := declared; child && n < len(f.declared); n++ {
+		f.declared[n].dependent = true
+	}
 	for _, p := range uses {
 		if len(p.use.name) == 1 && aliases[p.use.name.last()] {
 			continue
@@ -311,7 +357,10 @@ func (f *sqlFile) literal(t sqlToken, depth int) {
 	if depth >= maxSQLDynamic {
 		return
 	}
-	tokens, doubtful := sqlLex(text)
+	tokens, doubtful, hidden := sqlLex(text)
+	if !f.removing {
+		f.comments(hidden)
+	}
 	// Doubt inside a literal matters only if it may hide a statement.
 	lower := strings.ToLower(text)
 	if doubtful && (strings.Contains(lower, "create") || strings.Contains(lower, "drop") || strings.Contains(lower, "rename")) {
@@ -368,16 +417,58 @@ func (f *sqlFile) effect(tokens []sqlToken, i, depth int) {
 		f.alter(tokens, i)
 	case "rename":
 		if next.word("table") {
-			for _, token := range tokens[i+2:] {
+			for _, token := range tokens[i+2 : sqlSegment(tokens, i+2)] {
 				if token.kind == sqlWord || token.kind == sqlQuoted {
 					f.remove(sqlName{{token.text, token.kind == sqlQuoted}})
 				}
+			}
+			return
+		}
+		// Oracle renames a relation without saying TABLE.
+		if name, end := sqlChain(tokens, i+1); len(name) > 0 && end < len(tokens) && tokens[end].word("to") {
+			f.remove(name)
+			if renamed, _ := sqlChain(tokens, end+1); len(renamed) > 0 {
+				f.remove(renamed)
 			}
 		}
 	}
 }
 
+// sqlObjectKinds follow the ALTER that starts another statement.
+var sqlObjectKinds = []string{"table", "view", "function", "procedure", "synonym", "routine", "sequence",
+	"schema", "database", "session", "materialized", "foreign"}
+
+// sqlSegment ends the clauses starting at i where another ALTER or RENAME
+// TABLE begins, so statements without separators are read once.
+func sqlSegment(tokens []sqlToken, i int) int {
+	for ; i+1 < len(tokens); i++ {
+		if tokens[i].word("alter") && slices.ContainsFunc(sqlObjectKinds, tokens[i+1].word) ||
+			tokens[i].word("rename") && tokens[i+1].word("table") {
+			return i
+		}
+	}
+	return len(tokens)
+}
+
+// sqlRemoves reports text that starts by removing or renaming an object.
+func sqlRemoves(text string) bool {
+	words := strings.Fields(strings.ToLower(text[:min(len(text), 256)]))
+	if len(words) == 0 {
+		return false
+	}
+	switch words[0] {
+	case "rename":
+		return true
+	case "drop", "alter":
+		return len(words) > 1 && slices.Contains(sqlObjectKinds, words[1])
+	}
+	return false
+}
+
 func (f *sqlFile) declare(routine bool, decl sqlDecl) {
+	if f.removing {
+		return
+	}
 	f.declared = append(f.declared, decl)
 	f.routines = append(f.routines, routine)
 }
@@ -431,9 +522,14 @@ func (f *sqlFile) create(tokens []sqlToken, i, depth int) {
 		return
 	}
 	routine := kind == "function" || kind == "procedure" || kind == "aggregate"
+	if len(name) > 1 {
+		schema := sqlFold(name[len(name)-2])
+		temporary = temporary || schema == "temp" || strings.HasPrefix(schema, "pg_temp") || sqlFold(name[0]) == "tempdb"
+	}
 	f.declare(routine, sqlDecl{
 		name: name, at: sqlPosition{f.path, tokens[at].line, tokens[at].col}, temporary: temporary,
-		usable: depth == 0 && plain && len(name) <= maxSQLNameParts && (kind == "table" || kind == "view" || kind == "function"),
+		dependent: kind != "table",
+		usable:    depth == 0 && plain && len(name) <= maxSQLNameParts && (kind == "table" || kind == "view" || kind == "function"),
 	})
 }
 
@@ -446,6 +542,10 @@ func (f *sqlFile) drop(tokens []sqlToken, i, depth int) {
 	case "schema", "database", "owned":
 		f.catalog.off = true
 		return
+	case "user":
+		// With CASCADE, Oracle drops everything the user owns.
+		f.catalog.off = f.catalog.off || slices.ContainsFunc(tokens[j+1:min(j+6, len(tokens))], func(t sqlToken) bool { return t.word("cascade") })
+		return
 	case "table", "view", "function", "procedure", "synonym", "aggregate", "routine", "sequence":
 	default:
 		return
@@ -456,14 +556,16 @@ func (f *sqlFile) drop(tokens []sqlToken, i, depth int) {
 	for ; j < len(tokens) && !tokens[j].word("create") && !tokens[j].word("drop"); j++ {
 		if tokens[j].punct("%") {
 			f.shifted = true
+			f.catalog.off = f.catalog.off || depth > 0
 		}
 		if t := tokens[j]; t.kind == sqlWord || t.kind == sqlQuoted {
 			f.remove(sqlName{{t.text, t.kind == sqlQuoted}})
 			found = true
 		}
 	}
-	if !found && depth > 0 {
-		f.shifted = true
+	// The name is added when the text runs.
+	if depth > 0 && (!found || tokens[len(tokens)-1].punct(".")) {
+		f.catalog.off = true
 	}
 }
 
@@ -476,7 +578,17 @@ func (f *sqlFile) alter(tokens []sqlToken, i int) {
 	switch kind {
 	case "schema", "database":
 		f.shifted = true
-		f.catalog.off = f.catalog.off || slices.ContainsFunc(tokens[j:], func(t sqlToken) bool { return t.word("rename") })
+		moved := false
+		for _, t := range tokens[j+1 : sqlSegment(tokens, j+1)] {
+			switch {
+			case t.word("rename"):
+				f.catalog.off = true
+			case t.word("transfer"):
+				moved = true
+			case moved && (t.kind == sqlWord || t.kind == sqlQuoted):
+				f.remove(sqlName{{t.text, t.kind == sqlQuoted}})
+			}
+		}
 		return
 	case "session":
 		f.shifted = true
@@ -487,8 +599,9 @@ func (f *sqlFile) alter(tokens []sqlToken, i int) {
 	}
 	j = sqlSkip(tokens, j+1, "if", "exists", "only")
 	name, end := sqlChain(tokens, j)
-	rest := tokens[min(end, len(tokens)):]
-	changed, renamedTo := false, sqlName(nil)
+	end = min(end, len(tokens))
+	rest := tokens[end:sqlSegment(tokens, end)]
+	changed, swapped, renamedTo := false, false, sqlName(nil)
 	for k, t := range rest {
 		switch {
 		case t.word("rename"):
@@ -502,8 +615,8 @@ func (f *sqlFile) alter(tokens []sqlToken, i int) {
 				to++
 			}
 			renamedTo, _ = sqlChain(rest, to)
-		case t.word("swap") || t.word("exchange"):
-			changed = true
+		case !swapped && (t.word("swap") || t.word("exchange")):
+			changed, swapped = true, true
 			for _, other := range rest[k+1:] {
 				if other.kind == sqlWord || other.kind == sqlQuoted {
 					f.remove(sqlName{{other.text, other.kind == sqlQuoted}})
@@ -555,7 +668,7 @@ func (c *sqlCatalog) resolve(at sqlPosition, use sqlUse) (sqlDecl, bool) {
 		candidate = matches[0]
 	}
 	decl := group.decls[candidate]
-	if !decl.usable || !sqlSame(use.name, decl.name) {
+	if !decl.usable || c.cascaded && decl.dependent || !sqlSame(use.name, decl.name) {
 		return sqlDecl{}, false
 	}
 	if decl.temporary && (decl.at.path != at.path || at.line < decl.at.line || at.line == decl.at.line && at.column < decl.at.column) {
@@ -578,7 +691,9 @@ func (i *Index) resolveSQL(ctx context.Context) error {
 		ref := &i.references[n]
 		at := sqlPosition{ref.Path, ref.Line, ref.Column}
 		use, ok := i.sql.uses[at]
-		if !ok || use.routine != (ref.Kind == "call") || path.Ext(ref.Path) != ".sql" {
+		// An Oracle-routed file has occurrences only if PostgreSQL took it.
+		if !ok || use.routine != (ref.Kind == "call") || path.Ext(ref.Path) != ".sql" ||
+			i.sql.oracle[ref.Path] && !i.sql.postgres[ref.Path] {
 			continue
 		}
 		decl, ok := i.sql.resolve(at, use)
@@ -595,7 +710,7 @@ func (i *Index) resolveSQL(ctx context.Context) error {
 // sqlFunctionSymbols reports the functions a parsed .sql file creates, which
 // the tree extraction does not.
 func sqlFunctionSymbols(name string, source []byte) []Symbol {
-	tokens, _ := sqlLex(string(source))
+	tokens, _, _ := sqlLex(string(source))
 	var symbols []Symbol
 	for i, t := range tokens {
 		if !t.word("create") {
@@ -659,6 +774,23 @@ func sqlWords(list string) map[string]bool {
 		words[word] = true
 	}
 	return words
+}
+
+// sqlPostgres reports a dollar-quoted body after AS or a PostgreSQL LANGUAGE,
+// neither of which PL/SQL writes.
+func sqlPostgres(source []byte) bool {
+	tokens, _, _ := sqlLex(string(source))
+	for i := 1; i < len(tokens); i++ {
+		t, previous := tokens[i], tokens[i-1]
+		if t.dollar && previous.word("as") {
+			return true
+		}
+		language := strings.Trim(strings.ToLower(t.text), "'")
+		if previous.word("language") && (language == "sql" || language == "plpgsql") {
+			return true
+		}
+	}
+	return false
 }
 
 // oracleSQLPrefix only routes obvious procedural .sql scripts. The SQL and

@@ -340,11 +340,15 @@ are exact, and both sides must be quoted alike. A qualified name matches only
 the same qualifiers; an unqualified name needs one declaration in any schema.
 These stay unresolved:
 
+- views, functions and inherited or partition tables once any statement drops
+  with `CASCADE`; temporary schemas (`temp`, `pg_temp`, `tempdb`) count as
+  temporary;
 - more than one declaration of the name, including `OR REPLACE`, materialized or
   virtual tables, synonyms, `SELECT INTO`, procedures and SQL held in literals;
   a qualified name also when an unqualified declaration shares it;
 - names that any file drops, renames or redefines with `ALTER`; `DROP SCHEMA`,
-  `DROP DATABASE`, `sp_rename`, or an omitted SQL file (too large or not a
+  `DROP DATABASE`, `DROP USER ... CASCADE`, `sp_rename`, a dynamic `DROP`,
+  `ALTER` or `RENAME` whose text is concatenated or formatted, or an omitted SQL file (too large or not a
   regular file) disables every SQL destination;
 - CTE and alias names in the same statement, temporary objects from another file
   or used before their declaration, database links and built-in function names;
@@ -357,8 +361,12 @@ These stay unresolved:
 
 The SQL grammar records only some `FROM` sources (joins and many subqueries are
 missing) and rejects some statements; only recorded occurrences get destinations.
-A computed name disables only its own file, so objects that dynamic SQL creates
-elsewhere are unknown, as are those created by non-SQL sources.
+A computed name in a `CREATE` disables only its own file, so objects that dynamic
+SQL creates elsewhere are unknown, as are those created by non-SQL sources.
+Dynamic SQL built in variables before it is executed is not followed. Drops and
+renames written after `--` without a space count, because MySQL may run them.
+A `.sql` file starting like a PL/SQL unit that the Oracle parser rejects is read
+as PostgreSQL when it has `AS $$` or `LANGUAGE sql|plpgsql`.
 
 Unresolved references retain their source location and have no `target`.
 Queries use exact, case-sensitive spelling. The index retains no source text.

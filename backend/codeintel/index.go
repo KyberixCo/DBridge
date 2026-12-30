@@ -166,7 +166,10 @@ func build(ctx context.Context, repository fs.FS, parserFor func(string) extract
 			index.sql.off = true
 		}
 		parse := parserFor(name)
-		if parse == nil || !entry.Type().IsRegular() || strings.HasPrefix(entry.Name(), ".") {
+		// An SQL file with no parser, such as one ending in .SQL, still
+		// declares and removes names.
+		unparsed := parse == nil && isSQLSource(name)
+		if (parse == nil && !unparsed) || !entry.Type().IsRegular() || strings.HasPrefix(entry.Name(), ".") {
 			return nil
 		}
 		content, err := readSource(repository, name)
@@ -192,6 +195,9 @@ func build(ctx context.Context, repository fs.FS, parserFor func(string) extract
 			} else {
 				index.sql.add(name, content)
 			}
+		}
+		if unparsed {
+			return nil
 		}
 		if len(content) > maxFileBytes {
 			if path.Ext(name) == ".go" {
@@ -241,6 +247,13 @@ func build(ctx context.Context, repository fs.FS, parserFor func(string) extract
 					index.shModules = make(map[string]*shModule)
 				}
 				index.shModules[name] = ref.shModule
+				continue
+			}
+			if ref.Kind == sqlPostgresKind {
+				if index.sql.postgres == nil {
+					index.sql.postgres = make(map[string]bool)
+				}
+				index.sql.postgres[name] = true
 				continue
 			}
 			if ref.Kind == psModuleKind {

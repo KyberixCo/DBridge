@@ -4,6 +4,7 @@ package codeintel
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"time"
 
@@ -203,12 +204,23 @@ func oracleCall(node antlr.Tree) (antlr.ParserRuleContext, string) {
 }
 
 func extractSQL(path string, source []byte) ([]Symbol, []Reference, error) {
+	var rejected error
 	if oracleSQLPrefix(source) {
-		return extractOracle(path, source)
+		symbols, refs, err := extractOracle(path, source)
+		if !errors.Is(err, errParserSyntax) || !sqlPostgres(source) {
+			return symbols, refs, err
+		}
+		rejected = err
 	}
 	symbols, refs, err := extractTree(path, source, treeSQL)
-	if err == nil {
+	switch {
+	case err == nil:
 		symbols = append(symbols, sqlFunctionSymbols(path, source)...)
+		if rejected != nil {
+			refs = append(refs, Reference{Kind: sqlPostgresKind})
+		}
+	case rejected != nil && !errors.Is(err, errParserLimit):
+		return nil, nil, rejected
 	}
 	return symbols, refs, err
 }
