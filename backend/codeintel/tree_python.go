@@ -63,6 +63,7 @@ type pyWalk struct {
 	writes    []pyWrite
 	narrowed  []pyName // Receivers a runtime test may refine.
 	nonlocals []pyName
+	aliases   map[string]pySetter // Names assigned from setattr and its kin.
 }
 
 // pyAnalyze records the bindings of a module and what each call may denote,
@@ -165,6 +166,10 @@ func (w *pyWalk) use(call pyCall) *pyUse {
 		if b = w.module.bindings[head]; b == nil || w.globaled[head] {
 			return nil
 		}
+		// Until the module rebinds it, a builtin name means the builtin.
+		if pyBuiltins[head] && b.end > call.start {
+			return nil
+		}
 	}
 	if !b.ok || b.end > limit {
 		return nil
@@ -230,6 +235,7 @@ func (w *pyWalk) visit(f pyFrame) {
 		next.decorated, next.wrapper = true, w.wrapper(n)
 	case "lambda":
 		scope := pyChild(s, pyExpressionScope)
+		scope.lambda = true
 		parameters := w.field(n, "parameters")
 		if parameters != nil {
 			w.parameters(parameters, scope, s, n.StartByte())
@@ -277,20 +283,20 @@ func (w *pyWalk) visit(f pyFrame) {
 		w.comparison(n, s)
 	case "named_expression":
 		scope := s
-		for scope.kind == pyExpressionScope {
+		for scope.kind == pyExpressionScope && !scope.lambda {
 			scope = scope.parent
 		}
 		w.targets(w.field(n, "name"), scope, other)
 	case "as_pattern":
 		alias := w.field(n, "alias")
-		if count := n.NamedChildCount(); alias == nil && count > 1 {
-			alias = n.NamedChild(count - 1)
+		if children := w.named(n); alias == nil && len(children) > 1 {
+			alias = children[len(children)-1]
 		}
 		w.targets(alias, s, other)
 	case "delete_statement", "type_alias_statement":
 		// `type(x).name = v` parses as a type alias.
-		for i := 0; i < n.NamedChildCount(); i++ {
-			w.targets(n.NamedChild(i), s, other)
+		for _, child := range w.named(n) {
+			w.targets(child, s, other)
 			if w.kind(n) == "type_alias_statement" {
 				break
 			}
@@ -356,7 +362,7 @@ func (w *pyWalk) parameters(n *ts.Node, scope, outer *pyScope, start uint32) {
 			p = w.field(p, "name")
 		case "typed_parameter":
 			written := w.annotation(w.field(p, "type"), outer, start)
-			p = p.NamedChild(0)
+			p = w.first(p)
 			if written != nil && w.kind(p) == "identifier" {
 				b = pyBinding{kind: pyTyped, ok: true, typed: written}
 			}
@@ -465,48 +471,27 @@ func (w *pyWalk) imports(n *ts.Node, f pyFrame) {
 	}
 }
 
-// call records a call and the patching done through setattr and patch.object.
+// call records a call and the patching it may do.
 func (w *pyWalk) call(n *ts.Node, s *pyScope) {
 	function := w.field(n, "function")
 	written := w.qualified(function, 0)
-	member := written
-	if w.kind(function) == "attribute" {
-		member = w.identifier(w.field(function, "attribute"))
-	}
 	if written != "" {
 		w.calls = append(w.calls, pyCall{scope: s, chain: strings.Split(written, "."), start: n.StartByte(), at: w.location(function)})
 	}
-	if written == "isinstance" || written == "issubclass" {
-		if arguments := w.field(n, "arguments"); arguments != nil && arguments.NamedChildCount() > 0 {
-			w.narrow(arguments.NamedChild(0), s)
-		}
+	arguments := w.named(w.field(n, "arguments"))
+	if (written == "isinstance" || written == "issubclass") && len(arguments) > 0 {
+		w.narrow(arguments[0], s)
 	}
-	if member != "setattr" && member != "delattr" && written != "patch.object" && written != "mock.patch.object" {
+	if written == "patch.object" || written == "mock.patch.object" {
+		w.patch(s, nil, arguments)
 		return
 	}
-	arguments := w.field(n, "arguments")
-	if arguments == nil || arguments.NamedChildCount() == 0 {
-		return
+	setter, ok := w.aliases[written]
+	if !ok {
+		setter, ok = w.setter(function)
 	}
-	receiver := arguments.NamedChild(0)
-	if target, ok := w.literal(receiver); ok {
-		w.facts.patch(target[strings.LastIndexByte(target, '.')+1:])
-		return
-	}
-	object := w.qualified(receiver, 0)
-	if arguments.NamedChildCount() < 2 {
-		return
-	}
-	name, literal := w.literal(arguments.NamedChild(1))
-	if object == "self" || object == "cls" {
-		w.writes = append(w.writes, pyWrite{scope: s, receiver: object, member: name, dynamic: !literal})
-		return
-	}
-	w.narrow(receiver, s)
-	if literal {
-		w.facts.patch(name)
-	} else if object != "" {
-		w.patching = append(w.patching, pyCall{scope: s, chain: strings.Split(object, "."), start: math.MaxUint32})
+	if ok {
+		w.patch(s, setter.object, setter.arguments(arguments))
 	}
 }
 

@@ -29,6 +29,30 @@ func (c *pyClass) symbol() *Symbol {
 	return &Symbol{Location: c.loc, Name: c.name, Kind: "class", Language: "python"}
 }
 
+// pyBuiltins are the names of the builtins module that a module may rebind.
+var pyBuiltins = func() map[string]bool {
+	names := map[string]bool{}
+	for _, name := range strings.Fields(`abs aiter all anext any ascii bin bool breakpoint bytearray bytes callable chr
+		classmethod compile complex delattr dict dir divmod enumerate eval exec filter float format frozenset getattr
+		globals hasattr hash help hex id input int isinstance issubclass iter len list locals map max memoryview min
+		next object oct open ord pow print property range repr reversed round set setattr slice sorted staticmethod
+		str sum super tuple type vars zip __import__ ArithmeticError AssertionError AttributeError BaseException
+		BaseExceptionGroup BlockingIOError BrokenPipeError BufferError BytesWarning ChildProcessError
+		ConnectionAbortedError ConnectionError ConnectionRefusedError ConnectionResetError DeprecationWarning EOFError
+		Ellipsis EncodingWarning EnvironmentError Exception ExceptionGroup False FileExistsError FileNotFoundError
+		FloatingPointError FutureWarning GeneratorExit IOError ImportError ImportWarning IndentationError IndexError
+		InterruptedError IsADirectoryError KeyError KeyboardInterrupt LookupError MemoryError ModuleNotFoundError
+		NameError None NotADirectoryError NotImplemented NotImplementedError OSError OverflowError
+		PendingDeprecationWarning PermissionError ProcessLookupError PythonFinalizationError RecursionError
+		ReferenceError ResourceWarning RuntimeError RuntimeWarning StopAsyncIteration StopIteration SyntaxError
+		SyntaxWarning SystemError SystemExit TabError TimeoutError True TypeError UnboundLocalError
+		UnicodeDecodeError UnicodeEncodeError UnicodeError UnicodeTranslateError UnicodeWarning UserWarning
+		ValueError Warning ZeroDivisionError`) {
+		names[name] = true
+	}
+	return names
+}()
+
 // pyPlainBases are builtin bases that add no behavior to attribute lookup or
 // construction.
 var pyPlainBases = func() map[string]bool {
@@ -63,7 +87,7 @@ func (s *pySnapshot) classTraits(c *pyClass) *pyTraits {
 	if c.opaque {
 		return t
 	}
-	full := pyTraits{known: true, construct: !c.constructs,
+	full := pyTraits{known: true, construct: !c.constructs && !c.patched["__new__"],
 		methods:    !c.intercepts && !c.dynamic && !s.patchedClasses[c],
 		subclasses: !c.hooksSubclasses, ancestors: []*pyClass{c}}
 	seen := map[*pyClass]bool{c: true}
@@ -112,6 +136,12 @@ func (s *pySnapshot) method(c *pyClass, name string) *Symbol {
 	return &Symbol{Location: loc, Name: name, Kind: "function", Language: "python"}
 }
 
+// constructs reports whether calling c is known to return one of its
+// instances. An assigned __new__ cannot be traced to its class.
+func (s *pySnapshot) constructs(c *pyClass) bool {
+	return !s.patched["__new__"] && s.classTraits(c).construct
+}
+
 // destination is the declaration a use reaches, if it is proven.
 func (s *pySnapshot) destination(file string, use *pyUse) *Symbol {
 	if use.variable != "" && s.patched[use.variable] {
@@ -124,11 +154,11 @@ func (s *pySnapshot) destination(file string, use *pyUse) *Symbol {
 			return value.class.symbol()
 		}
 	case use.member != "":
-		if value.class != nil && (!use.constructed || s.classTraits(value.class).construct) {
+		if value.class != nil && (!use.constructed || s.constructs(value.class)) {
 			return s.method(value.class, use.member)
 		}
 	case value.class != nil:
-		if s.classTraits(value.class).construct {
+		if s.constructs(value.class) {
 			return value.class.symbol()
 		}
 	default:

@@ -88,6 +88,13 @@ relative path, 1-based line and byte column, name, language and kind.
   destinations from it or into it; nor does an import reach into a module that
   defines `__getattr__`. `sys.path` changes, packaging path configuration and
   patching done at run time by other means are not detected.
+  `__setattr__`, `__delattr__` and names assigned from them or from `setattr`
+  patch like `setattr`. Assigning any `__new__` anywhere leaves every `C()`
+  unresolved. A builtin name that the module defines or imports after the
+  calling code has no destination. Helpers that receive the object or the name
+  as parameters, such as `def inst(o, n): setattr(o, n, g)`, and `setattr`
+  passed as a value are **not** followed: a destination can be reported for an
+  attribute they replace.
 - **Java:** exact non-static imports of indexed top-level types and
   no-argument, unqualified or `this` calls to a unique private method in
   the same top-level class, when that class has no explicit superclass

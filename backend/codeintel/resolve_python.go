@@ -50,6 +50,7 @@ const (
 
 type pyScope struct {
 	kind              pyScopeKind
+	lambda            bool // A walrus stays in a lambda but leaves a comprehension.
 	parent            *pyScope
 	depth             int
 	inClass           bool

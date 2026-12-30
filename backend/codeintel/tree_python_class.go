@@ -3,6 +3,7 @@
 package codeintel
 
 import (
+	"math"
 	"strings"
 
 	ts "github.com/odvcencio/gotreesitter"
@@ -20,6 +21,91 @@ type pyWrite struct {
 	scope            *pyScope
 	receiver, member string
 	dynamic          bool
+}
+
+// pySetter is setattr, delattr or their dunder forms.
+type pySetter struct {
+	object  *ts.Node // Object a dunder form is read from.
+	deletes bool
+	dunder  bool
+}
+
+func (w *pyWalk) setter(n *ts.Node) (pySetter, bool) {
+	name, object := w.identifier(n), (*ts.Node)(nil)
+	if w.kind(n) == "attribute" {
+		name, object = w.identifier(w.field(n, "attribute")), w.field(n, "object")
+	}
+	switch name {
+	case "setattr", "delattr":
+		return pySetter{deletes: name == "delattr"}, true
+	case "__setattr__", "__delattr__":
+		return pySetter{object: object, deletes: name == "__delattr__", dunder: true}, object != nil
+	}
+	return pySetter{}, false
+}
+
+// arguments returns those of a call as setattr takes them: the receiver first.
+// A nil receiver is the object the method is read from.
+func (p pySetter) arguments(written []*ts.Node) []*ts.Node {
+	want := 2
+	if p.deletes {
+		want = 1
+	}
+	if p.dunder && len(written) == want {
+		return append([]*ts.Node{nil}, written...)
+	}
+	return written
+}
+
+// patch records the attribute that arguments[1] names on arguments[0].
+func (w *pyWalk) patch(s *pyScope, object *ts.Node, arguments []*ts.Node) {
+	if len(arguments) < 2 {
+		return
+	}
+	receiver := arguments[0]
+	if receiver == nil {
+		receiver = object
+	}
+	if target, ok := w.literal(receiver); ok {
+		w.facts.patch(target[strings.LastIndexByte(target, '.')+1:])
+		return
+	}
+	written := w.qualified(receiver, 0)
+	if w.kind(receiver) == "call" && w.identifier(w.field(receiver, "function")) == "super" {
+		written = "self"
+	}
+	name, literal := w.literal(arguments[1])
+	if written == "self" || written == "cls" {
+		w.writes = append(w.writes, pyWrite{scope: s, receiver: written, member: name, dynamic: !literal})
+		return
+	}
+	w.narrow(receiver, s)
+	if literal {
+		w.facts.patch(name)
+	} else if written != "" {
+		w.patching = append(w.patching, pyCall{scope: s, chain: strings.Split(written, "."), start: math.MaxUint32})
+	}
+}
+
+// named returns the named children that are not comments.
+func (w *pyWalk) named(n *ts.Node) []*ts.Node {
+	if n == nil {
+		return nil
+	}
+	var out []*ts.Node
+	for i := 0; i < n.NamedChildCount(); i++ {
+		if child := n.NamedChild(i); w.kind(child) != "comment" {
+			out = append(out, child)
+		}
+	}
+	return out
+}
+
+func (w *pyWalk) first(n *ts.Node) *ts.Node {
+	if children := w.named(n); len(children) > 0 {
+		return children[0]
+	}
+	return nil
 }
 
 // definition binds a function or class and opens its scope.
@@ -72,7 +158,7 @@ func (w *pyWalk) wrapper(n *ts.Node) string {
 	for i := 0; i < n.NamedChildCount(); i++ {
 		if d := n.NamedChild(i); w.kind(d) == "decorator" {
 			decorators++
-			name = w.identifier(d.NamedChild(0))
+			name = w.identifier(w.first(d))
 		}
 	}
 	if decorators == 1 && (name == "staticmethod" || name == "classmethod" || name == "property") {
@@ -84,12 +170,12 @@ func (w *pyWalk) wrapper(n *ts.Node) string {
 // receiver marks the first parameter of a method. Attributes set through it
 // belong to the class; calls reach the class only through plain self or cls.
 func (w *pyWalk) receiver(parameters *ts.Node, scope *pyScope, class *pyClass, f pyFrame) {
-	if f.wrapper == "staticmethod" || parameters.NamedChildCount() == 0 {
+	if f.wrapper == "staticmethod" {
 		return
 	}
-	p := parameters.NamedChild(0)
+	p := w.first(parameters)
 	if w.kind(p) == "typed_parameter" {
-		p = p.NamedChild(0)
+		p = w.first(p)
 	}
 	name := w.identifier(p)
 	if b := scope.bindings[name]; b != nil {
@@ -121,8 +207,10 @@ func (w *pyWalk) class(n *ts.Node, scope *pyScope, name string, loc Location) *p
 
 // annotation records a plain or dotted type name as a type use.
 func (w *pyWalk) annotation(n *ts.Node, s *pyScope, start uint32) *pyCall {
-	if w.kind(n) == "type" && n.NamedChildCount() == 1 {
-		n = n.NamedChild(0)
+	if w.kind(n) == "type" {
+		if children := w.named(n); len(children) == 1 {
+			n = children[0]
+		}
 	}
 	written := ""
 	switch w.kind(n) {
@@ -156,6 +244,12 @@ func (w *pyWalk) assignment(n *ts.Node, f pyFrame) {
 			constructed = true
 		}
 	}
+	if setter, ok := w.setter(right); ok && w.kind(left) == "identifier" {
+		if w.aliases == nil {
+			w.aliases = make(map[string]pySetter)
+		}
+		w.aliases[w.identifier(left)] = setter
+	}
 	b := pyBinding{kind: pyOther}
 	if written != nil && w.kind(left) == "identifier" {
 		b = pyBinding{kind: pyTyped, ok: !f.conditional, end: n.EndByte(), typed: written, constructed: constructed}
@@ -175,9 +269,9 @@ func (w *pyWalk) comparison(n *ts.Node, s *pyScope) {
 	for i := 0; i < n.NamedChildCount(); i++ {
 		switch side := n.NamedChild(i); w.kind(side) {
 		case "call":
-			arguments := w.field(side, "arguments")
-			if w.identifier(w.field(side, "function")) == "type" && arguments != nil && arguments.NamedChildCount() == 1 {
-				w.narrow(arguments.NamedChild(0), s)
+			arguments := w.named(w.field(side, "arguments"))
+			if w.identifier(w.field(side, "function")) == "type" && len(arguments) == 1 {
+				w.narrow(arguments[0], s)
 			}
 		case "attribute":
 			if w.identifier(w.field(side, "attribute")) == "__class__" {
