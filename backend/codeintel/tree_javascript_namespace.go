@@ -73,7 +73,8 @@ func (t treeSource) jsUnshadowedNamespaces(root *ts.Node, candidates map[string]
 				return nil
 			}
 			if binding, ok := candidates[name]; ok && n.StartByte() != binding.nameOffset {
-				allowed := t.jsNamespaceReceiverRead(n, !commonJS) || (binding.exported != "" && t.jsNamedImportSource(n))
+				allowed := t.jsNamespaceReceiverRead(n, !commonJS) || (binding.exported != "" && t.jsNamedImportSource(n)) ||
+					(tsSourceFile(t.path) && t.tsHeritageRead(n))
 				if commonJS && binding.exported != "" {
 					allowed = t.jsDirectCallee(n)
 				}

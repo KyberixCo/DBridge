@@ -128,6 +128,29 @@ func (t treeSource) tsWrapped(n *ts.Node) *ts.Node {
 	return inner
 }
 
+// tsHeritageRead reports that n qualifies a type or a class base. Neither
+// declares nor assigns a value binding.
+func (t treeSource) tsHeritageRead(n *ts.Node) bool {
+	if t.kind(n.Parent()) == "nested_type_identifier" {
+		return true
+	}
+	for depth := 0; depth < 16; depth++ {
+		parent := n.Parent()
+		switch t.kind(parent) {
+		case "member_expression":
+			if !sameSpan(t.field(parent, "object"), n) {
+				return false
+			}
+			n = parent
+		case "extends_clause":
+			return true
+		default:
+			return false
+		}
+	}
+	return false
+}
+
 // jsBindingKind treats a TypeScript class name, which parses as a type
 // identifier, like the identifier that binds the value in JavaScript.
 func (t treeSource) jsBindingKind(n, parent *ts.Node) string {

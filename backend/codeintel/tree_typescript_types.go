@@ -21,6 +21,21 @@ type tsTypeFacts struct {
 	bindings     map[string][]*ts.Node // Occurrences that may bind or assign.
 	memberWrites map[string]bool
 	fieldWrites  map[string]bool
+
+	root     *ts.Node
+	narrowed map[tsNarrowing]bool
+	fields   map[*ts.Node]map[string]tsField // By class, built on first use.
+}
+
+// tsNarrowing is a receiver whose type a runtime test may refine in a region.
+type tsNarrowing struct {
+	region   *ts.Node
+	receiver string // "x", "this" or "this.field".
+}
+
+type tsField struct {
+	members int
+	name    string // Stated type name.
 }
 
 // tsTypedBinding is a variable whose static type the source states.
@@ -39,6 +54,7 @@ func (r *treeResolver) tsCollectTypes(root *ts.Node) *tsTypeFacts {
 		names: map[uint32]bool{}, uses: map[*ts.Node]tsUse{}, calls: map[uint32]tsUse{},
 		parent: map[*ts.Node]*ts.Node{}, bindings: map[string][]*ts.Node{},
 		memberWrites: map[string]bool{}, fieldWrites: map[string]bool{},
+		root: root, narrowed: map[tsNarrowing]bool{}, fields: map[*ts.Node]map[string]tsField{},
 	}
 	top := map[*ts.Node]bool{}
 	for i := 0; i < root.ChildCount(); i++ {
@@ -62,6 +78,7 @@ func (r *treeResolver) tsCollectTypes(root *ts.Node) *tsTypeFacts {
 		r.tsShadow(n, f, top)
 		r.tsBindingOccurrence(n, f)
 		r.tsWrite(n, f)
+		r.tsNarrow(n, f)
 	}
 	typed := map[string][]tsTypedBinding{}
 	for _, n := range nodes {
@@ -462,6 +479,12 @@ func (r *treeResolver) tsReceiverCall(n *ts.Node, f *tsTypeFacts, typed map[stri
 	object := r.field(callee, "object")
 	use := tsUse{kind: tsReceiverUse, method: method}
 	switch r.kind(object) {
+	case "this":
+		// The JavaScript rules read the enclosing class; only refuse here.
+		if f.tsIsNarrowed(r, n, "this") || r.tsDeclaresThis(r.jsClasses.thisMethods[n]) {
+			f.calls[n.StartByte()] = tsUse{kind: tsReceiverUse}
+		}
+		return
 	case "identifier":
 		name := r.identifier(object)
 		var found *tsTypedBinding
@@ -480,7 +503,7 @@ func (r *treeResolver) tsReceiverCall(n *ts.Node, f *tsTypeFacts, typed map[stri
 				occurrences++
 			}
 		}
-		if occurrences == 1 && !r.jsClasses.writes.has(name, method) {
+		if occurrences == 1 && !r.jsClasses.writes.has(name, method) && !f.tsIsNarrowed(r, n, name) {
 			use.name, use.value = found.name, found.value
 		}
 		if use.value {
@@ -497,8 +520,9 @@ func (r *treeResolver) tsReceiverCall(n *ts.Node, f *tsTypeFacts, typed map[stri
 		if enclosing == nil || r.jsMethodDomain(enclosing, r.jsClasses) != jsInstanceMethod {
 			return
 		}
-		if !f.fieldWrites[field] {
-			use.name = r.tsFieldType(r.jsClasses.parents[r.jsClasses.parents[enclosing]], field)
+		if !f.fieldWrites[field] && !r.tsDeclaresThis(enclosing) &&
+			!f.tsIsNarrowed(r, n, "this") && !f.tsIsNarrowed(r, n, "this."+field) {
+			use.name = r.tsFieldType(f, r.jsClasses.parents[r.jsClasses.parents[enclosing]], field)
 		}
 	default:
 		return
@@ -510,45 +534,121 @@ func (r *treeResolver) tsReceiverCall(n *ts.Node, f *tsTypeFacts, typed map[stri
 }
 
 // tsFieldType returns the stated type of the only member named field.
-func (r *treeResolver) tsFieldType(class *ts.Node, field string) string {
+func (r *treeResolver) tsFieldType(f *tsTypeFacts, class *ts.Node, field string) string {
+	fields, indexed := f.fields[class]
+	if !indexed {
+		fields = r.tsClassFields(class)
+		f.fields[class] = fields
+	}
+	if found := fields[field]; found.members == 1 {
+		return found.name
+	}
+	return ""
+}
+
+// tsClassFields reads the members of a class once.
+func (r *treeResolver) tsClassFields(class *ts.Node) map[string]tsField {
+	fields := map[string]tsField{}
+	add := func(name, typeName string) {
+		field := fields[name]
+		field.members++
+		if typeName != "" {
+			field.name = typeName
+		}
+		fields[name] = field
+	}
 	body := r.field(class, "body")
-	var members int
-	var found string
 	for i := 0; body != nil && i < body.ChildCount(); i++ {
 		item := body.Child(i)
 		switch r.kind(item) {
 		case "public_field_definition":
-			if r.identifier(r.field(item, "name")) != field {
-				continue
-			}
-			members++
+			var typeName string
 			if r.direct(item, "static") == nil && r.direct(item, "declare") == nil && r.direct(item, "?") == nil {
-				found = r.tsTypeName(r.field(item, "type"))
+				typeName = r.tsTypeName(r.field(item, "type"))
 			}
+			add(r.identifier(r.field(item, "name")), typeName)
 		case "method_definition", "method_signature", "abstract_method_signature":
-			if r.identifier(r.field(item, "name")) == field {
-				members++
-			}
-			if r.identifier(r.field(item, "name")) != "constructor" {
+			name := r.identifier(r.field(item, "name"))
+			add(name, "")
+			if name != "constructor" {
 				continue
 			}
 			list := r.field(item, "parameters")
 			for j := 0; list != nil && j < list.ChildCount(); j++ {
 				parameter := list.Child(j)
-				if r.tsParameterProperty(parameter) != field {
-					continue
-				}
-				members++
-				if r.kind(parameter) == "required_parameter" {
-					found = r.tsTypeName(r.field(parameter, "type"))
+				if property := r.tsParameterProperty(parameter); property != "" {
+					var typeName string
+					if r.kind(parameter) == "required_parameter" {
+						typeName = r.tsTypeName(r.field(parameter, "type"))
+					}
+					add(property, typeName)
 				}
 			}
 		}
 	}
-	if members != 1 {
-		return ""
+	return fields
+}
+
+// tsDeclaresThis reports a method whose `this:` parameter replaces the
+// enclosing class as the type of this.
+func (r *treeResolver) tsDeclaresThis(method *ts.Node) bool {
+	list := r.field(method, "parameters")
+	for i := 0; method != nil && list != nil && i < list.ChildCount(); i++ {
+		if r.kind(r.field(list.Child(i), "pattern")) == "this" {
+			return true
+		}
 	}
-	return found
+	return false
+}
+
+// tsRegion is the outermost function around n, or the whole file.
+func (r *treeResolver) tsRegion(f *tsTypeFacts, n *ts.Node) *ts.Node {
+	region := f.root
+	for p := f.parent[n]; p != nil; p = f.parent[p] {
+		switch r.kind(p) {
+		case "arrow_function", "function_expression", "function", "function_declaration",
+			"generator_function", "generator_function_declaration", "method_definition", "class_static_block":
+			region = p
+		}
+	}
+	return region
+}
+
+// tsNarrow records `x instanceof B` and `x.constructor`. Flow is not followed,
+// so either one covers its whole region.
+func (r *treeResolver) tsNarrow(n *ts.Node, f *tsTypeFacts) {
+	var subject *ts.Node
+	switch r.kind(n) {
+	case "binary_expression":
+		if r.direct(n, "instanceof") != nil {
+			subject = r.field(n, "left")
+		}
+	case "member_expression":
+		if r.identifier(r.field(n, "property")) == "constructor" {
+			subject = r.field(n, "object")
+		}
+	case "subscript_expression":
+		if r.jsLiteralName(r.field(n, "index")) == "constructor" {
+			subject = r.field(n, "object")
+		}
+	}
+	subject = r.jsUngroupExpression(subject)
+	var receiver string
+	switch r.kind(subject) {
+	case "identifier", "this":
+		receiver = r.identifier(subject)
+	case "member_expression":
+		if r.kind(r.jsUngroupExpression(r.field(subject, "object"))) == "this" {
+			receiver = "this." + r.identifier(r.field(subject, "property"))
+		}
+	}
+	if receiver != "" {
+		f.narrowed[tsNarrowing{r.tsRegion(f, n), receiver}] = true
+	}
+}
+
+func (f *tsTypeFacts) tsIsNarrowed(r *treeResolver, call *ts.Node, receiver string) bool {
+	return f.narrowed[tsNarrowing{f.root, receiver}] || f.narrowed[tsNarrowing{r.tsRegion(f, call), receiver}]
 }
 
 // tsTypeOccurrence lists named type uses and class bases.

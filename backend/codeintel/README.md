@@ -195,9 +195,11 @@ relative path, 1-based line and byte column, name, language and kind.
   intersection, array, generic, interface or inferred; the parameter is
   optional; the call uses `?.`; the variable is reassigned, shadowed or passed
   to an unclassified position; or the file assigns a member with the method's
-  name. Declaration merging from another file is not detected. A namespace
-  import that also qualifies a type or a class base loses its call
-  destinations, as does an imported class named in `extends`.
+  name. A receiver or `this.field` tested with `instanceof`, or whose
+  `constructor` is read, anywhere in the outermost enclosing function has no
+  target there, and neither has `this` in a method that declares a `this:`
+  parameter. Narrowing by type predicates, `in` or discriminant properties is
+  not detected, nor is declaration merging from another file.
 
 Unresolved references retain their source location and have no `target`.
 Queries use exact, case-sensitive spelling. The index retains no source text.

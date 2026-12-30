@@ -24,7 +24,6 @@ func TestTypeScriptAcceptanceThroughStdio(t *testing.T) {
 import type {Options} from './store';
 import {type send as typeSend} from './store';
 import * as api from './store';
-import * as types from './store';
 import {Mode, Level} from './types.js';
 import {over} from './over';
 import {merged} from './merged';
@@ -40,12 +39,12 @@ import {rival} from './rival';
 import {broken} from './broken';
 declare function declared(): void;
 abstract class Base { run(): void {} }
-class Child extends types.Store implements Options {}
+class Child extends Store implements Options {}
 interface Runner { go(): void }
 class Box<T> { put(): void {} }
 namespace NS { function run() { nested(); } }
 declare module 'm' { export function hidden(): void }
-function run(store: Store, q: types.Store, o: Options, m: Mode, l: Level,
+function run(store: Store, q: api.Store, o: Options, m: Mode, l: Level,
   u: Store | null, n: Store & Runner, list: Store[], box: Box<string>, base: Base, r: Runner,
   child: Child, maybe?: Store, again: Store = null, shadowed: Store = null) {
   send(); store.get(); q.open(); Store.open(); const made = new Store(); made.get();
@@ -182,11 +181,11 @@ function run(store: Store, q: types.Store, o: Options, m: Mode, l: Level,
 			}
 
 			for name, expected := range map[string]string{
-				"Store":       at("store.ts", 2, "class Store"),
-				"types.Store": at("store.ts", 2, "class Store"),
-				"Options":     at("store.ts", 1, "interface Options"),
-				"Mode":        at("types.ts", 1, "type Mode"),
-				"Level":       at("types.ts", 2, "enum Level"),
+				"Store":     at("store.ts", 2, "class Store"),
+				"api.Store": at("store.ts", 2, "class Store"),
+				"Options":   at("store.ts", 1, "interface Options"),
+				"Mode":      at("types.ts", 1, "type Mode"),
+				"Level":     at("types.ts", 2, "enum Level"),
 			} {
 				var uses int
 				for _, ref := range read(t, "code_references", name) {

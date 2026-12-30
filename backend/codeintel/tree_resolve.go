@@ -403,6 +403,9 @@ func (r *treeResolver) observe(n *ts.Node, refs *[]Reference) {
 	if r.imports[name].domain == "js-export" && r.jsValueRead(n) {
 		return
 	}
+	if r.typeScript != nil && r.tsHeritageRead(n) {
+		return
+	}
 	// Treat any other use as a possible shadowing binding. Conservative but
 	// scope-safe for parameters, destructuring, local declarations and catches.
 	r.blocked[name] = true
