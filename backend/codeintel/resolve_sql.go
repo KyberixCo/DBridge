@@ -94,6 +94,7 @@ type sqlCatalog struct {
 	oracle, postgres    map[string]bool // Files by routing and parser.
 	cascaded            bool            // Some drop also removes dependents.
 	off                 bool            // Some statement could concern any name.
+	pl                  plCatalog
 }
 
 func (c *sqlCatalog) group(routine bool, name string) *sqlGroup {
@@ -157,6 +158,7 @@ func (c *sqlCatalog) add(name string, content []byte) {
 		f.read(flat, maxSQLDynamic)
 	}
 	f.comments(hidden)
+	c.pl.scan(name, source, f.shifted)
 	for i, decl := range f.declared {
 		decl.usable = decl.usable && !f.shifted
 		c.declare(f.routines[i], decl)

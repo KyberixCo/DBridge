@@ -357,7 +357,8 @@ These stay unresolved:
   literals, `\'`, `/*!` or nested comments, or unterminated literals, and its
   declarations are no destination for other files (`pg_dump` output sets
   `search_path`, so it gets none);
-- PL/SQL files, including `.sql` files routed to the Oracle parser.
+- PL/SQL files, including `.sql` files routed to the Oracle parser, which follow
+  the rules below instead.
 
 The SQL grammar records only some `FROM` sources (joins and many subqueries are
 missing) and rejects some statements; only recorded occurrences get destinations.
@@ -367,6 +368,35 @@ Dynamic SQL built in variables before it is executed is not followed. Drops and
 renames written after `--` without a space count, because MySQL may run them.
 A `.sql` file starting like a PL/SQL unit that the Oracle parser rejects is read
 as PostgreSQL when it has `AS $$` or `LANGUAGE sql|plpgsql`.
+
+PL/SQL destinations apply to calls written in files the Oracle parser accepts.
+A standalone call gets the single `CREATE PROCEDURE` or `CREATE FUNCTION` of its
+name. `pkg.member` and `schema.pkg.member` get the member of the package body, or
+of the specification when the repository has no body; from outside the package a
+member must be in the specification when there is one. An unqualified call in a
+package gets a member of that package first, and reaches a standalone only when
+both its specification and body are parsed. Names follow the SQL quoting rules.
+Uniqueness counts every SQL and PL/SQL file, parsed or not. These stay
+unresolved:
+
+- overloads, specification and body parameters that are not written alike,
+  repeated packages or standalones, and private members used before they are
+  declared;
+- names that the calling statement or the package specification also uses other
+  than as a call: variables, parameters, collections, records, types, cursors,
+  columns, aliases and local or nested subprograms. This applies to the whole
+  statement, so a sibling's variable also hides the name;
+- built-in names, `DBMS_`, `UTL_` and `APEX_` packages, `SYS` and `STANDARD`,
+  synonyms, object types and calls inside type bodies, database links, bind
+  variables and SQL held in literals;
+- a qualifier that is both a schema and a package, or a schema other than the one
+  declared;
+- dropped or renamed names; a `DROP` completed at run time disables every
+  destination;
+- files with conditional compilation, `CURRENT_SCHEMA` or any construct listed
+  above that changes how SQL files read, such as hints (`/*+`) or `#`; wrapped
+  and rejected files are no destination, and they still count as declarations.
+  The pinned grammar rejects some valid code, such as `END package.member`.
 
 Unresolved references retain their source location and have no `target`.
 Queries use exact, case-sensitive spelling. The index retains no source text.
