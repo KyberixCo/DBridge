@@ -64,6 +64,7 @@ type Reference struct {
 	jsUse          jsUse
 	jsClass        declarationKey // Class reading of a static method call.
 	jsMember       string
+	hidden         bool // Module fact that is not a reported occurrence.
 }
 
 // SkippedSource identifies a supported source omitted from this snapshot.
@@ -209,7 +210,7 @@ func build(ctx context.Context, repository fs.FS, parserFor func(string) extract
 		return nil, err
 	}
 	index.references = slices.DeleteFunc(index.references, func(ref Reference) bool {
-		return ref.Kind == jsDirectExportCatalogKind
+		return ref.Kind == jsDirectExportCatalogKind || ref.hidden
 	})
 	return index, nil
 }

@@ -244,8 +244,8 @@ func TestJavaScriptNewIsACallOfItsRoutine(t *testing.T) {
 	if len(calls) != 2 || calls[0].Name != "Missing" || calls[1].Name != "a.b.Missing" {
 		t.Fatalf("calls: %+v", calls)
 	}
-	// TypeScript extraction is unchanged.
-	if calls := index.Calls("other"); len(calls) != 0 {
+	// TypeScript reports construction like JavaScript.
+	if calls := index.Calls("other"); len(calls) != 1 || calls[0].Name != "Missing" || calls[0].Target != nil {
 		t.Fatalf("TypeScript calls: %+v", calls)
 	}
 }

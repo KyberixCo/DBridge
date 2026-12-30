@@ -97,7 +97,7 @@ func (t treeSource) jsCollectClassFacts(root *ts.Node) *jsClassFacts {
 		at := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		n := at.node
-		switch t.kind(n) {
+		switch t.jsBindingKind(n, facts.parents[n]) {
 		case "with_statement":
 			return nil
 		case "identifier", "shorthand_property_identifier_pattern", "shorthand_property_identifier":
@@ -162,7 +162,8 @@ func (t treeSource) jsChildContext(at jsContext, child *ts.Node, facts *jsClassF
 	case "pair", "pair_pattern":
 		next.written = at.written && !sameSpan(t.field(parent, "key"), child)
 	case "object", "array", "object_pattern", "array_pattern", "rest_pattern",
-		"spread_element", "parenthesized_expression":
+		"spread_element", "parenthesized_expression", "as_expression", "satisfies_expression",
+		"non_null_expression", "type_assertion", "instantiation_expression":
 		next.written = at.written
 	}
 
@@ -208,7 +209,7 @@ func (t treeSource) jsChildContext(at jsContext, child *ts.Node, facts *jsClassF
 				next.owner, next.method = facts.parents[body], parent
 			}
 		}
-	case "field_definition":
+	case "field_definition", "public_field_definition":
 		next.method = nil
 		if sameSpan(t.field(parent, "value"), child) {
 			next.owner = facts.parents[facts.parents[parent]]
@@ -236,7 +237,8 @@ func (t treeSource) jsRecordStaticNewlines(body *ts.Node, facts *jsClassFacts) {
 				facts.staticMethods[item] = true
 			}
 		}
-		static = t.kind(item) == "field_definition" && item.ChildCount() == 1 && item.Text(t.source) == "static"
+		static = (t.kind(item) == "field_definition" || t.kind(item) == "public_field_definition") &&
+			item.ChildCount() == 1 && item.Text(t.source) == "static"
 	}
 }
 
@@ -246,11 +248,11 @@ func (t treeSource) jsClassUse(n *ts.Node, facts *jsClassFacts) bool {
 	if t.kind(n) == "shorthand_property_identifier" {
 		return t.kind(parent) == "object" && facts.literalValues[parent]
 	}
-	if t.kind(n) != "identifier" {
+	if t.jsBindingKind(n, parent) != "identifier" {
 		return false
 	}
 	switch t.kind(parent) {
-	case "export_specifier", "export_statement", "class_heritage":
+	case "export_specifier", "export_statement", "class_heritage", "extends_clause":
 		return true
 	}
 	return t.jsValueReadAt(n, parent, func(literal *ts.Node) bool { return facts.literalValues[literal] })
@@ -419,8 +421,12 @@ func (t treeSource) jsClassMemberFacts(class *ts.Node, facts *jsClassFacts) jsCl
 			continue
 		case "method_definition":
 			id = t.field(item, "name")
+			t.tsParameterProperties(item, members.shared)
 		case "field_definition":
 			id = t.field(item, "property")
+		case "public_field_definition", "method_signature", "abstract_method_signature":
+			// Fields, overloads and abstract members leave a name unproven.
+			id = t.field(item, "name")
 		default:
 			continue
 		}
@@ -433,7 +439,7 @@ func (t treeSource) jsClassMemberFacts(class *ts.Node, facts *jsClassFacts) jsCl
 			members.opaque = true
 			continue
 		}
-		if t.kind(item) == "field_definition" || t.direct(item, "get") != nil || t.direct(item, "set") != nil {
+		if t.kind(item) != "method_definition" || t.direct(item, "get") != nil || t.direct(item, "set") != nil {
 			members.shared[t.identifier(id)] = true
 		}
 	}
@@ -488,6 +494,9 @@ func (r *treeResolver) jsClassDeclaration(n *ts.Node, symbol *Symbol) {
 			return
 		}
 		class := facts.parents[body]
+		if r.typeScript != nil && r.typeScript.tainted[r.jsClassName(class, facts)] {
+			return
+		}
 		members := r.jsClassMemberFacts(class, facts)
 		name := symbol.Name
 		if name == "constructor" || members.opaque || members.shared[name] ||
@@ -590,4 +599,18 @@ func (r *treeResolver) jsMethodCall(n *ts.Node, ref *Reference) {
 		return
 	}
 	ref.jsMember = name
+}
+
+// tsParameterProperties marks the fields a constructor declares through its
+// parameters.
+func (t treeSource) tsParameterProperties(method *ts.Node, shared map[string]bool) {
+	if t.identifier(t.field(method, "name")) != "constructor" {
+		return
+	}
+	list := t.field(method, "parameters")
+	for i := 0; list != nil && i < list.ChildCount(); i++ {
+		if name := t.tsParameterProperty(list.Child(i)); name != "" {
+			shared[name] = true
+		}
+	}
 }

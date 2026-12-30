@@ -17,7 +17,14 @@ type jsLocalFunction struct {
 // jsUngroupExpression removes only transparent parentheses, not operators
 // such as a comma or conditional that may appear inside them.
 func (t treeSource) jsUngroupExpression(n *ts.Node) *ts.Node {
-	for t.kind(n) == "parenthesized_expression" {
+	for {
+		if inner := t.tsWrapped(n); inner != n {
+			n = inner
+			continue
+		}
+		if t.kind(n) != "parenthesized_expression" {
+			return n
+		}
 		if n.HasError() {
 			return nil
 		}
@@ -38,7 +45,6 @@ func (t treeSource) jsUngroupExpression(n *ts.Node) *ts.Node {
 		}
 		n = inner
 	}
-	return n
 }
 
 // jsLocalFunctions proves a narrow case without attempting a full scope
@@ -97,7 +103,7 @@ func (t treeSource) jsLocalFunctions(root *ts.Node) map[string]jsLocalFunction {
 		last := len(stack) - 1
 		n := stack[last]
 		stack = stack[:last]
-		switch t.kind(n) {
+		switch t.jsBindingKind(n, n.Parent()) {
 		case "with_statement":
 			return nil
 		case "identifier", "shorthand_property_identifier_pattern":

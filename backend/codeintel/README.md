@@ -166,8 +166,22 @@ relative path, 1-based line and byte column, name, language and kind.
   object literal, inherited and `super` methods, calls through a callback
   parameter or a dynamic `import()`, package specifiers, bundler path
   aliases, a bare `.` or `..` specifier, anonymous default classes and
-  CommonJS classes. These rules cover JavaScript files; TypeScript files get
-  no destinations from them.
+  CommonJS classes.
+- **TypeScript:** `.ts`, `.tsx`, `.mts` and `.cts` files follow the JavaScript
+  ESM rules above for local functions, named, default and namespace imports,
+  re-exports and wildcards, `new`, static methods and `this.method()`.
+  Specifiers must be relative and name exactly one
+  TypeScript source: an explicit TypeScript extension; `.js`, `.jsx`, `.mjs`
+  or `.cjs` standing for the source that emits it; or, from `.ts` and `.tsx`
+  files, an extensionless or directory specifier. A competing JavaScript or
+  declaration file leaves it unresolved. `tsconfig` paths and `baseUrl`,
+  packages and imports between JavaScript and TypeScript are not followed.
+  Also unresolved: overloads, names merged by a namespace, enum or same-named
+  class and interface, `declare` and `.d.ts` values, calls inside namespaces
+  and ambient modules, type-only imports and exports, `export type *`,
+  `export =`, `import x = require()`, abstract classes as receivers and files
+  with syntax errors. Declaration merging from another file is not detected.
+  Type annotations get no destinations.
 
 Unresolved references retain their source location and have no `target`.
 Queries use exact, case-sensitive spelling. The index retains no source text.

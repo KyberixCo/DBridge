@@ -27,7 +27,12 @@ func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool, 
 			continue
 		}
 		clause := t.direct(statement, "export_clause")
+		typeOnly := t.typeOnly(statement)
 		if clause == nil {
+			// A type wildcard is not modeled, so the module forwards nothing.
+			if typeOnly {
+				return nil, false, nil
+			}
 			if t.direct(statement, "namespace_export") != nil || t.direct(statement, "*") != nil {
 				ref, ok := t.jsModuleForward(statement)
 				if !ok {
@@ -83,6 +88,12 @@ func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool, 
 			refs[item.StartByte()] = Reference{
 				Location: t.location(out), Name: name, Kind: jsReexportKind,
 				key: declarationKey{domain, module, from},
+			}
+			if typeOnly || t.typeOnly(item) {
+				// Keep the outward slot reserved without a destination.
+				ref := refs[item.StartByte()]
+				ref.key = declarationKey{}
+				refs[item.StartByte()] = ref
 			}
 		}
 	}
@@ -223,7 +234,9 @@ func (t treeSource) jsReserveDirectExportNames(statement *ts.Node, names map[str
 	}
 	decl := t.field(statement, "declaration")
 	switch t.kind(decl) {
-	case "function_declaration", "generator_function_declaration", "class_declaration":
+	case "function_declaration", "generator_function_declaration", "class_declaration",
+		"abstract_class_declaration", "function_signature", "interface_declaration",
+		"type_alias_declaration", "enum_declaration":
 		name := t.jsModuleExportName(t.field(decl, "name"))
 		if name == "" {
 			return false
@@ -251,7 +264,8 @@ func (t treeSource) jsModuleExportName(n *ts.Node) string {
 	if t.kind(n) == "default" {
 		return "default"
 	}
-	if t.kind(n) == "identifier" {
+	// TypeScript names classes and types with type identifiers.
+	if kind := t.kind(n); kind == "identifier" || kind == "type_identifier" {
 		name := t.identifier(n)
 		if !strings.ContainsRune(name, '\\') {
 			return name
