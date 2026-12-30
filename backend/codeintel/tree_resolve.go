@@ -34,7 +34,8 @@ type treeResolver struct {
 	blocked                  map[string]bool
 	importRefs               map[uint32]Reference
 	dynamic                  bool
-	typeScript               *tsFacts // Nil for Java and JavaScript.
+	typeScript               *tsFacts     // Nil for Java and JavaScript.
+	tsTypes                  *tsTypeFacts // Set with typeScript.
 }
 
 func (t treeSource) scopeResolver(root *ts.Node, dialect string) *treeResolver {
@@ -92,6 +93,9 @@ func (t treeSource) scopeResolver(root *ts.Node, dialect string) *treeResolver {
 	} else {
 		r.bindJSLocalExports()
 	}
+	if r.typeScript != nil {
+		r.tsTypes = r.tsCollectTypes(root)
+	}
 	return r
 }
 
@@ -112,6 +116,9 @@ func (t treeSource) direct(n *ts.Node, kind string) *ts.Node {
 }
 
 func (r *treeResolver) declaration(n *ts.Node, symbol *Symbol) {
+	if id := r.field(n, "name"); r.tsTypes != nil && id != nil && r.tsTypes.names[id.StartByte()] && symbol.Kind != "method" {
+		symbol.tsType = true
+	}
 	if r.dialect == "javascript" {
 		if r.jsCommonJS {
 			id := r.field(n, "name")
@@ -207,6 +214,11 @@ func (r *treeResolver) javaOwner(n *ts.Node) *ts.Node {
 }
 
 func (r *treeResolver) call(n *ts.Node, ref *Reference) {
+	if r.tsTypes != nil && r.kind(n) == "call_expression" {
+		if use, ok := r.tsTypes.calls[n.StartByte()]; ok {
+			ref.ts = &use
+		}
+	}
 	if r.dialect == "javascript" {
 		if r.typeScript != nil && r.typeScript.scoped(n) {
 			return
@@ -318,6 +330,17 @@ func (r *treeResolver) observe(n *ts.Node, refs *[]Reference) {
 			}
 		}
 		return
+	}
+	if r.tsTypes != nil {
+		if r.kind(n) == "program" {
+			*refs = append(*refs, Reference{Location: Location{Path: r.path}, Kind: tsModuleKind, tsModule: r.tsTypes.module})
+		} else if use, ok := r.tsTypes.uses[n]; ok {
+			name := n.Text(r.source)
+			if use.name != "" {
+				name = use.name
+			}
+			*refs = append(*refs, Reference{Location: r.location(n), Name: name, Kind: "type", ts: &use})
+		}
 	}
 	if r.jsClosedExports != nil && r.kind(n) == "program" {
 		// Keep module facts with the cached extraction without exposing
@@ -437,6 +460,10 @@ func sameSpan(a, b *ts.Node) bool {
 
 func (r *treeResolver) finish(refs []Reference) {
 	for i := range refs {
+		// Escaped spellings, eval and with leave receivers and bases unproven.
+		if r.dynamic && refs[i].ts != nil && refs[i].ts.kind != tsTypeUse {
+			refs[i].ts = &tsUse{kind: refs[i].ts.kind}
+		}
 		if refs[i].Kind != "call" {
 			continue
 		}

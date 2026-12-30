@@ -176,12 +176,28 @@ relative path, 1-based line and byte column, name, language and kind.
   files, an extensionless or directory specifier. A competing JavaScript or
   declaration file leaves it unresolved. `tsconfig` paths and `baseUrl`,
   packages and imports between JavaScript and TypeScript are not followed.
+  Named type uses (annotations, `extends`, `implements`) are listed as `type`
+  references and target the unique top-level interface, type alias, class or
+  enum in the file, or one reached through relative imports, `import * as`
+  names, named re-exports and wildcards, including type-only ones. A class
+  base is also a value read, so type-only paths do not count for it.
+  `x.method()` targets the method declared on the class that `x` states: a
+  bare or `namespace.Class` annotation on a parameter, `const` or `let`; a
+  `const x = new C()`; or `this.field.method()` with a parameter property or
+  annotated field. Inherited methods are not looked up.
   Also unresolved: overloads, names merged by a namespace, enum or same-named
-  class and interface, `declare` and `.d.ts` values, calls inside namespaces
-  and ambient modules, type-only imports and exports, `export type *`,
-  `export =`, `import x = require()`, abstract classes as receivers and files
-  with syntax errors. Declaration merging from another file is not detected.
-  Type annotations get no destinations.
+  class and interface, `declare` and `.d.ts` declarations, calls and type uses
+  inside namespaces and ambient modules, type-only imports and exports used as
+  values, calls through `export type *`, `export =`, `import x = require()`,
+  abstract classes, and files with syntax errors. A type name also bound by a
+  type parameter, `infer`, a mapped key or a nested declaration has no target
+  anywhere in that file. A receiver has no target when its type is a union,
+  intersection, array, generic, interface or inferred; the parameter is
+  optional; the call uses `?.`; the variable is reassigned, shadowed or passed
+  to an unclassified position; or the file assigns a member with the method's
+  name. Declaration merging from another file is not detected. A namespace
+  import that also qualifies a type or a class base loses its call
+  destinations, as does an imported class named in `extends`.
 
 Unresolved references retain their source location and have no `target`.
 Queries use exact, case-sensitive spelling. The index retains no source text.

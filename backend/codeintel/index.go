@@ -47,6 +47,7 @@ type Symbol struct {
 	javaStaticMethod   bool
 	javaInstanceMethod bool
 	jsClassScope       string // Set only for a JavaScript class destination.
+	tsType             bool   // Unique top-level TypeScript type declaration.
 }
 
 // Reference is a syntactic occurrence. Target is present only when the
@@ -60,6 +61,8 @@ type Reference struct {
 
 	key            declarationKey
 	goUse          *goUse
+	ts             *tsUse
+	tsModule       *tsModule
 	jsStarReserved *jsStarReservation
 	jsUse          jsUse
 	jsClass        declarationKey // Class reading of a static method call.
@@ -93,6 +96,7 @@ type Index struct {
 	javaStaticUncertain bool
 	javaTypeUncertain   bool
 	golang              goSnapshot
+	tsModules           map[string]*tsModule
 }
 
 // Build indexes supported regular files from repository. The filesystem must
@@ -193,6 +197,13 @@ func build(ctx context.Context, repository fs.FS, parserFor func(string) extract
 				index.golang.addPackage(name, ref.goUse.file)
 				continue
 			}
+			if ref.Kind == tsModuleKind {
+				if index.tsModules == nil {
+					index.tsModules = make(map[string]*tsModule)
+				}
+				index.tsModules[name] = ref.tsModule
+				continue
+			}
 			index.references = append(index.references, ref)
 		}
 		return nil
@@ -207,6 +218,9 @@ func build(ctx context.Context, repository fs.FS, parserFor func(string) extract
 		return nil, err
 	}
 	if err := index.collectTargets(ctx); err != nil {
+		return nil, err
+	}
+	if err := index.resolveTypeScript(ctx, files); err != nil {
 		return nil, err
 	}
 	index.references = slices.DeleteFunc(index.references, func(ref Reference) bool {
