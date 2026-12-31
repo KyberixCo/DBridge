@@ -732,9 +732,10 @@ func sqlFunctionSymbols(name string, source []byte) []Symbol {
 				end++
 			}
 			symbols = append(symbols, Symbol{
-				EndLine:  tokens[end].line,
-				Location: Location{Path: name, Line: tokens[at].line, Column: tokens[at].col},
-				Name:     full, Kind: "function", Language: "sql",
+				StartLine: tokens[i].line,
+				EndLine:   tokens[end].line,
+				Location:  Location{Path: name, Line: tokens[at].line, Column: tokens[at].col},
+				Name:      full, Kind: "function", Language: "sql",
 			})
 		}
 	}

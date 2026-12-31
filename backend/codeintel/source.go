@@ -19,8 +19,12 @@ func (i *Index) Source(repository fs.FS, symbol Symbol, max int) (text string, t
 	if err != nil || sha256.Sum256(content) != digest {
 		return "", false, false
 	}
+	first := declared.Line
+	if declared.StartLine > 0 && declared.StartLine < first {
+		first = declared.StartLine
+	}
 	start := 0
-	for line := 1; line < declared.Line; line++ {
+	for line := 1; line < first; line++ {
 		next := bytes.IndexByte(content[start:], '\n')
 		if next < 0 {
 			return "", false, false
@@ -28,7 +32,7 @@ func (i *Index) Source(repository fs.FS, symbol Symbol, max int) (text string, t
 		start += next + 1
 	}
 	end := start
-	for line := declared.Line; line <= declared.EndLine && end < len(content); line++ {
+	for line := first; line <= declared.EndLine && end < len(content); line++ {
 		next := bytes.IndexByte(content[end:], '\n')
 		if next < 0 {
 			end = len(content)

@@ -103,40 +103,47 @@ func extractGo(name string, source []byte) ([]Symbol, []Reference, error) {
 			}
 		}
 	}
-	ends := goDeclarationEnds(set, file)
+	extents := goDeclarationExtents(set, file)
 	for n := range symbols {
-		if end, ok := ends[[2]int{symbols[n].Line, symbols[n].Column}]; ok {
-			symbols[n].EndLine = set.PositionFor(end, false).Line
+		if extent, ok := extents[[2]int{symbols[n].Line, symbols[n].Column}]; ok {
+			symbols[n].StartLine = set.PositionFor(extent[0], false).Line
+			symbols[n].EndLine = set.PositionFor(extent[1], false).Line
 		}
 	}
 	return symbols, append(refs, types...), nil
 }
 
-// goDeclarationEnds maps each top-level declared name to its declaration end.
-func goDeclarationEnds(set *token.FileSet, file *ast.File) map[[2]int]token.Pos {
-	ends := make(map[[2]int]token.Pos)
-	add := func(id *ast.Ident, end token.Pos) {
+// goDeclarationExtents maps each top-level declared name to the start and end
+// of its declaration.
+func goDeclarationExtents(set *token.FileSet, file *ast.File) map[[2]int][2]token.Pos {
+	extents := make(map[[2]int][2]token.Pos)
+	add := func(id *ast.Ident, node ast.Node) {
 		p := set.PositionFor(id.Pos(), false)
-		ends[[2]int{p.Line, p.Column}] = end
+		extents[[2]int{p.Line, p.Column}] = [2]token.Pos{node.Pos(), node.End()}
 	}
 	for _, declaration := range file.Decls {
 		switch d := declaration.(type) {
 		case *ast.FuncDecl:
-			add(d.Name, d.End())
+			add(d.Name, d)
 		case *ast.GenDecl:
 			for _, spec := range d.Specs {
+				// An ungrouped declaration starts at its keyword.
+				node := ast.Node(spec)
+				if !d.Lparen.IsValid() {
+					node = d
+				}
 				switch s := spec.(type) {
 				case *ast.TypeSpec:
-					add(s.Name, s.End())
+					add(s.Name, node)
 				case *ast.ValueSpec:
 					for _, id := range s.Names {
-						add(id, s.End())
+						add(id, node)
 					}
 				}
 			}
 		}
 	}
-	return ends
+	return extents
 }
 
 func goCallName(x ast.Expr) string {

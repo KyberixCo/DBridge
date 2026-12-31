@@ -107,6 +107,11 @@ func extractTree(path string, source []byte, dialect treeDialect) ([]Symbol, []R
 				if name := t.qualified(id, 0); name != "" {
 					symbol := Symbol{Location: t.location(id), Name: name, Kind: kind, Language: dialect.name,
 						EndLine: int(n.EndPoint().Row) + 1}
+					head := n
+					for up := len(stack) - 2; up >= 0 && declarationWrapper(stack[up].node.Type(t.lang)); up-- {
+						head = stack[up].node
+					}
+					symbol.StartLine = int(head.StartPoint().Row) + 1
 					if resolver != nil {
 						resolver.declaration(n, &symbol)
 					}
@@ -313,4 +318,13 @@ func (t treeSource) qualified(n *ts.Node, depth int) string {
 		return object + "." + property
 	}
 	return ""
+}
+
+// declarationWrapper names nodes that hold the start of the declaration inside.
+func declarationWrapper(kind string) bool {
+	switch kind {
+	case "decorated_definition", "export_statement", "lexical_declaration", "variable_declaration":
+		return true
+	}
+	return false
 }

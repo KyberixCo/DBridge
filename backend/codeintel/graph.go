@@ -2,6 +2,7 @@ package codeintel
 
 import (
 	"slices"
+	"sort"
 	"strings"
 	"unicode"
 )
@@ -63,15 +64,20 @@ func (i *Index) enclosing() func(Reference) *Symbol {
 		key := [2]string{symbol.Path, symbol.Name}
 		named[key] = append(named[key], n)
 	}
+	for _, list := range named {
+		slices.SortStableFunc(list, func(a, b int) int { return i.symbols[a].Line - i.symbols[b].Line })
+	}
 	return func(ref Reference) *Symbol {
-		var best *Symbol
-		for _, n := range named[[2]string{ref.Path, ref.Caller}] {
-			symbol := i.symbols[n]
-			if symbol.Line <= ref.Line && ref.Line <= symbol.EndLine && (best == nil || symbol.Line > best.Line) {
-				best = &symbol
+		list := named[[2]string{ref.Path, ref.Caller}]
+		// The innermost is the last one starting at or above the use that
+		// still contains it.
+		after := sort.Search(len(list), func(n int) bool { return i.symbols[list[n]].Line > ref.Line })
+		for n := after - 1; n >= 0; n-- {
+			if symbol := i.symbols[list[n]]; ref.Line <= symbol.EndLine {
+				return &symbol
 			}
 		}
-		return best
+		return nil
 	}
 }
 
@@ -149,9 +155,10 @@ func (i *Index) Explore(query string) Exploration {
 	from := i.enclosing()
 	uses := i.uses()
 	calls := map[Location][]Symbol{}
+	linked := map[[2]Location]bool{}
 	for _, ref := range uses {
-		if caller := from(ref); caller != nil && ref.Target != nil &&
-			!slices.ContainsFunc(calls[caller.Location], func(s Symbol) bool { return s.Location == ref.Target.Location }) {
+		if caller := from(ref); caller != nil && ref.Target != nil && !linked[[2]Location{caller.Location, ref.Target.Location}] {
+			linked[[2]Location{caller.Location, ref.Target.Location}] = true
 			calls[caller.Location] = append(calls[caller.Location], *ref.Target)
 		}
 	}

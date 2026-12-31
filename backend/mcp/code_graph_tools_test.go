@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -130,5 +131,74 @@ func TestCodeIndexSkipsWhatGitIgnores(t *testing.T) {
 	if failed || json.Unmarshal([]byte(out), &payload) != nil || len(payload.Matches) != 2 ||
 		payload.Matches[0].Path != "app.py" || payload.Matches[1].Path != "kept.gen.py" {
 		t.Fatalf("symbols = %s", out)
+	}
+}
+
+func codeTestRepository(t *testing.T, files map[string]string) (string, *MCPServer) {
+	t.Helper()
+	root := t.TempDir()
+	codeTestGit(t, root, "init", "-q", "--template=")
+	codeTestWrite(t, root, files)
+	server := NewMCPServer(nil, nil, nil)
+	t.Cleanup(server.CloseCodeRepository)
+	if err := server.ConfigureCodeRepository(root); err != nil {
+		t.Fatal(err)
+	}
+	return root, server
+}
+
+func codeTestWrite(t *testing.T, root string, files map[string]string) {
+	t.Helper()
+	for name, source := range files {
+		full := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(source), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func codeTestSecret(server *MCPServer) (string, bool) {
+	return server.callCodeTool(context.Background(), "code_symbols", map[string]interface{}{"name": "secretfn", "source": true})
+}
+
+const codeSecret = "def secretfn():\n    return 'TOPSECRET'\n"
+
+func TestCodeIndexHonorsIgnoreRulesOfNestedRepositories(t *testing.T) {
+	root, server := codeTestRepository(t, nil)
+	sub := filepath.Join(root, "sub")
+	codeTestWrite(t, root, map[string]string{
+		"sub/.gitignore": "local.py\n", "sub/local.py": codeSecret, "sub/public.py": "def shown():\n    pass\n",
+		"broken/.git": "gitdir: /nonexistent\n", "broken/local.py": codeSecret,
+	})
+	codeTestGit(t, sub, "init", "-q", "--template=")
+	if out, failed := codeTestSecret(server); failed || strings.Contains(out, "TOPSECRET") {
+		t.Fatalf("ignored source of a nested repository: %v %s", failed, out)
+	}
+	out, failed := server.callCodeTool(context.Background(), "code_symbols", map[string]interface{}{"name": "shown"})
+	if failed || !strings.Contains(out, "sub/public.py") {
+		t.Fatalf("nested repository source = %s", out)
+	}
+}
+
+func TestCodeIndexMatchesDecomposedIgnoredNames(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("only macOS composes file names for Git")
+	}
+	// The rule is composed and the name on disk is decomposed.
+	root, server := codeTestRepository(t, map[string]string{".gitignore": "secr\u00e9.py\n", "secre\u0301.py": codeSecret})
+	codeTestGit(t, root, "config", "core.precomposeunicode", "true")
+	if out, failed := codeTestSecret(server); failed || strings.Contains(out, "TOPSECRET") {
+		t.Fatalf("decomposed name bypassed ignore rules: %v %s", failed, out)
+	}
+}
+
+func TestCodeToolsFailWhenIgnoreRulesCannotBeRead(t *testing.T) {
+	root, server := codeTestRepository(t, map[string]string{".gitignore": "local.py\n", "local.py": codeSecret})
+	codeTestWrite(t, root, map[string]string{".git/index": "garbage"})
+	if out, failed := codeTestSecret(server); !failed || strings.Contains(out, "TOPSECRET") || strings.Contains(out, root) {
+		t.Fatalf("query without ignore rules: %v %s", failed, out)
 	}
 }

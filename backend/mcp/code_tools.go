@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"oramcp/backend/codeintel"
@@ -29,6 +30,7 @@ type codeRepository struct {
 	root  *os.Root
 	index *codeintel.RepositoryIndex
 	files *codeFS
+	scan  sync.Mutex // Serializes reading ignore rules with the walk.
 }
 
 // ConfigureCodeRepository opts in to a single, operator-selected Git root.
@@ -80,6 +82,15 @@ func (s *MCPServer) ConfigureCodeRepository(path string) error {
 	files := &codeFS{FS: root.FS(), repo: repo}
 	s.codeRepository = &codeRepository{root: root, index: codeintel.NewRepositoryIndex(files), files: files}
 	return nil
+}
+
+func (r *codeRepository) refresh(ctx context.Context) (*codeintel.Index, error) {
+	r.scan.Lock()
+	defer r.scan.Unlock()
+	if err := r.files.reload(ctx); err != nil {
+		return nil, fmt.Errorf("read ignore rules: %w", err)
+	}
+	return r.index.Refresh(ctx)
 }
 
 // CloseCodeRepository releases the root after the transport stops.
@@ -145,8 +156,7 @@ func (s *MCPServer) callCodeTool(ctx context.Context, tool string, args map[stri
 	if n, ok := args["limit"].(float64); ok {
 		limit = int(n)
 	}
-	s.codeRepository.files.reload(ctx)
-	index, err := s.codeRepository.index.Refresh(ctx)
+	index, err := s.codeRepository.refresh(ctx)
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err().Error(), true

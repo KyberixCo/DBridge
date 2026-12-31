@@ -36,7 +36,10 @@ type Symbol struct {
 	Name     string `json:"name"`
 	Kind     string `json:"kind"`
 	Language string `json:"language"`
-	EndLine  int    `json:"endLine,omitempty"` // Last line of the declaration.
+	// First and last lines of the whole declaration, which may start above
+	// Line with keywords, annotations or decorators.
+	StartLine int `json:"startLine,omitempty"`
+	EndLine   int `json:"endLine,omitempty"`
 
 	key                declarationKey
 	goDecl             *goDecl
@@ -378,7 +381,7 @@ func (i *Index) filterReferences(match func(Reference) bool) []Reference {
 			if target, ok := i.occurrenceTarget(ref, key); ok {
 				// Resolvers may state only the position of a declaration.
 				if declared, found := i.declarationAt(target.Location); found {
-					target.EndLine = declared.EndLine
+					target.StartLine, target.EndLine = declared.StartLine, declared.EndLine
 				}
 				// Do not expose a pointer into the snapshot.
 				ref.Target = &target

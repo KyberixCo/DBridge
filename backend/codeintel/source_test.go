@@ -69,3 +69,31 @@ func TestReferenceTargetsCarryTheDeclarationExtent(t *testing.T) {
 		t.Fatalf("calls = %+v", calls)
 	}
 }
+
+func TestDeclarationSourceStartsAtTheDeclarationHead(t *testing.T) {
+	cases := []struct{ file, source, name, head string }{
+		{"A.java", "class A {\n  @Deprecated\n  public static void\n  run() {\n  }\n}\n", "run", "  @Deprecated\n"},
+		{"a.py", "@dec\ndef run():\n    pass\n", "run", "@dec\n"},
+		{"a.py", "@dec\nclass Box:\n    pass\n", "Box", "@dec\n"},
+		{"a.go", "package a\n\nfunc\nrun() {\n}\n", "run", "func\n"},
+		{"a.js", "export const\nrun = () => {\n};\n", "run", "export const\n"},
+		{"a.sql", "CREATE\nTABLE totals (\n  n int\n);\n", "totals", "CREATE\n"},
+		{"f.sql", "CREATE OR REPLACE FUNCTION\nrun() RETURNS int AS $$ select 1 $$ LANGUAGE sql;\n", "run", "CREATE OR REPLACE FUNCTION\n"},
+		{"a.prc", "CREATE OR REPLACE PROCEDURE\nrun IS\nBEGIN\n  NULL;\nEND;\n/\n", "run", "CREATE OR REPLACE PROCEDURE\n"},
+	}
+	for _, tc := range cases {
+		repository := fstest.MapFS{tc.file: {Data: []byte(tc.source)}}
+		index, err := Build(context.Background(), repository)
+		if err != nil {
+			t.Fatal(err)
+		}
+		symbols := index.Symbols(tc.name)
+		if len(symbols) != 1 {
+			t.Errorf("%s: symbols = %+v %+v", tc.file, symbols, index.SkippedSources())
+			continue
+		}
+		if got, _, ok := index.Source(repository, symbols[0], 4096); !ok || !strings.HasPrefix(got, tc.head) {
+			t.Errorf("%s %s: source = %q", tc.file, tc.name, got)
+		}
+	}
+}

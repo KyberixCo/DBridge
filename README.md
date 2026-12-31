@@ -238,7 +238,7 @@ The client cannot change the repository or supply a file path. Each query
 scans current working-tree files under the pinned root and reuses in-memory
 analysis for unchanged files. Results contain relative paths and positions.
 Source text is returned only by `code_explore` and by `code_symbols` with
-`source`, up to 16 KB per declaration and 64 KB per response, and only from
+`source`, up to 16 KB of source per declaration and 64 KB per response, and only from
 files that still match the indexed content. `code_impact` follows proven calls
 only and lists same-named unproven calls apart, so an empty result does not
 prove that a change is safe. A match includes a `target` declaration, with its

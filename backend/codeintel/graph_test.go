@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 )
 
 func buildGraph(t *testing.T, files map[string]string) *Index {
@@ -98,5 +99,17 @@ func TestExploreReturnsDeclarationsNeighborsAndPaths(t *testing.T) {
 	}
 	if got := index.Explore("zzz"); len(got.Declarations) != 0 {
 		t.Fatalf("no match = %+v", got.Declarations)
+	}
+}
+
+func TestCallerLookupStaysLinearForRepeatedDeclarations(t *testing.T) {
+	index := buildGraph(t, map[string]string{"a.py": strings.Repeat("def f():\n    g()\n", 20000) + "def g():\n    pass\n"})
+	start := time.Now()
+	if got := len(index.Callers("g")); got != 20000 {
+		t.Fatalf("callers = %d", got)
+	}
+	index.Explore("g")
+	if elapsed := time.Since(start); elapsed > 3*time.Second {
+		t.Fatalf("caller lookup took %v", elapsed)
 	}
 }
