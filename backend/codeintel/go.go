@@ -103,7 +103,40 @@ func extractGo(name string, source []byte) ([]Symbol, []Reference, error) {
 			}
 		}
 	}
+	ends := goDeclarationEnds(set, file)
+	for n := range symbols {
+		if end, ok := ends[[2]int{symbols[n].Line, symbols[n].Column}]; ok {
+			symbols[n].EndLine = set.PositionFor(end, false).Line
+		}
+	}
 	return symbols, append(refs, types...), nil
+}
+
+// goDeclarationEnds maps each top-level declared name to its declaration end.
+func goDeclarationEnds(set *token.FileSet, file *ast.File) map[[2]int]token.Pos {
+	ends := make(map[[2]int]token.Pos)
+	add := func(id *ast.Ident, end token.Pos) {
+		p := set.PositionFor(id.Pos(), false)
+		ends[[2]int{p.Line, p.Column}] = end
+	}
+	for _, declaration := range file.Decls {
+		switch d := declaration.(type) {
+		case *ast.FuncDecl:
+			add(d.Name, d.End())
+		case *ast.GenDecl:
+			for _, spec := range d.Specs {
+				switch s := spec.(type) {
+				case *ast.TypeSpec:
+					add(s.Name, s.End())
+				case *ast.ValueSpec:
+					for _, id := range s.Names {
+						add(id, s.End())
+					}
+				}
+			}
+		}
+	}
+	return ends
 }
 
 func goCallName(x ast.Expr) string {

@@ -727,7 +727,12 @@ func sqlFunctionSymbols(name string, source []byte) []Symbol {
 			parts[n] = part.text
 		}
 		if full := strings.Join(parts, "."); len(full) <= 256 {
+			end := at
+			for end < len(tokens)-1 && tokens[end].text != ";" {
+				end++
+			}
 			symbols = append(symbols, Symbol{
+				EndLine:  tokens[end].line,
 				Location: Location{Path: name, Line: tokens[at].line, Column: tokens[at].col},
 				Name:     full, Kind: "function", Language: "sql",
 			})

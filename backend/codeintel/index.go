@@ -5,6 +5,7 @@ package codeintel
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -35,6 +36,7 @@ type Symbol struct {
 	Name     string `json:"name"`
 	Kind     string `json:"kind"`
 	Language string `json:"language"`
+	EndLine  int    `json:"endLine,omitempty"` // Last line of the declaration.
 
 	key                declarationKey
 	goDecl             *goDecl
@@ -114,6 +116,8 @@ type Index struct {
 	psModules           map[string]*psModule
 	sql                 sqlCatalog
 	plModules           map[string]*plModule
+	digests             map[string][sha256.Size]byte // Content of each parsed file.
+	positions           map[Location]int             // Declaration to its symbol.
 }
 
 // Build indexes supported regular files from repository. The filesystem must
@@ -224,6 +228,14 @@ func build(ctx context.Context, repository fs.FS, parserFor func(string) extract
 			return nil
 		case err != nil:
 			return fmt.Errorf("index %s: %w", name, err)
+		}
+		if index.digests == nil {
+			index.digests = make(map[string][sha256.Size]byte)
+			index.positions = make(map[Location]int)
+		}
+		index.digests[name] = sha256.Sum256(content)
+		for n, symbol := range symbols {
+			index.positions[symbol.Location] = len(index.symbols) + n
 		}
 		index.symbols = append(index.symbols, symbols...)
 		for _, ref := range refs {
@@ -364,6 +376,10 @@ func (i *Index) filterReferences(match func(Reference) bool) []Reference {
 				key = ref.jsReexportKey()
 			}
 			if target, ok := i.occurrenceTarget(ref, key); ok {
+				// Resolvers may state only the position of a declaration.
+				if declared, found := i.declarationAt(target.Location); found {
+					target.EndLine = declared.EndLine
+				}
 				// Do not expose a pointer into the snapshot.
 				ref.Target = &target
 			}

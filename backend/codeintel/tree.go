@@ -105,7 +105,8 @@ func extractTree(path string, source []byte, dialect treeDialect) ([]Symbol, []R
 			if kind != "" {
 				id := t.declarationName(n, dialect.name)
 				if name := t.qualified(id, 0); name != "" {
-					symbol := Symbol{Location: t.location(id), Name: name, Kind: kind, Language: dialect.name}
+					symbol := Symbol{Location: t.location(id), Name: name, Kind: kind, Language: dialect.name,
+						EndLine: int(n.EndPoint().Row) + 1}
 					if resolver != nil {
 						resolver.declaration(n, &symbol)
 					}

@@ -97,7 +97,11 @@ func extractOracle(path string, source []byte) (symbols []Symbol, refs []Referen
 				f.caller = ""
 			}
 			if name := oracleName(id); name != "" {
-				symbols = append(symbols, Symbol{Location: at(id), Name: name, Kind: kind, Language: "plsql"})
+				symbol := Symbol{Location: at(id), Name: name, Kind: kind, Language: "plsql"}
+				if rule, ok := f.node.(antlr.ParserRuleContext); ok && rule.GetStop() != nil {
+					symbol.EndLine = rule.GetStop().GetLine()
+				}
+				symbols = append(symbols, symbol)
 				if scope {
 					f.caller = name
 				}
