@@ -221,15 +221,27 @@ dbridge --mcp --code-root /absolute/path/to/repository
 ```
 
 DBridge uses local Git at startup to validate the worktree root. This opt-in
-exposes `code_symbols` (declarations), `code_references`
-(syntactic occurrences), and `code_calls` (outgoing calls from a named routine).
-Each takes an exact `name` and an optional `limit` (1–100, default 25).
-For example, call `code_symbols` with `{"name":"Run","limit":10}`.
+exposes six tools:
+
+- `code_explore`: takes a `query` of symbol names or words and returns up to 8
+  declarations with source, callers, callees and the call paths among them.
+- `code_symbols`: declarations; `source: true` adds their current source.
+- `code_references`: syntactic occurrences.
+- `code_calls`: outgoing calls from a named routine.
+- `code_callers`: who calls a name, with the calling declaration.
+- `code_impact`: transitive users of a declaration, `depth` 1–5 (default 3).
+
+The last five take an exact `name`; all but `code_explore` accept a `limit`
+(1–100, default 25). For example, call `code_impact` with `{"name":"Run"}`.
 
 The client cannot change the repository or supply a file path. Each query
 scans current working-tree files under the pinned root and reuses in-memory
-analysis for unchanged files. Results contain relative paths and positions,
-not source text. A match includes a `target` declaration, with its
+analysis for unchanged files. Results contain relative paths and positions.
+Source text is returned only by `code_explore` and by `code_symbols` with
+`source`, up to 16 KB per declaration and 64 KB per response, and only from
+files that still match the indexed content. `code_impact` follows proven calls
+only and lists same-named unproven calls apart, so an empty result does not
+prove that a change is safe. A match includes a `target` declaration, with its
 repository-relative position, only when source alone proves a unique one. Other
 matches have no `target`; the tool does not guess at dynamic dispatch. The tool
 ignores symlinks, hidden paths, `vendor` and `node_modules`; it does not use
