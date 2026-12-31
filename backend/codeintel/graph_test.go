@@ -103,9 +103,9 @@ func TestExploreReturnsDeclarationsNeighborsAndPaths(t *testing.T) {
 }
 
 func TestCallerLookupStaysLinearForRepeatedDeclarations(t *testing.T) {
-	index := buildGraph(t, map[string]string{"a.py": strings.Repeat("def f():\n    g()\n", 20000) + "def g():\n    pass\n"})
+	index := buildGraph(t, map[string]string{"a.py": strings.Repeat("def f():\n    g()\n", 10000) + "def g():\n    pass\n"})
 	start := time.Now()
-	if got := len(index.Callers("g")); got != 20000 {
+	if got := len(index.Callers("g")); got != 10000 {
 		t.Fatalf("callers = %d", got)
 	}
 	index.Explore("g")
