@@ -89,6 +89,9 @@ func extractGo(name string, source []byte) ([]Symbol, []Reference, error) {
 				case *ast.TypeSpec:
 					_, isInterface := ast.Unparen(s.Type).(*ast.InterfaceType)
 					addSymbol(s.Name, "type", "", !s.Assign.IsValid() && !isInterface)
+					if fields := walker.structs[s]; fields != nil && s.Name.Name != "_" {
+						symbols[len(symbols)-1].goDecl.fields = fields
+					}
 					if target, ok := goUnindexed(s.Type).(*ast.Ident); ok && s.Assign.IsValid() && s.Name.Name != "_" {
 						symbols[len(symbols)-1].goDecl.alias = target.Name
 					}
