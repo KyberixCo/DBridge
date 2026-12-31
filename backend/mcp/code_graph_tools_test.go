@@ -100,3 +100,35 @@ func TestCodeGraphToolsThroughStdio(t *testing.T) {
 		t.Fatalf("explore = %+v %v", explored, err)
 	}
 }
+
+func TestCodeIndexSkipsWhatGitIgnores(t *testing.T) {
+	root := t.TempDir()
+	codeTestGit(t, root, "init", "-q", "--template=")
+	for name, source := range map[string]string{
+		".gitignore":     "dist/\n*.gen.py\n",
+		"app.py":         "def run():\n    pass\n",
+		"dist/bundle.py": "def run():\n    pass\n",
+		"a.gen.py":       "def run():\n    pass\n",
+		"kept.gen.py":    "def run():\n    pass\n",
+	} {
+		full := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(source), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	codeTestGit(t, root, "add", "-f", "kept.gen.py")
+	server := NewMCPServer(nil, nil, nil)
+	t.Cleanup(server.CloseCodeRepository)
+	if err := server.ConfigureCodeRepository(root); err != nil {
+		t.Fatal(err)
+	}
+	out, failed := server.callCodeTool(context.Background(), "code_symbols", map[string]interface{}{"name": "run"})
+	var payload struct{ Matches []struct{ Path string } }
+	if failed || json.Unmarshal([]byte(out), &payload) != nil || len(payload.Matches) != 2 ||
+		payload.Matches[0].Path != "app.py" || payload.Matches[1].Path != "kept.gen.py" {
+		t.Fatalf("symbols = %s", out)
+	}
+}

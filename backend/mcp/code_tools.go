@@ -28,6 +28,7 @@ const (
 type codeRepository struct {
 	root  *os.Root
 	index *codeintel.RepositoryIndex
+	files *codeFS
 }
 
 // ConfigureCodeRepository opts in to a single, operator-selected Git root.
@@ -76,7 +77,8 @@ func (s *MCPServer) ConfigureCodeRepository(path string) error {
 		root.Close()
 		return fmt.Errorf("code root changed during validation")
 	}
-	s.codeRepository = &codeRepository{root: root, index: codeintel.NewRepositoryIndex(root.FS())}
+	files := &codeFS{FS: root.FS(), repo: repo}
+	s.codeRepository = &codeRepository{root: root, index: codeintel.NewRepositoryIndex(files), files: files}
 	return nil
 }
 
@@ -143,6 +145,7 @@ func (s *MCPServer) callCodeTool(ctx context.Context, tool string, args map[stri
 	if n, ok := args["limit"].(float64); ok {
 		limit = int(n)
 	}
+	s.codeRepository.files.reload(ctx)
 	index, err := s.codeRepository.index.Refresh(ctx)
 	if err != nil {
 		if ctx.Err() != nil {

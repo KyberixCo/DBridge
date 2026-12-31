@@ -241,6 +241,8 @@ la declaración y su posición relativa al repositorio, solo cuando el código
 fuente demuestra un destino único.
 Las herramientas no están habilitadas por defecto, en el HTTP de escritorio
 ni con `--inspect`. Consulte los [lenguajes compatibles](backend/codeintel/README.md).
+El índice omite enlaces simbólicos, rutas ocultas, `vendor`, `node_modules` y los
+archivos sin seguimiento que Git ignora, como los generados al compilar.
 
 ### Herramientas de Memoria de Proyecto y Hardening
 

@@ -244,8 +244,8 @@ only and lists same-named unproven calls apart, so an empty result does not
 prove that a change is safe. A match includes a `target` declaration, with its
 repository-relative position, only when source alone proves a unique one. Other
 matches have no `target`; the tool does not guess at dynamic dispatch. The tool
-ignores symlinks, hidden paths, `vendor` and `node_modules`; it does not use
-Git's ignore rules. Tools are not enabled by default, in desktop HTTP, or in
+ignores symlinks, hidden paths, `vendor`, `node_modules` and untracked files
+that Git ignores, such as build output. Tools are not enabled by default, in desktop HTTP, or in
 `--inspect` mode. See the [supported languages](backend/codeintel/README.md).
 
 ### Project Memory & Hardening Tools
