@@ -2,7 +2,9 @@ package codeintel
 
 import (
 	"fmt"
+	"strings"
 	"testing"
+	"time"
 )
 
 // A variable bound to a function's result has the type the signature writes.
@@ -68,5 +70,18 @@ func run() {
 	want := "[direct:a.Do->lib/lib.go:5 direct:b.Do->lib/lib.go:5 run:g.Do->lib/lib.go:5]"
 	if fmt.Sprint(got) != want {
 		t.Fatalf("destinations = %v, want %s", got, want)
+	}
+}
+
+// Naming the function once per assigned name would be quadratic.
+func TestGoResultBindingStaysLinear(t *testing.T) {
+	const size = 40000
+	source := "package p\nfunc run() {\n" + strings.Repeat("a,", size) + "a := f" + strings.Repeat("[0]", size) + "()\n}\n"
+	start := time.Now()
+	if _, _, err := extractGo("p.go", []byte(source)); err != nil {
+		t.Fatal(err)
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("extraction took %v", elapsed)
 	}
 }

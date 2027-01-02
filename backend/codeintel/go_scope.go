@@ -393,8 +393,13 @@ func (w *goScopes) define(s *ast.AssignStmt) {
 			}
 		}
 	} else if len(s.Rhs) == 1 {
-		for i := range s.Lhs {
-			named[i] = w.result(s.Rhs[0], i+1)
+		// Read the call once: doing it per name is quadratic.
+		if first := w.result(s.Rhs[0], 1); first != nil {
+			for i := range s.Lhs {
+				each := *first
+				each.result = i + 1
+				named[i] = &each
+			}
 		}
 	}
 	for i, x := range s.Lhs {
