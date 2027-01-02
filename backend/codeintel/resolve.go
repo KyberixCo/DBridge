@@ -31,6 +31,9 @@ func (i *Index) collectTargets(ctx context.Context) error {
 			i.addTarget(key, symbol)
 		}
 	}
+	if err := i.collectGoAliases(ctx); err != nil {
+		return err
+	}
 	return i.collectJSReexportTargets(ctx)
 }
 
@@ -69,6 +72,9 @@ func (ref Reference) jsKeys() [2]declarationKey {
 // occurrenceTarget keeps classes exclusive to `new`, and falls back to the
 // static method of a class when a call names no exported function.
 func (i *Index) occurrenceTarget(ref Reference, key declarationKey) (Symbol, bool) {
+	if ref.goUse != nil {
+		return i.goTarget(ref.goUse)
+	}
 	target, ok := i.referenceTarget(key)
 	ok = ok && (target.jsClassScope != "") == (ref.jsUse == jsConstructUse)
 	if !ok && ref.jsClass.domain != "" {

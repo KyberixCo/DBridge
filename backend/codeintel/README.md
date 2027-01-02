@@ -19,6 +19,31 @@ repository code or requiring language runtimes.
 Reference and call entries may include a `target` declaration with its
 relative path, 1-based line and byte column, name, language and kind.
 
+- **Go:** a package is a directory plus its package clause, and a destination
+  needs one declaration with that name; duplicates, for example one per build
+  tag, stay unresolved. Build constraints are compared, not evaluated: a
+  declaration in a file with a `//go:build` or `+build` line, or a GOOS or
+  GOARCH filename suffix, is a destination only for uses in a file with the same
+  constraint as written, even when another spelling is equivalent. It still
+  counts as a declaration of that name. Methods declared through an alias
+  receiver count as methods of the aliased type. `f()` targets a top-level function of the same package
+  when `f` is not locally bound. `alias.F()` targets an exported function of a
+  package in the caller's own module, found through the nearest `go.mod`; the
+  default import name comes from the package clause. `x.M()` targets the method
+  declared on the named type of `x`, when `x` is a receiver, parameter, result,
+  `var x T`, `x := T{}` or `x := &T{}`. Named type uses are listed as `type`
+  references and target the type declaration under the same rules. A file with a
+  dot import gets no destinations for unqualified names. Test files are visible
+  only to tests of their directory. Files with parse errors have no
+  destinations, neither from them nor to them, and an omitted Go file disables
+  destinations into its directory.
+  These stay unresolved: `replace`, `go.work`, vendor, `testdata` imports,
+  external modules and other modules of the repository; package-level variables
+  as receivers; interface, type-parameter, alias-typed, promoted and embedded
+  methods; types inferred from calls, `var x = T{}`, range and type switch
+  variables; method expressions, function values, conversions and other receiver
+  expressions such as `list[0].M()`. No Go toolchain, module download or
+  `go/packages` is used.
 - **Java:** exact non-static imports of indexed top-level types and
   no-argument, unqualified or `this` calls to a unique private method in
   the same top-level class, when that class has no explicit superclass
