@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"oramcp/backend/codeintel"
@@ -22,6 +23,9 @@ type Repository struct {
 	index *codeintel.RepositoryIndex
 	files *codeFS
 	scan  chan struct{} // Serializes reading ignore rules with the walk.
+
+	mu   sync.Mutex
+	last Snapshot // Newest successful refresh.
 }
 
 // Open validates and pins an absolute Git worktree root.
@@ -84,10 +88,44 @@ func (r *Repository) Refresh(ctx context.Context) (*codeintel.Index, error) {
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
+	started := time.Now()
 	if err := r.files.reload(ctx); err != nil {
 		return nil, fmt.Errorf("read ignore rules: %w", err)
 	}
-	return r.index.Refresh(ctx)
+	index, err := r.index.Refresh(ctx)
+	if err == nil {
+		r.mu.Lock()
+		r.last = Snapshot{Index: index, RefreshedAt: time.Now(), Duration: time.Since(started)}
+		r.mu.Unlock()
+	}
+	return index, err
+}
+
+// Snapshot is one successful refresh.
+type Snapshot struct {
+	Index       *codeintel.Index
+	RefreshedAt time.Time
+	Duration    time.Duration
+	Stale       bool // A newer refresh failed; this is the last valid one.
+}
+
+// Snapshot refreshes, and falls back to the last successful refresh marked as
+// stale. It fails when there is none, or when ctx ends.
+func (r *Repository) Snapshot(ctx context.Context) (Snapshot, error) {
+	_, err := r.Refresh(ctx)
+	if ctx.Err() != nil {
+		return Snapshot{}, ctx.Err()
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := r.last
+	if err != nil {
+		if out.Index == nil {
+			return Snapshot{}, err
+		}
+		out.Stale = true
+	}
+	return out, nil
 }
 
 // Source returns a declaration's current lines, only while its file still

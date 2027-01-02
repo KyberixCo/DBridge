@@ -105,6 +105,11 @@ func (i *Index) Callers(name string) []Caller {
 
 // Impact walks proven uses upwards from the declarations named name.
 func (i *Index) Impact(name string, depth int) Impact {
+	return i.impact(name, depth, func(s Symbol) bool { return s.Name == name })
+}
+
+// impact starts at the declarations seed accepts. name selects the unproven uses.
+func (i *Index) impact(name string, depth int, seed func(Symbol) bool) Impact {
 	depth = min(max(depth, 1), MaxImpactDepth)
 	result := Impact{Steps: []ImpactStep{}, Unproven: []Caller{}}
 	from := i.enclosing()
@@ -120,7 +125,7 @@ func (i *Index) Impact(name string, depth int) Impact {
 	seen := map[Location]bool{}
 	var frontier []Location
 	for _, symbol := range i.symbols {
-		if symbol.Name == name {
+		if seed(symbol) {
 			seen[symbol.Location] = true
 			frontier = append(frontier, symbol.Location)
 		}
@@ -150,7 +155,7 @@ func (i *Index) Impact(name string, depth int) Impact {
 // the proven call paths among them.
 func (i *Index) Explore(query string) Exploration {
 	result := Exploration{Declarations: []ExploreEntry{}, Paths: [][]Symbol{}}
-	selected, truncated := i.selectDeclarations(query)
+	selected, truncated := i.selectDeclarations(query, maxExploreResults)
 	result.Truncated = truncated
 	from := i.enclosing()
 	uses := i.uses()
@@ -193,7 +198,7 @@ func (i *Index) Explore(query string) Exploration {
 
 // selectDeclarations matches each word exactly, and by substring only when no
 // declaration has that exact name.
-func (i *Index) selectDeclarations(query string) ([]Symbol, bool) {
+func (i *Index) selectDeclarations(query string, limit int) ([]Symbol, bool) {
 	words := strings.FieldsFunc(query, func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("_-.$#", r)
 	})
@@ -235,7 +240,7 @@ func (i *Index) selectDeclarations(query string) ([]Symbol, bool) {
 		}
 		exact = partial
 	}
-	return exact[:min(len(exact), maxExploreResults)], truncated || len(exact) > maxExploreResults
+	return exact[:min(len(exact), limit)], truncated || len(exact) > limit
 }
 
 // callPath is the shortest proven chain of calls between two declarations. It
