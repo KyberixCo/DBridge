@@ -3,16 +3,9 @@ package mcp
 import (
 	"context"
 	"fmt"
-	"io/fs"
-	"os"
-	"path/filepath"
-	"runtime"
-	"strings"
-	"sync"
-	"time"
 
 	"oramcp/backend/codeintel"
-	"oramcp/backend/repocheck"
+	"oramcp/backend/coderepo"
 )
 
 const (
@@ -26,77 +19,24 @@ const (
 	codeMaxResponseBytes = 64 << 10 // Source in one response.
 )
 
-type codeRepository struct {
-	root  *os.Root
-	index *codeintel.RepositoryIndex
-	files *codeFS
-	scan  sync.Mutex // Serializes reading ignore rules with the walk.
-}
-
 // ConfigureCodeRepository opts in to a single, operator-selected Git root.
 // Call it before starting the dedicated STDIO transport.
 func (s *MCPServer) ConfigureCodeRepository(path string) error {
 	if s.inspectionProfile != nil || s.codeRepository != nil {
 		return fmt.Errorf("code repository cannot be set in inspection mode or configured twice")
 	}
-	if !filepath.IsAbs(path) {
-		return fmt.Errorf("code root must be an absolute Git repository path")
-	}
-	canonical, err := filepath.EvalSymlinks(path)
+	repository, err := coderepo.Open(context.Background(), path)
 	if err != nil {
-		return fmt.Errorf("resolve code root: %w", err)
+		return err
 	}
-	home, _ := os.UserHomeDir()
-	home, _ = filepath.EvalSymlinks(home)
-	if canonical == filepath.Dir(canonical) || (home != "" && strings.EqualFold(canonical, home)) {
-		return fmt.Errorf("code root must not be a home or filesystem root")
-	}
-	root, err := os.OpenRoot(canonical)
-	if err != nil {
-		return fmt.Errorf("open code root: %w", err)
-	}
-	marker, err := root.Lstat(".git")
-	if err != nil || (!marker.IsDir() && !marker.Mode().IsRegular()) {
-		root.Close()
-		return fmt.Errorf("code root must be the root of a Git repository or worktree")
-	}
-	// A marker alone is not a Git repository. Use the existing local
-	// no-fetch Git resolution, then require an exact match (not an ancestor).
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	repo, err := repocheck.OpenRepository(ctx, canonical)
-	if err != nil {
-		root.Close()
-		return fmt.Errorf("validate code root (local Git required): %w", err)
-	}
-	if repo.Root != canonical && !(runtime.GOOS == "windows" && strings.EqualFold(repo.Root, canonical)) {
-		root.Close()
-		return fmt.Errorf("code root must match the Git worktree root")
-	}
-	pinned, pinErr := root.Stat(".")
-	current, pathErr := os.Stat(canonical)
-	if pinErr != nil || pathErr != nil || !os.SameFile(pinned, current) {
-		root.Close()
-		return fmt.Errorf("code root changed during validation")
-	}
-	files := &codeFS{FS: root.FS(), repo: repo}
-	s.codeRepository = &codeRepository{root: root, index: codeintel.NewRepositoryIndex(files), files: files}
+	s.codeRepository = repository
 	return nil
-}
-
-func (r *codeRepository) refresh(ctx context.Context) (*codeintel.Index, error) {
-	r.scan.Lock()
-	defer r.scan.Unlock()
-	if err := r.files.reload(ctx); err != nil {
-		return nil, fmt.Errorf("read ignore rules: %w", err)
-	}
-	return r.index.Refresh(ctx)
 }
 
 // CloseCodeRepository releases the root after the transport stops.
 func (s *MCPServer) CloseCodeRepository() {
 	if s.codeRepository != nil {
-		_ = s.codeRepository.root.Close()
+		_ = s.codeRepository.Close()
 	}
 }
 
@@ -156,7 +96,7 @@ func (s *MCPServer) callCodeTool(ctx context.Context, tool string, args map[stri
 	if n, ok := args["limit"].(float64); ok {
 		limit = int(n)
 	}
-	index, err := s.codeRepository.refresh(ctx)
+	index, err := s.codeRepository.Refresh(ctx)
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err().Error(), true
@@ -167,7 +107,7 @@ func (s *MCPServer) callCodeTool(ctx context.Context, tool string, args map[stri
 
 	omissions := index.SkippedSources()
 	report := codeReport{OmittedCount: len(omissions), Omissions: omissions[:min(len(omissions), codeMaxOmissions)]}
-	sources := &codeSources{repository: s.codeRepository.root.FS(), index: index, budget: codeMaxResponseBytes}
+	sources := &codeSources{repository: s.codeRepository, index: index, budget: codeMaxResponseBytes}
 
 	switch tool {
 	case "code_symbols":
@@ -242,7 +182,7 @@ type codeDeclaration struct {
 
 // codeSources reads declaration sources within one response budget.
 type codeSources struct {
-	repository fs.FS
+	repository *coderepo.Repository
 	index      *codeintel.Index
 	budget     int
 }
@@ -253,7 +193,7 @@ func (c *codeSources) declaration(symbol codeintel.Symbol) codeDeclaration {
 		out.SourceTruncated = true
 		return out
 	}
-	text, truncated, ok := c.index.Source(c.repository, symbol, min(c.budget, codeMaxSourceBytes))
+	text, truncated, ok := c.repository.Source(c.index, symbol, min(c.budget, codeMaxSourceBytes))
 	if ok {
 		out.Source, out.SourceTruncated = text, truncated
 		c.budget -= len(text)
