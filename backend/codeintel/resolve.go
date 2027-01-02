@@ -78,7 +78,12 @@ func (i *Index) referenceTarget(key declarationKey) (Symbol, bool) {
 		method, ok := i.targets[declarationKey{"java-method", owner.symbol.javaStaticScope, key.name}]
 		return method.symbol, ok && !method.duplicate && method.symbol.javaStaticMethod
 	}
+	throughNamespace := key.domain == jsNamespaceMember
+	if throughNamespace {
+		key = i.jsNamespaceMemberOrigin(key)
+	}
 	key, throughStar := i.jsFollowStar(key)
 	hit, ok := i.targets[key]
-	return hit.symbol, ok && !hit.duplicate && hit.symbol.eligible && (!throughStar || hit.symbol.jsReexportable)
+	return hit.symbol, ok && !hit.duplicate && hit.symbol.eligible &&
+		(!(throughStar || throughNamespace) || hit.symbol.jsReexportable)
 }

@@ -44,7 +44,7 @@ func TestJavaScriptStarAliasGraph(t *testing.T) {
 			"", []wildcard{{"deep/first.mjs", 1, 8}, {"entry.mjs", 1, 8}}},
 		{"unsupported intermediate stays unresolved", namedImport,
 			"export * from './deep/first.mjs';",
-			"export * from '../origin.mjs';\nexport {};",
+			"export * from '../origin.mjs';\nexport * as nested from '../origin.mjs';",
 			namedOrigin,
 			"", []wildcard{{"entry.mjs", 1, 8}}},
 		{"resource attribute stays unresolved", namedImport,

@@ -25,7 +25,7 @@ func TestResolveJavaScriptExplicitReexports(t *testing.T) {
 		{"default alias", "import deliver from './barrel.mjs'; function run() { deliver(); }", "export {work as default} from './origin.mjs';", "", origin, "deliver", true},
 		{"cycle", named, "export {forward as send} from './middle.mjs';", "export {send as forward} from './barrel.mjs';", origin, "deliver", false},
 		{"duplicate outward name", named, renamed + renamed, "", origin, "deliver", false},
-		{"star mixed into forwarding module", named, renamed + "export * from './origin.mjs';", "", origin, "deliver", false},
+		{"star mixed into forwarding module", named, renamed + "export * from './origin.mjs';", "", origin, "deliver", true},
 		{"missing source", named, "export {work as send} from './missing.mjs';", "", origin, "deliver", false},
 		{"nonfunction origin", named, renamed, "", "export const work = 0;", "deliver", false},
 		{"competing origin export", named, renamed, "", "export function work() {} export {other as work} from './middle.mjs';", "deliver", false},

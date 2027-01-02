@@ -12,7 +12,7 @@ import (
 // jsTopLevelBindingCounts counts top-level bindings before admitting const
 // and default function targets. An indirect export, complex exported name, or an escaped
 // identifier can hide a competing name that this resolver does not model.
-func (t treeSource) jsTopLevelBindingCounts(root *ts.Node, forDefault, provenAliases bool) map[string]int {
+func (t treeSource) jsTopLevelBindingCounts(root *ts.Node, forDefault, provenExportSlots bool) map[string]int {
 	if path.Ext(t.path) == ".cjs" || bytes.Contains(t.source, []byte(`\u`)) {
 		return nil
 	}
@@ -28,7 +28,7 @@ func (t treeSource) jsTopLevelBindingCounts(root *ts.Node, forDefault, provenAli
 			decl := t.field(n, "declaration")
 			if decl == nil {
 				if t.direct(n, "default") != nil || (forDefault && t.jsExportExcludesDefault(n)) ||
-					(provenAliases && t.direct(n, "export_clause") != nil) {
+					(provenExportSlots && (t.direct(n, "export_clause") != nil || t.direct(n, "*") != nil)) {
 					continue
 				}
 				return nil

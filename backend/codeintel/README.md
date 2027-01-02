@@ -73,14 +73,27 @@ relative path, 1-based line and byte column, name, language and kind.
   a re-export with the same outward name leave that name unresolved. Duplicate
   aliases and cycles do not get a re-export target. A sole bare
   `export * from "./module.mjs"` can forward named exports through a chain
-  of such modules, but never forwards `default`. The wildcard occurrence
-  has no single target. Multiple or mixed wildcard exports and namespace
-  forwarding are not resolved. A local list such as `export {send as deliver}` can
+  of such modules, but never forwards `default`. One bare wildcard can
+  also coexist with explicit exports with known names. Explicit names take
+  precedence even if they have no function target. The wildcard occurrence
+  has no single target. A sole `export * as api from "./module.mjs"` can
+  resolve direct member calls through an unshadowed named import of `api`.
+  Multiple wildcards, mixed namespace exports, and nested namespace
+  access are not resolved. A local list such as `export {send as deliver}` can
   also target a unique top-level function declaration, a top-level `const`
   function binding, or a supported explicit relative named/default import.
   Export references use the outward name and do not create duplicate
   declaration symbols.
-  Package imports, CommonJS, and optional, computed or dynamic namespace calls
+  In `.cjs` files, a top-level `const api = require("./module.cjs")` can
+  resolve direct `api.member()` calls to a uniquely declared module-level
+  function assigned with `exports.member = name` or
+  `module.exports.member = name`. Plain destructured const bindings such
+  as `const {send: deliver} = require("./module.cjs")` also resolve direct
+  `deliver()` calls. Other uses of the same module object or unclassified
+  require paths make this capture uncertain. Default values, rest, nested or computed patterns
+  are not resolved. Dynamic or shadowed bindings, mutable
+  export objects, and extensionless requires are not resolved.
+  Package imports and optional, computed or dynamic namespace calls
   are not resolved. A target identifies the static binding, not a guarantee of
   the runtime function value.
 
