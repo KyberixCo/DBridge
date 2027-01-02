@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { coderepo, main } from '../../../wailsjs/go/models';
 import { CodeSelection, CodeSelectRepository } from '../../../wailsjs/go/main/App';
 import { useI18n } from '../../i18n/LanguageContext';
@@ -28,6 +28,11 @@ const RepositoryView: React.FC<{ selection: main.CodeRepositorySelection; onRepo
   const [trail, setTrail] = useState<coderepo.Declaration[]>([]);
   const selected = trail[trail.length - 1];
   const select = (declaration: coderepo.Declaration) => setTrail((prev) => [...prev.slice(-49), declaration]);
+  // Another declaration is read from its top, not where the last one was left.
+  const detailPane = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    detailPane.current?.scrollTo(0, 0);
+  }, [selected]);
   const pane = { selectionId: selection.id, generation, selected, onSelect: select, onRepositoryChanged };
 
   return (
@@ -60,7 +65,7 @@ const RepositoryView: React.FC<{ selection: main.CodeRepositorySelection; onRepo
             </div>
           </div>
         </div>
-        <div className="flex-1 min-w-0 overflow-y-auto p-6 space-y-3">
+        <div ref={detailPane} className="flex-1 min-w-0 overflow-y-auto p-6 space-y-3">
           {trail.length > 1 && (
             <Button size="sm" variant="ghost" onClick={() => setTrail((prev) => prev.slice(0, -1))}>
               {t.code.back}

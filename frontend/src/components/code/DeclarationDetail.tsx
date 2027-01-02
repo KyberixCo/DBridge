@@ -16,6 +16,20 @@ interface Props {
 
 const identity = (d: coderepo.Declaration) => `${d.path}:${d.line}:${d.column}:${d.kind}:${d.name}:${d.version}`;
 
+/** Source with its line numbers, which stay out of a text selection. */
+const SourceView: React.FC<{ source: string; firstLine: number }> = ({ source, firstLine }) => {
+  const text = source.replace(/\n$/, '');
+  const numbers = text.split('\n').map((_, i) => firstLine + i);
+  return (
+    <div className="flex max-h-80 overflow-auto bg-bg border border-border-subtle text-[11px] font-mono leading-relaxed">
+      <pre aria-hidden className="sticky left-0 self-start shrink-0 px-2 py-3 text-right text-fg-subtle bg-bg select-none">
+        {numbers.join('\n')}
+      </pre>
+      <pre className="p-3 text-fg select-text">{text}</pre>
+    </div>
+  );
+};
+
 export const DeclarationDetail: React.FC<Props> = ({ selectionId, generation, selected, onSelect, onRepositoryChanged }) => {
   const { t } = useI18n();
   const c = t.code;
@@ -84,9 +98,7 @@ export const DeclarationDetail: React.FC<Props> = ({ selectionId, generation, se
         <>
           <SnapshotNotice state={detail} />
           {detail.source ? (
-            <pre className="p-3 max-h-80 overflow-auto bg-bg border border-border-subtle text-[11px] font-mono text-fg leading-relaxed select-text">
-              {detail.source}
-            </pre>
+            <SourceView source={detail.source} firstLine={Math.min(selected.startLine || selected.line, selected.line)} />
           ) : (
             <Warning>{c.noSource}</Warning>
           )}
