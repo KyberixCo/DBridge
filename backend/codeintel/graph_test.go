@@ -107,7 +107,9 @@ func TestCallerLookupStaysLinearForRepeatedDeclarations(t *testing.T) {
 	// A loaded machine can exhaust the parser's time limit, which omits the
 	// file. That says nothing about the lookup this test measures.
 	for _, skipped := range index.SkippedSources() {
-		t.Skipf("fixture not parsed: %s", skipped.Reason)
+		if skipped.Reason == "parser_resource_limit" {
+			t.Skipf("fixture not parsed: %s", skipped.Reason)
+		}
 	}
 	start := time.Now()
 	if got := len(index.Callers("g")); got != 10000 {
