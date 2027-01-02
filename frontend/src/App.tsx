@@ -35,6 +35,7 @@ import { QueryStudioTab } from './components/QueryStudioTab';
 import { SecurityTab } from './components/SecurityTab';
 import { AuditTab } from './components/AuditTab';
 import { MemoryTab } from './components/MemoryTab';
+import { CodePage } from './components/code/CodePage';
 import { HardeningTab } from './components/HardeningTab';
 
 const readPoliciesReviewed = () => {
@@ -317,6 +318,7 @@ export const App: React.FC = () => {
               onChanged={refreshProjects}
             />
           )}
+          {page('code', <CodePage />)}
           {page('memory', <MemoryTab project={contextProject} projects={projects} active={currentPage === 'memory'} />)}
           {page('rules', <HardeningTab onWorkspacesChanged={refreshProjects} />)}
           {page('policies', <SecurityTab policy={securityPolicy} onSavePolicy={handleSavePolicy} />)}

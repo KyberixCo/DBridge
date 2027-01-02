@@ -2,6 +2,7 @@ export type PageId =
   | 'overview'
   | 'databases'
   | 'query'
+  | 'code'
   | 'ssh'
   | 'projects'
   | 'memory'

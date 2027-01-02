@@ -1,3 +1,342 @@
+export namespace codeintel {
+	
+	export class FileEntry {
+	    path: string;
+	    directory?: boolean;
+	    files?: number;
+	    declarations?: number;
+	    omitted?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new FileEntry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.directory = source["directory"];
+	        this.files = source["files"];
+	        this.declarations = source["declarations"];
+	        this.omitted = source["omitted"];
+	    }
+	}
+	export class SkippedSource {
+	    path: string;
+	    reason: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SkippedSource(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.reason = source["reason"];
+	    }
+	}
+
+}
+
+export namespace coderepo {
+	
+	export class Declaration {
+	    path: string;
+	    line: number;
+	    column: number;
+	    name: string;
+	    kind: string;
+	    language: string;
+	    startLine: number;
+	    endLine: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Declaration(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.line = source["line"];
+	        this.column = source["column"];
+	        this.name = source["name"];
+	        this.kind = source["kind"];
+	        this.language = source["language"];
+	        this.startLine = source["startLine"];
+	        this.endLine = source["endLine"];
+	    }
+	}
+	export class Use {
+	    path: string;
+	    line: number;
+	    column: number;
+	    name: string;
+	    kind: string;
+	    depth?: number;
+	    from?: Declaration;
+	    target?: Declaration;
+	
+	    static createFrom(source: any = {}) {
+	        return new Use(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.line = source["line"];
+	        this.column = source["column"];
+	        this.name = source["name"];
+	        this.kind = source["kind"];
+	        this.depth = source["depth"];
+	        this.from = this.convertValues(source["from"], Declaration);
+	        this.target = this.convertValues(source["target"], Declaration);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Detail {
+	    refreshedAt: string;
+	    stale: boolean;
+	    incomplete: boolean;
+	    omittedCount: number;
+	    declaration: Declaration;
+	    source?: string;
+	    sourceTruncated?: boolean;
+	    references: Use[];
+	    unprovenReferences: Use[];
+	    callers: Use[];
+	    unprovenCallers: Use[];
+	    calls: Use[];
+	    unresolvedCalls: Use[];
+	    impact: Use[];
+	    truncated: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Detail(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.refreshedAt = source["refreshedAt"];
+	        this.stale = source["stale"];
+	        this.incomplete = source["incomplete"];
+	        this.omittedCount = source["omittedCount"];
+	        this.declaration = this.convertValues(source["declaration"], Declaration);
+	        this.source = source["source"];
+	        this.sourceTruncated = source["sourceTruncated"];
+	        this.references = this.convertValues(source["references"], Use);
+	        this.unprovenReferences = this.convertValues(source["unprovenReferences"], Use);
+	        this.callers = this.convertValues(source["callers"], Use);
+	        this.unprovenCallers = this.convertValues(source["unprovenCallers"], Use);
+	        this.calls = this.convertValues(source["calls"], Use);
+	        this.unresolvedCalls = this.convertValues(source["unresolvedCalls"], Use);
+	        this.impact = this.convertValues(source["impact"], Use);
+	        this.truncated = source["truncated"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Listing {
+	    refreshedAt: string;
+	    stale: boolean;
+	    incomplete: boolean;
+	    omittedCount: number;
+	    folder: string;
+	    entries: codeintel.FileEntry[];
+	    truncated: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Listing(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.refreshedAt = source["refreshedAt"];
+	        this.stale = source["stale"];
+	        this.incomplete = source["incomplete"];
+	        this.omittedCount = source["omittedCount"];
+	        this.folder = source["folder"];
+	        this.entries = this.convertValues(source["entries"], codeintel.FileEntry);
+	        this.truncated = source["truncated"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class SourcedDeclaration {
+	    declaration: Declaration;
+	    source?: string;
+	    sourceTruncated?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new SourcedDeclaration(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.declaration = this.convertValues(source["declaration"], Declaration);
+	        this.source = source["source"];
+	        this.sourceTruncated = source["sourceTruncated"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Results {
+	    refreshedAt: string;
+	    stale: boolean;
+	    incomplete: boolean;
+	    omittedCount: number;
+	    declarations: SourcedDeclaration[];
+	    truncated: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Results(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.refreshedAt = source["refreshedAt"];
+	        this.stale = source["stale"];
+	        this.incomplete = source["incomplete"];
+	        this.omittedCount = source["omittedCount"];
+	        this.declarations = this.convertValues(source["declarations"], SourcedDeclaration);
+	        this.truncated = source["truncated"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class Status {
+	    refreshedAt: string;
+	    stale: boolean;
+	    incomplete: boolean;
+	    omittedCount: number;
+	    root: string;
+	    durationMs: number;
+	    files: number;
+	    declarations: number;
+	    references: number;
+	    omissions: codeintel.SkippedSource[];
+	    failure?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Status(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.refreshedAt = source["refreshedAt"];
+	        this.stale = source["stale"];
+	        this.incomplete = source["incomplete"];
+	        this.omittedCount = source["omittedCount"];
+	        this.root = source["root"];
+	        this.durationMs = source["durationMs"];
+	        this.files = source["files"];
+	        this.declarations = source["declarations"];
+	        this.references = source["references"];
+	        this.omissions = this.convertValues(source["omissions"], codeintel.SkippedSource);
+	        this.failure = source["failure"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+
 export namespace hardening {
 	
 	export class RuleCheck {
@@ -407,6 +746,20 @@ export namespace harness {
 
 export namespace main {
 	
+	export class CodeRepositorySelection {
+	    id: number;
+	    root: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CodeRepositorySelection(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.root = source["root"];
+	    }
+	}
 	export class HarnessProjectStatus {
 	    settings: harness.Settings;
 	    files: harness.FileStatus[];
