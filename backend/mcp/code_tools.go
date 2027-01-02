@@ -106,8 +106,8 @@ func (s *MCPServer) codeTools() []ToolDefinition {
 	}
 	return []ToolDefinition{
 		definition("code_symbols", "Find code declarations", "Find declarations in the operator-selected local repository by exact name.", "Declaration name"),
-		definition("code_references", "Find code references", "Find syntactic references to an exact name in the operator-selected local repository. Supported Java and JavaScript matches include the uniquely resolved declaration as target.", "Exact reference name"),
-		definition("code_calls", "Find outgoing calls", "Find calls inside a named routine in the operator-selected local repository. Supported Java and JavaScript matches include an optional target declaration.", "Exact caller name"),
+		definition("code_references", "Find code references", "Find syntactic references to an exact name in the operator-selected local repository. A match includes target only when source alone proves a unique declaration.", "Exact reference name"),
+		definition("code_calls", "Find outgoing calls", "Find calls inside a named routine in the operator-selected local repository. A match includes target only when source alone proves a unique declaration.", "Exact caller name"),
 	}
 }
 

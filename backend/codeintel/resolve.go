@@ -84,6 +84,9 @@ func (i *Index) occurrenceTarget(ref Reference, key declarationKey) (Symbol, boo
 	if ref.sqlTarget != nil {
 		return *ref.sqlTarget, true
 	}
+	if ref.plTarget != nil {
+		return *ref.plTarget, true
+	}
 	if ref.shTarget != nil {
 		return *ref.shTarget, true
 	}

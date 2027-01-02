@@ -66,9 +66,12 @@ func extractOracle(path string, source []byte) (symbols []Symbol, refs []Referen
 		return Location{Path: path, Line: tok.GetLine(), Column: column + 1}
 	}
 
+	facts := newPLFacts(path, tokens.GetAllTokens(), at)
 	type frame struct {
 		node   antlr.Tree
 		caller string
+		unit   *plUnit
+		pkg    *plPackage // Set for the direct members of a package.
 	}
 	stack := []frame{{node: root}}
 	for len(stack) > 0 {
@@ -76,6 +79,19 @@ func extractOracle(path string, source []byte) (symbols []Symbol, refs []Referen
 		last := len(stack) - 1
 		f := stack[last]
 		stack = stack[:last]
+		if statement, ok := f.node.(antlr.ParserRuleContext); ok && f.unit == nil && f.node != antlr.Tree(root) {
+			f.unit = facts.unit(statement)
+		}
+		switch n := f.node.(type) {
+		case *oracle.Create_packageContext:
+			f.pkg = facts.pkg(n.Package_name(0), f.unit, false)
+		case *oracle.Create_package_bodyContext:
+			f.pkg = facts.pkg(n.Package_name(0), f.unit, true)
+		case *oracle.Create_procedure_bodyContext:
+			facts.standalone(n.Procedure_name(), f.unit)
+		case *oracle.Create_function_bodyContext:
+			facts.standalone(n.Function_name(), f.unit)
+		}
 		if id, kind, scope := oracleDeclaration(f.node); id != nil {
 			if scope {
 				f.caller = ""
@@ -85,16 +101,29 @@ func extractOracle(path string, source []byte) (symbols []Symbol, refs []Referen
 				if scope {
 					f.caller = name
 				}
+				if kind == "procedure" || kind == "function" {
+					switch f.node.(type) {
+					case *oracle.Create_procedure_bodyContext, *oracle.Create_function_bodyContext:
+						facts.count(id)
+					default:
+						if !oraclePackageItem(f.node) {
+							f.pkg = nil
+						}
+						facts.subprogram(id, f.unit, f.pkg, scope)
+						f.pkg = nil // Anything below is local.
+					}
+				}
 			}
 		}
 		if id, target := oracleCall(f.node); target != "" {
-			refs = append(refs, Reference{Location: at(id), Name: target, Kind: "call", Caller: f.caller})
+			refs = append(refs, Reference{Location: at(id), Name: target, Kind: "call", Caller: f.caller, pl: facts.use(id, target, f.unit)})
 		}
 		children := f.node.GetChildren()
 		for i := len(children) - 1; i >= 0; i-- {
-			stack = append(stack, frame{node: children[i], caller: f.caller})
+			stack = append(stack, frame{node: children[i], caller: f.caller, unit: f.unit, pkg: f.pkg})
 		}
 	}
+	refs = append(refs, Reference{Kind: plsqlModuleKind, pl: &plUse{module: facts.module}})
 	return symbols, refs, nil
 }
 
@@ -175,6 +204,22 @@ func oracleDeclaration(node antlr.Tree) (antlr.ParserRuleContext, string, bool) 
 		}
 	}
 	return nil, "", false
+}
+
+// oraclePackageItem reports a declaration written directly in a package, not
+// in a block of its initialization section.
+func oraclePackageItem(node antlr.Tree) bool {
+	for range 2 {
+		node = node.GetParent()
+		switch node.(type) {
+		case *oracle.Package_obj_specContext, *oracle.Package_obj_bodyContext:
+			return true
+		}
+		if node == nil {
+			break
+		}
+	}
+	return false
 }
 
 func oracleCall(node antlr.Tree) (antlr.ParserRuleContext, string) {

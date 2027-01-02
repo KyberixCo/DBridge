@@ -77,6 +77,8 @@ type Reference struct {
 	psModule       *psModule
 	psTarget       *Symbol
 	sqlTarget      *Symbol
+	pl             *plUse
+	plTarget       *Symbol
 	hidden         bool // Module fact that is not a reported occurrence.
 }
 
@@ -111,6 +113,7 @@ type Index struct {
 	shModules           map[string]*shModule
 	psModules           map[string]*psModule
 	sql                 sqlCatalog
+	plModules           map[string]*plModule
 }
 
 // Build indexes supported regular files from repository. The filesystem must
@@ -249,6 +252,13 @@ func build(ctx context.Context, repository fs.FS, parserFor func(string) extract
 				index.shModules[name] = ref.shModule
 				continue
 			}
+			if ref.Kind == plsqlModuleKind {
+				if index.plModules == nil {
+					index.plModules = make(map[string]*plModule)
+				}
+				index.plModules[name] = ref.pl.module
+				continue
+			}
 			if ref.Kind == sqlPostgresKind {
 				if index.sql.postgres == nil {
 					index.sql.postgres = make(map[string]bool)
@@ -292,6 +302,9 @@ func build(ctx context.Context, repository fs.FS, parserFor func(string) extract
 		return nil, err
 	}
 	if err := index.resolveSQL(ctx); err != nil {
+		return nil, err
+	}
+	if err := index.resolvePLSQL(ctx); err != nil {
 		return nil, err
 	}
 	index.references = slices.DeleteFunc(index.references, func(ref Reference) bool {
