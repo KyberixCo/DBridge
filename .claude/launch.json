@@ -1,0 +1,19 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "dbridge-ui",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "DBRIDGE_SECRET_STORE=memory",
+        "HOME=/private/tmp/claude-501/s/794988347467/scratchpad/home",
+        "PATH=/Users/manuel/go/bin:/usr/local/go/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+        "wails",
+        "dev",
+        "-devserver",
+        "localhost:34115"
+      ],
+      "port": 34115
+    }
+  ]
+}
