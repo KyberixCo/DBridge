@@ -334,6 +334,14 @@ func build(ctx context.Context, repository fs.FS, parserFor func(string) extract
 }
 
 func readSource(repository fs.FS, name string) ([]byte, error) {
+	// Opening a named pipe blocks until a writer shows up, so look first.
+	info, err := fs.Stat(repository, name)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", name)
+	}
 	f, err := repository.Open(name)
 	if err != nil {
 		return nil, err
