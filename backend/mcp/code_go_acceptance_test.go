@@ -120,6 +120,7 @@ func run(job *Job, r Runner, o Outer, list []Job, x any) {
 				"helper":      at("helper.go", 2, "function helper"),
 				"job.Do":      at("helper.go", 4, "method Do"),
 				"v.Do":        at("helper.go", 4, "method Do"),
+				"built.Do":    at("helper.go", 4, "method Do"), // The signature of make_ names the type.
 				"store.Open":  at("lib/store.go", 4, "function Open"),
 				"db.Get":      at("lib/store.go", 3, "method Get"),
 				"make_":       "main.go:10 function make_",
@@ -129,7 +130,6 @@ func run(job *Job, r Runner, o Outer, list []Job, x any) {
 				"global.Do":   "", // Package-level variable.
 				"r.Do":        "", // Interface receiver.
 				"o.Do":        "", // Promoted method.
-				"built.Do":    "", // Type inferred from a call.
 				"item.Do":     "", // Range variable.
 				"typed.Do1":   "", // Type switch variable.
 				"plain.Do2":   "", // var with an inferred type.

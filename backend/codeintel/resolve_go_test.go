@@ -198,10 +198,10 @@ func TestResolveGoMethods(t *testing.T) {
 	}
 	cases = append(cases,
 		goCase{name: "generic receiver type", files: body("func run(x L[int]) { x.M(); y := &L[string]{}; y.M() }"), want: map[string]string{"x.M": generic, "y.M": generic}},
+		goCase{name: "from call", files: body("func make_() T { return T{} }\nfunc run() { x := make_(); x.M() }"), want: map[string]string{"x.M": m}},
 		goCase{name: "inner scope restores", files: body("func run(x T) { { x := L[int]{}; _ = x }; x.M() }"), want: map[string]string{"x.M": m}},
 	)
 	for name, code := range map[string]string{
-		"from call":             "func make_() T { return T{} }\nfunc run() { x := make_(); x.M() }",
 		"copied":                "func run(y T) { x := y; x.M() }",
 		"range":                 "func run(y []T) { for _, x := range y { x.M() } }",
 		"type switch":           "func run(y any) { switch x := y.(type) { case T: x.M() } }",

@@ -25,12 +25,18 @@ type goUse struct {
 	qualifier string // Import name; empty for the caller's own package.
 	owner     string // Receiver type of a method call.
 	fields    string // Dotted field names between the owner and the method.
+	result    int    // When set, owner is a function and this its result, from 1.
 	name      string
 }
 
 // goNamed is a type written as a package-level name. A nil value is a binding
 // whose static type is unknown or unsupported.
-type goNamed struct{ qualifier, name string }
+// With result set, name is instead the function whose result, counted from 1,
+// gives the type.
+type goNamed struct {
+	qualifier, name string
+	result          int
+}
 
 // goPredeclared names never produce type occurrences.
 var goPredeclared = map[string]bool{
@@ -47,6 +53,7 @@ type goScopes struct {
 	scopes  []map[string]bool     // Names declared by each open scope.
 	bound   map[string][]*goNamed // Bindings of a name, innermost last.
 	calls   map[*ast.CallExpr]*goUse
+	returns map[*ast.FuncType][]*goNamed // Result types of each signature.
 	caller  string
 	structs map[*ast.TypeSpec]map[string]*goNamed // Named field types.
 	typeAt  func(ast.Expr, string, *goUse)
@@ -247,6 +254,10 @@ func (w *goScopes) function(receiver *ast.FieldList, signature *ast.FuncType, bo
 			w.typ(goUnindexed(x))
 		}
 	}
+	if w.returns == nil {
+		w.returns = make(map[*ast.FuncType][]*goNamed)
+	}
+	w.returns[signature] = w.results(signature)
 	w.fields(signature.TypeParams)
 	w.fields(signature.Params)
 	w.fields(signature.Results)
@@ -335,12 +346,55 @@ func (w *goScopes) structFields(spec *ast.TypeSpec, body *ast.StructType) {
 	}
 }
 
+// result names the n-th result of a call to a package-level function.
+func (w *goScopes) result(x ast.Expr, n int) *goNamed {
+	call, ok := ast.Unparen(x).(*ast.CallExpr)
+	if !ok || w.file.dot {
+		return nil
+	}
+	switch fun := goUnindexed(call.Fun).(type) {
+	case *ast.Ident:
+		if _, bound := w.lookup(fun.Name); !bound {
+			return &goNamed{name: fun.Name, result: n}
+		}
+	case *ast.SelectorExpr:
+		if q, ok := fun.X.(*ast.Ident); ok {
+			if _, bound := w.lookup(q.Name); !bound {
+				return &goNamed{qualifier: q.Name, name: fun.Sel.Name, result: n}
+			}
+		}
+	}
+	return nil
+}
+
+// results lists the package-level types a signature returns, one per value.
+// Call it while the type parameters are bound, so that they name nothing.
+func (w *goScopes) results(signature *ast.FuncType) (out []*goNamed) {
+	if signature.Results == nil {
+		return nil
+	}
+	for _, field := range signature.Results.List {
+		named := w.named(field.Type)
+		for range max(len(field.Names), 1) {
+			out = append(out, named)
+		}
+	}
+	return out
+}
+
 // define handles :=, which keeps the earlier binding of a name in this scope.
 func (w *goScopes) define(s *ast.AssignStmt) {
 	named := make([]*goNamed, len(s.Lhs))
 	if len(s.Lhs) == len(s.Rhs) {
 		for i, value := range s.Rhs {
 			named[i] = w.literal(value)
+			if named[i] == nil && len(s.Lhs) == 1 {
+				named[i] = w.result(value, 1)
+			}
+		}
+	} else if len(s.Rhs) == 1 {
+		for i := range s.Lhs {
+			named[i] = w.result(s.Rhs[0], i+1)
 		}
 	}
 	for i, x := range s.Lhs {
@@ -364,11 +418,11 @@ func (w *goScopes) call(call *ast.CallExpr) {
 			if named, bound := w.lookup(q.Name); !bound {
 				use = &goUse{file: w.file, kind: goFuncUse, qualifier: q.Name, name: fun.Sel.Name}
 			} else if named != nil {
-				use = &goUse{file: w.file, kind: goMethodUse, qualifier: named.qualifier, owner: named.name, name: fun.Sel.Name}
+				use = &goUse{file: w.file, kind: goMethodUse, qualifier: named.qualifier, owner: named.name, result: named.result, name: fun.Sel.Name}
 			}
 		} else if root, fields := goFieldChain(fun.X); root != "" {
 			if named, _ := w.lookup(root); named != nil {
-				use = &goUse{file: w.file, kind: goMethodUse, qualifier: named.qualifier, owner: named.name, fields: fields, name: fun.Sel.Name}
+				use = &goUse{file: w.file, kind: goMethodUse, qualifier: named.qualifier, owner: named.name, result: named.result, fields: fields, name: fun.Sel.Name}
 			}
 		}
 	}

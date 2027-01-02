@@ -31,7 +31,9 @@ relative path, 1-based line and byte column, name, language and kind.
   package in the caller's own module, found through the nearest `go.mod`; the
   default import name comes from the package clause. `x.M()` targets the method
   declared on the named type of `x`, when `x` is a receiver, parameter, result,
-  `var x T`, `x := T{}` or `x := &T{}`. `x.a.b.M()` follows
+  `var x T`, `x := T{}` or `x := &T{}`, or is bound by `:=` to a result of a
+  package-level function, here or in an imported package of the module, whose
+  signature writes that type. `x.a.b.M()` follows
   named struct fields, up to eight, from such an `x`; embedded and promoted
   members stay unresolved, as do unexported fields of another package. Named type uses are listed as `type`
   references and target the type declaration under the same rules. A file with a
@@ -42,7 +44,8 @@ relative path, 1-based line and byte column, name, language and kind.
   These stay unresolved: `replace`, `go.work`, vendor, `testdata` imports,
   external modules and other modules of the repository; package-level variables
   as receivers; interface, type-parameter, alias-typed, promoted and embedded
-  methods; types inferred from calls, `var x = T{}`, range and type switch
+  methods; types inferred from method calls, function values or conversions,
+  `var x = T{}` or `var x = f()`, range and type switch
   variables; method expressions, function values, conversions and other receiver
   expressions such as `list[0].M()`. No Go toolchain, module download or
   `go/packages` is used.

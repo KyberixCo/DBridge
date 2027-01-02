@@ -31,6 +31,7 @@ type goDecl struct {
 	receiver string              // Receiver type name of a method, as written.
 	alias    string              // Aliased type name of an alias declaration.
 	fields   map[string]*goNamed // Field types of a struct, as written in file.
+	results  []*goNamed          // Result types of a function, as written in file.
 }
 
 // goSnapshot is the cross-file state of one index.
@@ -235,6 +236,17 @@ func (i *Index) goTarget(use *goUse) (Symbol, bool) {
 		return found, ok && found.Kind == "type"
 	}
 	owner := found
+	if use.result > 0 {
+		if !ok || owner.Kind != "function" || use.result > len(owner.goDecl.results) {
+			return Symbol{}, false
+		}
+		named := owner.goDecl.results[use.result-1]
+		if named == nil {
+			return Symbol{}, false
+		}
+		// The result type is written in the file that declares the function.
+		owner, pkg, ok = i.goLookup(use, owner.goDecl.file, named.qualifier, named.name)
+	}
 	if use.fields != "" {
 		for field := range strings.SplitSeq(use.fields, ".") {
 			if !ok || owner.Kind != "type" {
