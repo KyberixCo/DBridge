@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"oramcp/backend/audit"
+	"oramcp/backend/coderepo"
 	"oramcp/backend/hardening"
 	"oramcp/backend/memory"
 	"oramcp/backend/models"
@@ -99,7 +100,7 @@ type MCPServer struct {
 	inspectionProfile *models.ConnectionProfile
 	sshExec           sshExecutor
 	sshDisabled       bool
-	codeRepository    *codeRepository
+	codeRepository    *coderepo.Repository
 
 	// connOverride holds per-context connection switches (key: Chain.Key()).
 	// It lives only in memory and never changes the persisted active connection.

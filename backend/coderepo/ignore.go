@@ -1,4 +1,4 @@
-package mcp
+package coderepo
 
 import (
 	"context"
