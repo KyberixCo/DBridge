@@ -211,3 +211,19 @@ func (s diffSource) binary(ctx context.Context, path string) (bool, error) {
 	}
 	return result[2] == "unset", nil
 }
+
+// Ignored lists the untracked paths that Git's ignore rules exclude, relative
+// to the root and slash-separated. An ignored directory is listed once.
+func (r Repository) Ignored(ctx context.Context) (map[string]bool, error) {
+	out, err := r.run(ctx, nil, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
+	if err != nil {
+		return nil, err
+	}
+	ignored := map[string]bool{}
+	for _, name := range strings.Split(string(out), "\x00") {
+		if name = strings.TrimSuffix(name, "/"); name != "" {
+			ignored[name] = true
+		}
+	}
+	return ignored, nil
+}
