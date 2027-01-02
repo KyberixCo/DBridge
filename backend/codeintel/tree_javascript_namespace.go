@@ -19,7 +19,7 @@ func (t treeSource) jsNamespaceImports(root *ts.Node) map[string]jsNamespace {
 	candidates := make(map[string]jsNamespace)
 	for i := 0; i < root.ChildCount(); i++ {
 		n := root.Child(i)
-		if t.kind(n) != "import_statement" || t.direct(n, "import_attribute") != nil {
+		if t.kind(n) != "import_statement" || t.direct(n, "import_attribute") != nil || t.typeOnly(n) {
 			continue
 		}
 		clause := t.direct(n, "import_clause")
@@ -32,7 +32,7 @@ func (t treeSource) jsNamespaceImports(root *ts.Node) map[string]jsNamespace {
 		}
 		list := t.direct(clause, "named_imports")
 		for j := 0; list != nil && j < list.ChildCount(); j++ {
-			if spec := list.Child(j); t.kind(spec) == "import_specifier" {
+			if spec := list.Child(j); t.kind(spec) == "import_specifier" && !t.typeOnly(spec) {
 				id, remote := t.jsNamedImportBinding(spec)
 				if name := t.identifier(id); name != "" && remote != "" && remote != "default" {
 					candidates[name] = jsNamespace{module, remote, id.StartByte()}
@@ -55,7 +55,7 @@ func (t treeSource) jsUnshadowedNamespaces(root *ts.Node, candidates map[string]
 		last := len(stack) - 1
 		n := stack[last]
 		stack = stack[:last]
-		kind := t.kind(n)
+		kind := t.jsBindingKind(n, n.Parent())
 		switch kind {
 		case "with_statement":
 			return nil
@@ -73,7 +73,8 @@ func (t treeSource) jsUnshadowedNamespaces(root *ts.Node, candidates map[string]
 				return nil
 			}
 			if binding, ok := candidates[name]; ok && n.StartByte() != binding.nameOffset {
-				allowed := t.jsNamespaceReceiverRead(n, !commonJS) || (binding.exported != "" && t.jsNamedImportSource(n))
+				allowed := t.jsNamespaceReceiverRead(n, !commonJS) || (binding.exported != "" && t.jsNamedImportSource(n)) ||
+					(tsSourceFile(t.path) && t.tsHeritageRead(n))
 				if commonJS && binding.exported != "" {
 					allowed = t.jsDirectCallee(n)
 				}

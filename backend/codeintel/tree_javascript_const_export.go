@@ -49,7 +49,7 @@ func (t treeSource) jsTopLevelBindingCounts(root *ts.Node, forDefault, provenExp
 				}
 				add(id)
 			}
-		case "class_declaration", "function_declaration", "generator_function_declaration":
+		case "class_declaration", "abstract_class_declaration", "function_declaration", "generator_function_declaration":
 			add(t.field(n, "name"))
 		case "import_statement":
 			clause := t.direct(n, "import_clause")

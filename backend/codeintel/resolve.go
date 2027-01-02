@@ -19,6 +19,9 @@ func (i *Index) collectTargets(ctx context.Context) error {
 		if symbol.key.domain != "" {
 			i.addTarget(symbol.key, symbol)
 		}
+		if symbol.tsType {
+			i.addTarget(declarationKey{tsTypeDomain, symbol.Path, symbol.Name}, symbol)
+		}
 		if symbol.jsLocalExport {
 			local := symbol
 			local.eligible, local.jsReexportable = true, true
@@ -76,7 +79,7 @@ func (i *Index) occurrenceTarget(ref Reference, key declarationKey) (Symbol, boo
 		return i.goTarget(ref.goUse)
 	}
 	target, ok := i.referenceTarget(key)
-	ok = ok && (target.jsClassScope != "") == (ref.jsUse == jsConstructUse)
+	ok = ok && (key.domain == tsTypeDomain || (target.jsClassScope != "") == (ref.jsUse == jsConstructUse))
 	if !ok && ref.jsClass.domain != "" {
 		if class, found := i.referenceTarget(ref.jsClass); found && class.jsClassScope != "" {
 			return i.referenceTarget(declarationKey{jsStaticMethod, class.jsClassScope, ref.jsMember})
@@ -86,6 +89,10 @@ func (i *Index) occurrenceTarget(ref Reference, key declarationKey) (Symbol, boo
 }
 
 func (i *Index) referenceTarget(key declarationKey) (Symbol, bool) {
+	if key.domain == tsTypeDomain {
+		hit, ok := i.targets[key]
+		return hit.symbol, ok && !hit.duplicate
+	}
 	if key.domain == javaExplicitMethodCall {
 		hit, ok := i.targets[declarationKey{"java-method", key.scope, key.name}]
 		return hit.symbol, ok && !hit.duplicate && (hit.symbol.eligible || hit.symbol.javaInstanceMethod)

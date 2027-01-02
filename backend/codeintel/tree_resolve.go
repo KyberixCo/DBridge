@@ -34,13 +34,22 @@ type treeResolver struct {
 	blocked                  map[string]bool
 	importRefs               map[uint32]Reference
 	dynamic                  bool
+	typeScript               *tsFacts     // Nil for Java and JavaScript.
+	tsTypes                  *tsTypeFacts // Set with typeScript.
 }
 
 func (t treeSource) scopeResolver(root *ts.Node, dialect string) *treeResolver {
-	if root.HasError() || (dialect != "java" && dialect != "javascript") {
+	if root.HasError() || (dialect != "java" && dialect != "javascript" && dialect != "typescript") {
 		return nil
 	}
 	r := &treeResolver{treeSource: t, dialect: dialect}
+	if dialect == "typescript" {
+		if tsDeclarationFile(t.path) {
+			return nil
+		}
+		dialect, r.dialect = "javascript", "javascript"
+		r.typeScript = t.tsCollectFacts(root)
+	}
 	if dialect == "javascript" {
 		if path.Ext(t.path) == ".cjs" {
 			r.jsCommonJS = true
@@ -84,6 +93,9 @@ func (t treeSource) scopeResolver(root *ts.Node, dialect string) *treeResolver {
 	} else {
 		r.bindJSLocalExports()
 	}
+	if r.typeScript != nil {
+		r.tsTypes = r.tsCollectTypes(root)
+	}
 	return r
 }
 
@@ -104,6 +116,9 @@ func (t treeSource) direct(n *ts.Node, kind string) *ts.Node {
 }
 
 func (r *treeResolver) declaration(n *ts.Node, symbol *Symbol) {
+	if id := r.field(n, "name"); r.tsTypes != nil && id != nil && r.tsTypes.names[id.StartByte()] && symbol.Kind != "method" {
+		symbol.tsType = true
+	}
 	if r.dialect == "javascript" {
 		if r.jsCommonJS {
 			id := r.field(n, "name")
@@ -111,6 +126,9 @@ func (r *treeResolver) declaration(n *ts.Node, symbol *Symbol) {
 				symbol.key = declarationKey{jsCommonJSLocal, r.path, symbol.Name}
 				symbol.eligible, symbol.jsReexportable = true, true
 			}
+			return
+		}
+		if r.typeScript != nil && symbol.Kind != "method" && r.typeScript.tainted[symbol.Name] {
 			return
 		}
 		if symbol.Kind == "class" || symbol.Kind == "method" {
@@ -196,7 +214,15 @@ func (r *treeResolver) javaOwner(n *ts.Node) *ts.Node {
 }
 
 func (r *treeResolver) call(n *ts.Node, ref *Reference) {
+	if r.tsTypes != nil && r.kind(n) == "call_expression" {
+		if use, ok := r.tsTypes.calls[n.StartByte()]; ok {
+			ref.ts = &use
+		}
+	}
 	if r.dialect == "javascript" {
+		if r.typeScript != nil && r.typeScript.scoped(n) {
+			return
+		}
 		if r.kind(n) == "new_expression" {
 			r.jsConstruct(n, ref)
 			return
@@ -305,6 +331,17 @@ func (r *treeResolver) observe(n *ts.Node, refs *[]Reference) {
 		}
 		return
 	}
+	if r.tsTypes != nil {
+		if r.kind(n) == "program" {
+			*refs = append(*refs, Reference{Location: Location{Path: r.path}, Kind: tsModuleKind, tsModule: r.tsTypes.module})
+		} else if use, ok := r.tsTypes.uses[n]; ok {
+			name := n.Text(r.source)
+			if use.name != "" {
+				name = use.name
+			}
+			*refs = append(*refs, Reference{Location: r.location(n), Name: name, Kind: "type", ts: &use})
+		}
+	}
 	if r.jsClosedExports != nil && r.kind(n) == "program" {
 		// Keep module facts with the cached extraction without exposing
 		// them as syntactic reference occurrences.
@@ -319,6 +356,8 @@ func (r *treeResolver) observe(n *ts.Node, refs *[]Reference) {
 		kind == "pair" || kind == "shorthand_property_identifier")
 	if kind == "export_specifier" || kind == "export_statement" || commonJSExport {
 		if ref, ok := r.jsReexports[n.StartByte()]; ok {
+			// TypeScript reports only the occurrences it already had.
+			ref.hidden = r.typeScript != nil
 			*refs = append(*refs, ref)
 		}
 	}
@@ -336,14 +375,14 @@ func (r *treeResolver) observe(n *ts.Node, refs *[]Reference) {
 		}
 	}
 	if kind == "import_specifier" || (kind == "identifier" && r.kind(n.Parent()) == "import_clause") {
-		if ref, ok := r.importRefs[n.StartByte()]; ok {
+		if ref, ok := r.importRefs[n.StartByte()]; ok && r.typeScript == nil {
 			*refs = append(*refs, ref)
 		}
 	}
 	if kind == "with_statement" {
 		r.dynamic = true
 	}
-	if kind != "identifier" && kind != "shorthand_property_identifier_pattern" {
+	if kind = r.jsBindingKind(n, n.Parent()); kind != "identifier" && kind != "shorthand_property_identifier_pattern" {
 		return
 	}
 	name := n.Text(r.source)
@@ -362,6 +401,9 @@ func (r *treeResolver) observe(n *ts.Node, refs *[]Reference) {
 	// An ESM import binding is immutable, so reading it as a value cannot change
 	// what its calls reach.
 	if r.imports[name].domain == "js-export" && r.jsValueRead(n) {
+		return
+	}
+	if r.typeScript != nil && r.tsHeritageRead(n) {
 		return
 	}
 	// Treat any other use as a possible shadowing binding. Conservative but
@@ -421,6 +463,10 @@ func sameSpan(a, b *ts.Node) bool {
 
 func (r *treeResolver) finish(refs []Reference) {
 	for i := range refs {
+		// Escaped spellings, eval and with leave receivers and bases unproven.
+		if r.dynamic && refs[i].ts != nil && refs[i].ts.kind != tsTypeUse {
+			refs[i].ts = &tsUse{kind: refs[i].ts.kind}
+		}
 		if refs[i].Kind != "call" {
 			continue
 		}
@@ -479,25 +525,35 @@ func (r treeSource) jsRelativeModulePath(source *ts.Node, commonJS bool) string 
 	}
 	// Check the raw final segment, before Join removes directory syntax.
 	var pending, directory string
-	switch path.Ext(module) {
-	case ".cjs":
-		if !commonJS {
-			return ""
-		}
-	case ".js", ".mjs", ".jsx":
-		if commonJS {
-			return ""
-		}
+	typeScript := !commonJS && tsSourceFile(r.path)
+	switch extension := path.Ext(module); {
+	case typeScript && tsSourceFile(module):
+	case typeScript && (extension == ".js" || extension == ".jsx" || extension == ".mjs" || extension == ".cjs"):
+		pending = tsPendingSpecifier
 	default:
-		// Bundlers complete these from .js and .jsx importers. Native ESM,
-		// which .mjs always uses, and require do not get that here.
-		if ext := path.Ext(r.path); commonJS || (ext != ".js" && ext != ".jsx") {
-			return ""
-		}
-		pending = jsPendingSpecifier
-		// A final slash or dot segment names a directory, never a file.
-		if last := module[strings.LastIndexByte(module, '/')+1:]; last == "" || last == "." || last == ".." {
-			directory = "/"
+		switch extension {
+		case ".cjs":
+			if !commonJS {
+				return ""
+			}
+		case ".js", ".mjs", ".jsx":
+			if commonJS {
+				return ""
+			}
+		default:
+			// Bundlers complete these from .js and .jsx importers. Native ESM,
+			// which .mjs always uses, and require do not get that here.
+			if ext := path.Ext(r.path); commonJS || (ext != ".js" && ext != ".jsx" && ext != ".ts" && ext != ".tsx") {
+				return ""
+			}
+			pending = jsPendingSpecifier
+			if typeScript {
+				pending = tsPendingSpecifier
+			}
+			// A final slash or dot segment names a directory, never a file.
+			if last := module[strings.LastIndexByte(module, '/')+1:]; last == "" || last == "." || last == ".." {
+				directory = "/"
+			}
 		}
 	}
 	module = path.Join(path.Dir(r.path), module)
@@ -509,7 +565,7 @@ func (r treeSource) jsRelativeModulePath(source *ts.Node, commonJS bool) string 
 
 func (r *treeResolver) bindImports(n *ts.Node) {
 	module := r.jsImportModule(n)
-	if module == "" {
+	if module == "" || r.typeOnly(n) {
 		return
 	}
 	attributed := r.direct(n, "import_attribute") != nil
@@ -520,7 +576,7 @@ func (r *treeResolver) bindImports(n *ts.Node) {
 	list := r.direct(clause, "named_imports")
 	for i := 0; list != nil && i < list.ChildCount(); i++ {
 		spec := list.Child(i)
-		if r.kind(spec) != "import_specifier" {
+		if r.kind(spec) != "import_specifier" || r.typeOnly(spec) {
 			continue
 		}
 		id, remote := r.jsNamedImportBinding(spec)
