@@ -70,6 +70,9 @@ type Reference struct {
 	py             *pyUse
 	pyModule       *pyModule
 	pyTarget       *Symbol
+	sh             *shUse
+	shModule       *shModule
+	shTarget       *Symbol
 	hidden         bool // Module fact that is not a reported occurrence.
 }
 
@@ -101,6 +104,7 @@ type Index struct {
 	golang              goSnapshot
 	tsModules           map[string]*tsModule
 	pyModules           map[string]*pyModule
+	shModules           map[string]*shModule
 }
 
 // Build indexes supported regular files from repository. The filesystem must
@@ -215,6 +219,13 @@ func build(ctx context.Context, repository fs.FS, parserFor func(string) extract
 				index.pyModules[name] = ref.pyModule
 				continue
 			}
+			if ref.Kind == shModuleKind {
+				if index.shModules == nil {
+					index.shModules = make(map[string]*shModule)
+				}
+				index.shModules[name] = ref.shModule
+				continue
+			}
 			index.references = append(index.references, ref)
 		}
 		return nil
@@ -235,6 +246,9 @@ func build(ctx context.Context, repository fs.FS, parserFor func(string) extract
 		return nil, err
 	}
 	if err := index.resolvePython(ctx, files); err != nil {
+		return nil, err
+	}
+	if err := index.resolveBash(ctx, files); err != nil {
 		return nil, err
 	}
 	index.references = slices.DeleteFunc(index.references, func(ref Reference) bool {

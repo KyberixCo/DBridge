@@ -149,6 +149,9 @@ func extractTree(path string, source []byte, dialect treeDialect) ([]Symbol, []R
 	if dialect.name == "python" && strings.HasSuffix(t.path, ".py") && !tree.RootNode().HasError() {
 		refs = t.pyAnalyze(tree.RootNode(), refs)
 	}
+	if dialect.name == "bash" {
+		refs = t.shAnalyze(tree.RootNode(), refs)
+	}
 	return symbols, refs, nil
 }
 

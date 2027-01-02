@@ -96,6 +96,41 @@ relative path, 1-based line and byte column, name, language and kind.
   passed as a value are **not** followed: a destination can be reported for an
   attribute they replace. The same holds for `setattr` with a computed name
   through an alias of an instance.
+- **Bash:** a command targets the only function of that name among the files
+  that can share a shell with the caller: its file, every indexed file that
+  sources it, and all that those source. The definition must be a top-level
+  statement, and in effect at the call: earlier in the file or loaded by an
+  earlier top-level `source` or `.`; for a call inside a function body, defined
+  or loaded before that outermost function, or before the first top-level command
+  that could run one (a function of the repository, a computed command name,
+  `trap`, `mapfile`, `readarray`, `time`, `coproc` or a `source` whose files do
+  so). Sourced paths are literal relative paths, taken from the sourcing file's
+  directory or the repository root when only one of them has a file, or are
+  rooted at `$(dirname "$0")`, `$(dirname "${BASH_SOURCE[0]}")` or
+  `${BASH_SOURCE%/*}`.
+  These stay unresolved: a name defined twice in those files, even by the
+  overriding file; conditional, loop, `&&`/`||`, subshell, pipeline, background,
+  nested and compound definitions; calls before the definition; `unset -f` or
+  `unset` of the name; builtins and keywords; external commands, names with `/`,
+  and commands passed to `command`, `builtin`, `exec`, `env`, `sudo` or `xargs`.
+  A whole group of files gets no destinations when one of them uses `eval`,
+  `alias`, a computed `unset`, code in a `trap` handler, `command` or `builtin`
+  `command`,
+  `builtin`, `time` or `coproc` running `eval`, `alias`, `unset`, `source`,
+  `enable`, a brace group or a computed word, an ANSI-C quoted command word, a
+  line continuation that may split a word, redefines `cd`, `trap`, `source` and the
+  like, has a syntax error, or sources a path that cannot be identified
+  (variable, absolute, missing, extensionless, hidden, `vendor` or
+  `node_modules`, `$0` in a file that is itself sourced, a literal relative path
+  when a file sharing the shell may run `cd`, `pushd` or `popd`, or a `$0` or
+  `BASH_SOURCE` path that such a change may precede), or when more than 256 files are involved. A call
+  inside a function body is also unresolved when any file with such an
+  unidentified source defines the name. An unquoted heredoc that runs commands counts as a command that could run a
+  function. Not detected: redefinition by scripts
+  outside the index (including extensionless ones), by an `eval`, `source`
+  or `cd` run through a variable, or by functions exported in the environment; `PATH`
+  lookup of a sourced name without `/`; and a changed working directory set by a
+  caller.
 - **Java:** exact non-static imports of indexed top-level types and
   no-argument, unqualified or `this` calls to a unique private method in
   the same top-level class, when that class has no explicit superclass
