@@ -31,6 +31,8 @@ export interface CodeQuery<T> {
   error?: CodeError;
   loading: boolean;
   retry: () => void;
+  /** Gives up on the request in flight; a late answer is then ignored. */
+  cancel: () => void;
 }
 
 /**
@@ -54,12 +56,13 @@ export function useCodeQuery<T>(key: string | null, fetch: () => Promise<T>, onR
     let current = true;
     latest.current.fetch().then(
       (data) => {
-        if (current) setAnswer({ request, data });
+        // The first outcome of a request wins, so cancelling is final.
+        if (current) setAnswer((prev) => (prev?.request === request ? prev : { request, data }));
       },
       (err) => {
         if (!current) return;
         const error = codeError(err);
-        setAnswer({ request, error });
+        setAnswer((prev) => (prev?.request === request ? prev : { request, error }));
         if (error === 'repository_changed') latest.current.onRepositoryChanged();
       },
     );
@@ -74,5 +77,8 @@ export function useCodeQuery<T>(key: string | null, fetch: () => Promise<T>, onR
     error: fresh?.error,
     loading: request !== null && !fresh,
     retry: () => setAttempt((n) => n + 1),
+    cancel: () => {
+      if (request !== null) setAnswer((prev) => (prev?.request === request ? prev : { request, error: 'canceled' }));
+    },
   };
 }

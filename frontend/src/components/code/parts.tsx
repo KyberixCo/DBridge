@@ -23,7 +23,7 @@ export function QueryState<T>({ query }: { query: CodeQuery<T> }) {
     return (
       <div className="flex items-center gap-3" role="status">
         <Muted>{t.code.loading}</Muted>
-        <Button size="sm" variant="ghost" onClick={() => CodeCancel()}>
+        <Button size="sm" variant="ghost" onClick={() => { query.cancel(); CodeCancel(); }}>
           {t.code.cancel}
         </Button>
       </div>
