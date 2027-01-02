@@ -23,7 +23,7 @@ export function QueryState<T>({ query }: { query: CodeQuery<T> }) {
     return (
       <div className="flex items-center gap-3" role="status">
         <Muted>{t.code.loading}</Muted>
-        <Button size="sm" variant="ghost" onClick={() => CodeCancel()}>
+        <Button size="sm" variant="ghost" onClick={() => { query.cancel(); CodeCancel(); }}>
           {t.code.cancel}
         </Button>
       </div>
@@ -41,18 +41,19 @@ export function QueryState<T>({ query }: { query: CodeQuery<T> }) {
 }
 
 /** What the snapshot behind an answer is worth. */
-export const SnapshotNotice: React.FC<{ state: { stale: boolean; incomplete: boolean; omittedCount: number } }> = ({ state }) => {
+export const SnapshotNotice: React.FC<{ state: { stale: boolean; incomplete: boolean; omittedCount: number; partialCount: number } }> = ({ state }) => {
   const { t } = useI18n();
   return (
     <>
       {state.stale && <Warning>{t.code.notice.stale}</Warning>}
       {state.omittedCount > 0 && <Warning>{t.code.notice.incomplete(state.omittedCount)}</Warning>}
+      {state.partialCount > 0 && <Warning>{t.code.notice.partial(state.partialCount)}</Warning>}
     </>
   );
 };
 
 export const sameDeclaration = (a?: coderepo.Declaration, b?: coderepo.Declaration) =>
-  !!a && !!b && a.path === b.path && a.line === b.line && a.column === b.column && a.name === b.name && a.kind === b.kind;
+  !!a && !!b && a.path === b.path && a.line === b.line && a.column === b.column && a.name === b.name && a.kind === b.kind && a.version === b.version;
 
 /** Declarations identified by location, so that same-named ones stay distinct. */
 export const DeclarationList: React.FC<{
@@ -62,7 +63,7 @@ export const DeclarationList: React.FC<{
 }> = ({ rows, selected, onSelect }) => (
   <ul className="space-y-2">
     {rows.map(({ declaration: d, source }) => (
-      <li key={`${d.path}:${d.line}:${d.column}:${d.kind}:${d.name}`}>
+      <li key={`${d.path}:${d.line}:${d.column}:${d.kind}:${d.name}:${d.version}`}>
         <button
           onClick={() => onSelect(d)}
           className={`w-full text-left border p-2 cursor-pointer transition-colors ${

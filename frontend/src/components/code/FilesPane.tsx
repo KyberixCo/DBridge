@@ -41,12 +41,13 @@ export const FilesPane: React.FC<Props> = ({ selectionId, generation, selected, 
       >
         {entry.directory ? <FolderOpen className="w-3.5 h-3.5 shrink-0" /> : <FileCode className="w-3.5 h-3.5 shrink-0" />}
         <span className="min-w-0 flex-1 break-all">{baseName(entry.path)}</span>
-        <span className={`text-[10px] shrink-0 ${entry.omitted ? 'text-warn' : 'text-fg-subtle'}`}>
+        <span className={`text-[10px] shrink-0 ${entry.omitted || entry.partial ? 'text-warn' : 'text-fg-subtle'}`}>
           {entry.omitted
             ? t.code.omittedFile(entry.omitted)
             : entry.directory
               ? t.code.filesBelow(entry.files || 0)
               : t.code.declarationCount(entry.declarations || 0)}
+          {entry.partial && ` · ${t.code.partialFile}`}
         </span>
       </button>
     </li>

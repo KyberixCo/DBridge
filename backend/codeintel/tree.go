@@ -161,6 +161,9 @@ func extractTree(path string, source []byte, dialect treeDialect) ([]Symbol, []R
 	if dialect.name == "powershell" {
 		refs = t.psAnalyze(tree.RootNode(), refs)
 	}
+	if tree.RootNode().HasError() {
+		refs = append(refs, Reference{Kind: partialKind, hidden: true})
+	}
 	return symbols, refs, nil
 }
 

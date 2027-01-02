@@ -268,6 +268,26 @@ The memory and hardening tools accept an optional `project_path` (absolute path 
 
 ---
 
+## Desktop Code Explorer
+
+**Code** in the sidebar explores one local Git repository inside the app. It is
+independent of the MCP server: it needs no `--code-root` and gives agents no
+access to anything.
+
+1. Choose the repository root with the folder dialog. It is the only way to set
+   or change it.
+2. Check its status: last successful refresh, duration, counts and omitted files.
+   A failed refresh keeps the last valid index and marks it as stale.
+3. Search by symbol or word, or browse folders and open a file's declarations.
+4. Open a declaration to see its references, callers, callees and transitive
+   impact (up to three levels), and follow them.
+
+Confirmed relations are listed apart from same-named uses with no proven
+destination. An empty impact list does not prove that a change is safe. If a file
+changes after you select one of its declarations, search again: the explorer does
+not guess which declaration you meant. Nothing is executed, written or sent
+anywhere, and the index lives in memory only.
+
 ## AI Client Setup
 
 Open dbridge → **MCP :8085** in the top bar → **IDE & agent discovery**, pick the transport (STDIO recommended) and click **Configure** next to each detected client. Restart/reload the client (VS Code: *MCP: List Servers → Restart*); it discovers every Oracle and SSH tool through `tools/list`.

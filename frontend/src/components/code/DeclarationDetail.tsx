@@ -14,7 +14,7 @@ interface Props {
   onRepositoryChanged: () => void;
 }
 
-const identity = (d: coderepo.Declaration) => `${d.path}:${d.line}:${d.column}:${d.kind}:${d.name}`;
+const identity = (d: coderepo.Declaration) => `${d.path}:${d.line}:${d.column}:${d.kind}:${d.name}:${d.version}`;
 
 export const DeclarationDetail: React.FC<Props> = ({ selectionId, generation, selected, onSelect, onRepositoryChanged }) => {
   const { t } = useI18n();

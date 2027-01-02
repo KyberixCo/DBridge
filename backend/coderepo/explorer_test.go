@@ -125,3 +125,27 @@ func TestExplorerMarksTheLastSnapshotStaleWhenRefreshFails(t *testing.T) {
 		t.Fatalf("status = %+v, %v", status, err)
 	}
 }
+
+func TestExplorerDoesNotSwapHomonymsAfterAnEdit(t *testing.T) {
+	ctx := context.Background()
+	s, id, root := explorer(t, map[string]string{"a.go": "package a\nfunc (A) Run() {}\nfunc (B) Run() {}\n"})
+	found, err := s.Search(ctx, id, "Run")
+	if err != nil || len(found.Declarations) != 2 {
+		t.Fatalf("search = %+v, %v", found, err)
+	}
+	write(t, root, "a.go", "package a\nfunc (B) Run() {}\n")
+	detail, err := s.Declaration(ctx, id, found.Declarations[0].Declaration)
+	if !errors.Is(err, ErrDeclarationChanged) {
+		t.Fatalf("returned %q, %v", detail.Source, err)
+	}
+}
+
+func TestExplorerMarksPartialAnalysis(t *testing.T) {
+	ctx := context.Background()
+	s, id, _ := explorer(t, map[string]string{"broken.js": "function a() {}\nfunction (((\n"})
+	status, err := s.Status(ctx, id)
+	if err != nil || !status.Incomplete || status.PartialCount != 1 || status.OmittedCount != 0 ||
+		len(status.Partial) != 1 || status.Partial[0] != "broken.js" {
+		t.Fatalf("status = %+v, %v", status, err)
+	}
+}

@@ -106,6 +106,7 @@ type Index struct {
 	symbols             []Symbol
 	references          []Reference
 	skipped             []SkippedSource
+	partial             []string // Parsed with errors: facts may be missing.
 	targets             map[declarationKey]declarationTarget
 	jsStarOrigins       map[string]string
 	jsMixedStarOrigins  map[declarationKey]string
@@ -242,6 +243,10 @@ func build(ctx context.Context, repository fs.FS, parserFor func(string) extract
 		}
 		index.symbols = append(index.symbols, symbols...)
 		for _, ref := range refs {
+			if ref.Kind == partialKind {
+				index.partial = append(index.partial, name)
+				continue
+			}
 			if ref.Kind == goPackageKind {
 				index.golang.addPackage(name, ref.goUse.file)
 				continue
@@ -329,6 +334,14 @@ func build(ctx context.Context, repository fs.FS, parserFor func(string) extract
 }
 
 func readSource(repository fs.FS, name string) ([]byte, error) {
+	// Opening a named pipe blocks until a writer shows up, so look first.
+	info, err := fs.Stat(repository, name)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", name)
+	}
 	f, err := repository.Open(name)
 	if err != nil {
 		return nil, err

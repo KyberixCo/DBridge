@@ -6,6 +6,7 @@ export namespace codeintel {
 	    files?: number;
 	    declarations?: number;
 	    omitted?: string;
+	    partial?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new FileEntry(source);
@@ -18,6 +19,7 @@ export namespace codeintel {
 	        this.files = source["files"];
 	        this.declarations = source["declarations"];
 	        this.omitted = source["omitted"];
+	        this.partial = source["partial"];
 	    }
 	}
 	export class SkippedSource {
@@ -48,6 +50,7 @@ export namespace coderepo {
 	    language: string;
 	    startLine: number;
 	    endLine: number;
+	    version: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Declaration(source);
@@ -63,6 +66,7 @@ export namespace coderepo {
 	        this.language = source["language"];
 	        this.startLine = source["startLine"];
 	        this.endLine = source["endLine"];
+	        this.version = source["version"];
 	    }
 	}
 	export class Use {
@@ -114,6 +118,7 @@ export namespace coderepo {
 	    stale: boolean;
 	    incomplete: boolean;
 	    omittedCount: number;
+	    partialCount: number;
 	    declaration: Declaration;
 	    source?: string;
 	    sourceTruncated?: boolean;
@@ -136,6 +141,7 @@ export namespace coderepo {
 	        this.stale = source["stale"];
 	        this.incomplete = source["incomplete"];
 	        this.omittedCount = source["omittedCount"];
+	        this.partialCount = source["partialCount"];
 	        this.declaration = this.convertValues(source["declaration"], Declaration);
 	        this.source = source["source"];
 	        this.sourceTruncated = source["sourceTruncated"];
@@ -172,6 +178,7 @@ export namespace coderepo {
 	    stale: boolean;
 	    incomplete: boolean;
 	    omittedCount: number;
+	    partialCount: number;
 	    folder: string;
 	    entries: codeintel.FileEntry[];
 	    truncated: boolean;
@@ -186,6 +193,7 @@ export namespace coderepo {
 	        this.stale = source["stale"];
 	        this.incomplete = source["incomplete"];
 	        this.omittedCount = source["omittedCount"];
+	        this.partialCount = source["partialCount"];
 	        this.folder = source["folder"];
 	        this.entries = this.convertValues(source["entries"], codeintel.FileEntry);
 	        this.truncated = source["truncated"];
@@ -248,6 +256,7 @@ export namespace coderepo {
 	    stale: boolean;
 	    incomplete: boolean;
 	    omittedCount: number;
+	    partialCount: number;
 	    declarations: SourcedDeclaration[];
 	    truncated: boolean;
 	
@@ -261,6 +270,7 @@ export namespace coderepo {
 	        this.stale = source["stale"];
 	        this.incomplete = source["incomplete"];
 	        this.omittedCount = source["omittedCount"];
+	        this.partialCount = source["partialCount"];
 	        this.declarations = this.convertValues(source["declarations"], SourcedDeclaration);
 	        this.truncated = source["truncated"];
 	    }
@@ -289,12 +299,14 @@ export namespace coderepo {
 	    stale: boolean;
 	    incomplete: boolean;
 	    omittedCount: number;
+	    partialCount: number;
 	    root: string;
 	    durationMs: number;
 	    files: number;
 	    declarations: number;
 	    references: number;
 	    omissions: codeintel.SkippedSource[];
+	    partial: string[];
 	    failure?: string;
 	
 	    static createFrom(source: any = {}) {
@@ -307,12 +319,14 @@ export namespace coderepo {
 	        this.stale = source["stale"];
 	        this.incomplete = source["incomplete"];
 	        this.omittedCount = source["omittedCount"];
+	        this.partialCount = source["partialCount"];
 	        this.root = source["root"];
 	        this.durationMs = source["durationMs"];
 	        this.files = source["files"];
 	        this.declarations = source["declarations"];
 	        this.references = source["references"];
 	        this.omissions = this.convertValues(source["omissions"], codeintel.SkippedSource);
+	        this.partial = source["partial"];
 	        this.failure = source["failure"];
 	    }
 	

@@ -40,6 +40,10 @@ func (c *codeFS) ignore(repo repocheck.Repository, prefix string) error {
 	return nil
 }
 
+// Stat keeps the wrapped file system's own Stat. Without it, fs.Stat opens the
+// file, which blocks on a named pipe.
+func (c *codeFS) Stat(name string) (fs.FileInfo, error) { return fs.Stat(c.FS, name) }
+
 func (c *codeFS) ReadDir(name string) ([]fs.DirEntry, error) {
 	entries, err := fs.ReadDir(c.FS, name)
 	if err != nil {

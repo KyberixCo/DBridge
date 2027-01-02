@@ -1,18 +1,26 @@
 package codeintel
 
 import (
+	"encoding/hex"
 	"slices"
 	"strings"
 )
 
+// partialKind carries through the parse cache that a file parsed with errors.
+const partialKind = "internal-partial-analysis"
+
+// Partial returns the indexed files whose declarations or destinations may be
+// incomplete because the parser could not read them whole.
+func (i *Index) Partial() []string { return slices.Clone(i.partial) }
+
 // Counts summarizes a snapshot. Omitted sources are not counted in Files.
 type Counts struct {
-	Files, Declarations, References, Omitted int
+	Files, Declarations, References, Omitted, Partial int
 }
 
 // Counts reports how much of the repository the snapshot holds.
 func (i *Index) Counts() Counts {
-	return Counts{len(i.digests), len(i.symbols), len(i.references), len(i.skipped)}
+	return Counts{len(i.digests), len(i.symbols), len(i.references), len(i.skipped), len(i.partial)}
 }
 
 // FileEntry is one immediate child of a listed folder.
@@ -22,6 +30,7 @@ type FileEntry struct {
 	Files        int    `json:"files,omitempty"` // Below a directory.
 	Declarations int    `json:"declarations,omitempty"`
 	Omitted      string `json:"omitted,omitempty"` // Why the file was not analyzed.
+	Partial      bool   `json:"partial,omitempty"` // Analyzed with parse errors.
 }
 
 // List returns the folders and then the sources directly below folder, which is
@@ -45,7 +54,7 @@ func (i *Index) List(folder string) []FileEntry {
 			directories[prefix+child]++
 			return
 		}
-		files = append(files, FileEntry{Path: name, Declarations: declared[name], Omitted: omitted})
+		files = append(files, FileEntry{Path: name, Declarations: declared[name], Omitted: omitted, Partial: slices.Contains(i.partial, name)})
 	}
 	for name := range i.digests {
 		add(name, "")
@@ -81,6 +90,12 @@ func (i *Index) Declaration(at Location) (Symbol, bool) { return i.declarationAt
 // Search returns the declarations a query names, like Explore, up to limit.
 func (i *Index) Search(query string, limit int) ([]Symbol, bool) {
 	return i.selectDeclarations(query, limit)
+}
+
+// Version identifies the content a file had in this snapshot.
+func (i *Index) Version(file string) string {
+	digest := i.digests[file]
+	return hex.EncodeToString(digest[:])
 }
 
 // Relations is everything the snapshot knows about one declaration. Proven

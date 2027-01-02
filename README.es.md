@@ -264,6 +264,28 @@ Las herramientas de memoria y hardening aceptan un `project_path` opcional (ruta
 
 ---
 
+## Explorador de código de escritorio
+
+**Código**, en la barra lateral, explora un repositorio Git local dentro de la
+aplicación. Es independiente del servidor MCP: no necesita `--code-root` ni da
+acceso alguno a los agentes.
+
+1. Elige la raíz del repositorio con el selector de carpetas. Es la única forma
+   de fijarla o cambiarla.
+2. Revisa su estado: último refresco correcto, duración, recuentos y archivos
+   omitidos. Si un refresco falla, se conserva el último índice válido y se marca
+   como desactualizado.
+3. Busca por símbolo o palabra, o recorre las carpetas y abre las declaraciones
+   de un archivo.
+4. Abre una declaración para ver sus referencias, quién la llama, a qué llama y
+   su impacto transitivo (hasta tres niveles), y síguelos.
+
+Las relaciones confirmadas aparecen separadas de los usos con el mismo nombre sin
+destino demostrado. Un impacto vacío no demuestra que un cambio sea seguro. Si un
+archivo cambia después de seleccionar una de sus declaraciones, vuelve a buscar:
+el explorador no adivina a cuál te referías. No ejecuta, escribe ni envía nada, y
+el índice vive solo en memoria.
+
 ## Configuración con Asistentes IA
 
 Abre dbridge → **MCP :8085** en la barra superior → **Descubrimiento en IDEs y agentes**, elige el transporte (STDIO recomendado) y pulsa **Configurar** junto a cada cliente detectado. Reinicia/recarga el cliente (VS Code: *MCP: List Servers → Restart*); descubrirá todas las herramientas Oracle y SSH vía `tools/list`.
