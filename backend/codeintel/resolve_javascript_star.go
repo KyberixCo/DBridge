@@ -90,43 +90,44 @@ func (i *Index) collectJSMixedStarOrigins(ctx context.Context, mixed map[string]
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		key := ref.key
-		if key.domain == jsNamespaceMember {
-			key = i.jsNamespaceMemberOrigin(key)
-		}
-		if !jsMayFollowStar(key) {
-			continue
-		}
-		chain = chain[:0]
-		var terminal string
-		for {
-			if err := ctx.Err(); err != nil {
-				return err
+		for _, key := range ref.jsKeys() {
+			if key.domain == jsNamespaceMember {
+				key = i.jsNamespaceMemberOrigin(key)
 			}
-			if pure, ok := i.jsStarOrigins[key.scope]; ok {
-				if pure == "" {
+			if !jsMayFollowStar(key) {
+				continue
+			}
+			chain = chain[:0]
+			var terminal string
+			for {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+				if pure, ok := i.jsStarOrigins[key.scope]; ok {
+					if pure == "" {
+						break
+					}
+					key.scope = pure
+				}
+				if known, ok := i.jsMixedStarOrigins[key]; ok {
+					terminal = known
 					break
 				}
-				key.scope = pure
+				edge, found := mixed[key.scope]
+				if !found || edge.reserved[key.name] {
+					terminal = key.scope
+					break
+				}
+				if len(i.jsMixedStarOrigins) >= maxJSMixedStarStates {
+					break
+				}
+				i.jsMixedStarOrigins[key] = "" // In progress, or unresolved on a cycle.
+				chain = append(chain, key)
+				key.scope = edge.origin
 			}
-			if known, ok := i.jsMixedStarOrigins[key]; ok {
-				terminal = known
-				break
+			for _, key := range chain {
+				i.jsMixedStarOrigins[key] = terminal
 			}
-			edge, found := mixed[key.scope]
-			if !found || edge.reserved[key.name] {
-				terminal = key.scope
-				break
-			}
-			if len(i.jsMixedStarOrigins) >= maxJSMixedStarStates {
-				break
-			}
-			i.jsMixedStarOrigins[key] = "" // In progress, or unresolved on a cycle.
-			chain = append(chain, key)
-			key.scope = edge.origin
-		}
-		for _, key := range chain {
-			i.jsMixedStarOrigins[key] = terminal
 		}
 	}
 	return ctx.Err()

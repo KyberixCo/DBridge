@@ -50,7 +50,34 @@ const (
 	javaConstructorCall    = "java-constructor-call"
 	javaTypeReference      = "java-type-reference"
 	javaExplicitMethodCall = "java-explicit-method-call"
+	jsStaticMethod         = "js-static-method"
+	jsInstanceMethod       = "js-method"
 )
+
+type jsUse uint8
+
+const (
+	jsCallUse jsUse = iota
+	jsConstructUse
+)
+
+// jsKeys lists the module slots an occurrence may need proven.
+func (ref Reference) jsKeys() [2]declarationKey {
+	return [2]declarationKey{ref.key, ref.jsClass}
+}
+
+// occurrenceTarget keeps classes exclusive to `new`, and falls back to the
+// static method of a class when a call names no exported function.
+func (i *Index) occurrenceTarget(ref Reference, key declarationKey) (Symbol, bool) {
+	target, ok := i.referenceTarget(key)
+	ok = ok && (target.jsClassScope != "") == (ref.jsUse == jsConstructUse)
+	if !ok && ref.jsClass.domain != "" {
+		if class, found := i.referenceTarget(ref.jsClass); found && class.jsClassScope != "" {
+			return i.referenceTarget(declarationKey{jsStaticMethod, class.jsClassScope, ref.jsMember})
+		}
+	}
+	return target, ok
+}
 
 func (i *Index) referenceTarget(key declarationKey) (Symbol, bool) {
 	if key.domain == javaExplicitMethodCall {

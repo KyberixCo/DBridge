@@ -110,8 +110,14 @@ func (t treeSource) jsNamespaceReceiverRead(n *ts.Node, nested bool) bool {
 		default:
 			return false
 		}
-		if call := access.Parent(); t.kind(call) == "call_expression" {
+		switch call := access.Parent(); t.kind(call) {
+		case "call_expression":
 			return sameSpan(t.field(call, "function"), access)
+		case "new_expression":
+			// CommonJS classes are not resolved.
+			if nested {
+				return sameSpan(t.field(call, "constructor"), access)
+			}
 		}
 		if !nested {
 			return false
@@ -125,7 +131,11 @@ func (t treeSource) jsNamespaceCallee(n *ts.Node, nested bool) (*ts.Node, string
 	if t.kind(n) != "call_expression" || t.direct(n, "optional_chain") != nil {
 		return nil, ""
 	}
-	callee := t.field(n, "function")
+	return t.jsMemberPath(t.field(n, "function"), nested)
+}
+
+// jsMemberPath splits a plain member chain rooted at an identifier.
+func (t treeSource) jsMemberPath(callee *ts.Node, nested bool) (*ts.Node, string) {
 	var members []string
 	for t.kind(callee) == "member_expression" {
 		if len(members) >= 15 || (!nested && len(members) != 0) || t.direct(callee, "optional_chain") != nil {

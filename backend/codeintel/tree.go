@@ -241,6 +241,9 @@ func (t treeSource) call(n *ts.Node, dialect string) (*ts.Node, string) {
 			return nil, ""
 		}
 		return id, name
+	case dialect == "javascript" && n.Type(t.lang) == "new_expression":
+		id := t.field(n, "constructor")
+		return id, t.qualified(id, 0)
 	case dialect == "java" && n.Type(t.lang) == "object_creation_expression":
 		id := t.javaCreationType(n)
 		return id, t.identifier(id)

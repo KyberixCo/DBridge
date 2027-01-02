@@ -26,17 +26,20 @@ func (i *Index) resolveJSSpecifiers(ctx context.Context, files map[string]bool) 
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		pending, marked := strings.CutPrefix(i.references[pos].key.scope, jsPendingSpecifier)
-		if !marked {
-			continue
-		}
-		module, known := resolved[pending]
-		if !known {
-			module = jsSpecifierFile(pending, files)
-			resolved[pending] = module
-		}
-		if module != "" {
-			i.references[pos].key.scope = module
+		ref := &i.references[pos]
+		for _, key := range []*declarationKey{&ref.key, &ref.jsClass} {
+			pending, marked := strings.CutPrefix(key.scope, jsPendingSpecifier)
+			if !marked {
+				continue
+			}
+			module, known := resolved[pending]
+			if !known {
+				module = jsSpecifierFile(pending, files)
+				resolved[pending] = module
+			}
+			if module != "" {
+				key.scope = module
+			}
 		}
 	}
 	return nil
