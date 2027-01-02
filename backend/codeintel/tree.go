@@ -152,6 +152,9 @@ func extractTree(path string, source []byte, dialect treeDialect) ([]Symbol, []R
 	if dialect.name == "bash" {
 		refs = t.shAnalyze(tree.RootNode(), refs)
 	}
+	if dialect.name == "powershell" {
+		refs = t.psAnalyze(tree.RootNode(), refs)
+	}
 	return symbols, refs, nil
 }
 
