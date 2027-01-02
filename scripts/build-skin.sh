@@ -51,5 +51,5 @@ node -e '
   fs.writeFileSync(file, JSON.stringify(config, null, 2) + "\n");
 ' wails.json "$BINARY"
 
-VITE_SKIN="$SKIN" wails build -o "$BINARY" \
+VITE_SKIN="$SKIN" wails build -tags gotreesitter_no_copyleft -o "$BINARY" \
   -ldflags "-X 'main.appTitle=$TITLE' -X main.appBackground=$BACKGROUND -X main.appTheme=$THEME"

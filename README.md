@@ -330,7 +330,7 @@ Package self-contained binaries:
 
 ```bash
 # Build for current OS (macOS or Windows)
-wails build -clean
+wails build -clean -tags gotreesitter_no_copyleft
 
 # Output binary location:
 # macOS:   build/bin/dbridge.app
