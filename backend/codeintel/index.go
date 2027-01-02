@@ -67,6 +67,9 @@ type Reference struct {
 	jsUse          jsUse
 	jsClass        declarationKey // Class reading of a static method call.
 	jsMember       string
+	py             *pyUse
+	pyModule       *pyModule
+	pyTarget       *Symbol
 	hidden         bool // Module fact that is not a reported occurrence.
 }
 
@@ -97,6 +100,7 @@ type Index struct {
 	javaTypeUncertain   bool
 	golang              goSnapshot
 	tsModules           map[string]*tsModule
+	pyModules           map[string]*pyModule
 }
 
 // Build indexes supported regular files from repository. The filesystem must
@@ -204,6 +208,13 @@ func build(ctx context.Context, repository fs.FS, parserFor func(string) extract
 				index.tsModules[name] = ref.tsModule
 				continue
 			}
+			if ref.Kind == pyModuleKind {
+				if index.pyModules == nil {
+					index.pyModules = make(map[string]*pyModule)
+				}
+				index.pyModules[name] = ref.pyModule
+				continue
+			}
 			index.references = append(index.references, ref)
 		}
 		return nil
@@ -221,6 +232,9 @@ func build(ctx context.Context, repository fs.FS, parserFor func(string) extract
 		return nil, err
 	}
 	if err := index.resolveTypeScript(ctx, files); err != nil {
+		return nil, err
+	}
+	if err := index.resolvePython(ctx, files); err != nil {
 		return nil, err
 	}
 	index.references = slices.DeleteFunc(index.references, func(ref Reference) bool {

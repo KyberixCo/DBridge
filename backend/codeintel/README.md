@@ -44,6 +44,58 @@ relative path, 1-based line and byte column, name, language and kind.
   variables; method expressions, function values, conversions and other receiver
   expressions such as `list[0].M()`. No Go toolchain, module download or
   `go/packages` is used.
+- **Python:** destinations exist only for `.py` files; `.pyi` stubs are never
+  destinations. `f()` targets the single top-level `def` of the module when no
+  enclosing scope binds `f` otherwise. `from m import f [as g]`,
+  `import m [as n]`, their relative forms and `from x import f` re-exports in a
+  package `__init__.py` are followed, to `m.f()` and `f()` calls, from module
+  level or a function's own imports. Absolute imports name exactly one module
+  under the repository root or `src/`; standard-library names are never followed
+  through an absolute import, nor is a script's import that a sibling file would
+  shadow. A binding must be unique, unconditional and undecorated, and module
+  level code must run it before the call. A submodule is reached through an
+  attribute only after an `import` of it, and a name that is both a package
+  attribute and a submodule is unresolved.
+  `C()` targets a module-level class, and `C.m()`, `self.m()` and `cls.m()` the
+  method declared in that class body; `staticmethod` and `classmethod` methods
+  count, and `self` calls inside a `property` are followed. `self` and `cls` must
+  be the first parameter of an undecorated (or `property`) and a `classmethod`
+  method respectively, never rebound. `x.m()` is followed when `x` is a
+  parameter or variable annotated with a plain or dotted class name, or bound
+  exactly once, unconditionally, by `x = C()`. Plain and dotted annotations are
+  listed as `type` references and target the class they name. No runtime
+  dispatch is claimed.
+  These stay unresolved: inherited methods; classes that are decorated,
+  conditional, nested, local or redefined; classes with keyword arguments such as
+  `metaclass`, computed or generic bases, or a base that is neither a plain
+  builtin exception or `object` nor a repository class without those traits;
+  `C()` and `x = C()` when the class or a base defines `__new__`; methods of a
+  class with `__getattr__`, `__getattribute__`, computed `setattr`, or a base
+  defining `__init_subclass__`; methods assigned or `setattr` through `self`,
+  `cls` or any other object, reassigned in the class body, duplicated,
+  conditional or otherwise decorated, including properties themselves;
+  `Optional`, union, generic and string annotations, annotated parameters with a
+  default, `*args` and `**kwargs`; receivers tested with `isinstance`,
+  `issubclass`, `type()`, `__class__` or `match`; longer receivers such as
+  `self.a.m()`, variables imported from another module, and forward references to
+  a class defined later.
+  Also unresolved: redefinition or reassignment, `global` and `nonlocal`
+  rebinding, and third-party modules. A function or method name assigned or
+  `setattr` on any receiver other than the enclosing method's `self` or `cls`,
+  anywhere in the repository, has no destination. A file that uses `exec`,
+  `eval`, `globals`, `locals`, `vars`, `__dict__`, `__path__`, `sys.modules`,
+  assigns `__class__` or has a star import, or that has syntax errors, gets no
+  destinations from it or into it; nor does an import reach into a module that
+  defines `__getattr__`. `sys.path` changes, packaging path configuration and
+  patching done at run time by other means are not detected.
+  `__setattr__`, `__delattr__` and names assigned from them or from `setattr`
+  patch like `setattr`. Assigning any `__new__` anywhere leaves every `C()`
+  unresolved. A builtin name that the module defines or imports after the
+  calling code has no destination. Helpers that receive the object or the name
+  as parameters, such as `def inst(o, n): setattr(o, n, g)`, and `setattr`
+  passed as a value are **not** followed: a destination can be reported for an
+  attribute they replace. The same holds for `setattr` with a computed name
+  through an alias of an instance.
 - **Java:** exact non-static imports of indexed top-level types and
   no-argument, unqualified or `this` calls to a unique private method in
   the same top-level class, when that class has no explicit superclass
