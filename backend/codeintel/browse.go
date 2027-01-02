@@ -1,6 +1,7 @@
 package codeintel
 
 import (
+	"encoding/hex"
 	"slices"
 	"strings"
 )
@@ -81,6 +82,12 @@ func (i *Index) Declaration(at Location) (Symbol, bool) { return i.declarationAt
 // Search returns the declarations a query names, like Explore, up to limit.
 func (i *Index) Search(query string, limit int) ([]Symbol, bool) {
 	return i.selectDeclarations(query, limit)
+}
+
+// Version identifies the content a file had in this snapshot.
+func (i *Index) Version(file string) string {
+	digest := i.digests[file]
+	return hex.EncodeToString(digest[:])
 }
 
 // Relations is everything the snapshot knows about one declaration. Proven

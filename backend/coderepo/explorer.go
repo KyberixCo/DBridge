@@ -40,6 +40,9 @@ type Declaration struct {
 	Language  string `json:"language"`
 	StartLine int    `json:"startLine"`
 	EndLine   int    `json:"endLine"`
+	// Version is the content of the file it was read from. A selection made
+	// on other content is refused, so that a homonym cannot take its place.
+	Version string `json:"version"`
 }
 
 // Use is one occurrence. From is the declaration containing it and Target the
@@ -210,7 +213,7 @@ func results(repository *Repository, snapshot Snapshot, state State, symbols []c
 }
 
 func sourced(repository *Repository, index *codeintel.Index, symbol codeintel.Symbol, budget int) SourcedDeclaration {
-	out := SourcedDeclaration{Declaration: *declaration(&symbol)}
+	out := SourcedDeclaration{Declaration: *declaration(index, &symbol)}
 	if budget <= 0 {
 		out.SourceTruncated = true
 		return out
@@ -228,17 +231,18 @@ func (s *Session) Declaration(ctx context.Context, id uint64, selected Declarati
 	err := s.view(ctx, id, func(repository *Repository, snapshot Snapshot, state State) error {
 		index := snapshot.Index
 		symbol, found := index.Declaration(codeintel.Location{Path: selected.Path, Line: selected.Line, Column: selected.Column})
-		if !found || symbol.Name != selected.Name || symbol.Kind != selected.Kind {
+		if !found || symbol.Name != selected.Name || symbol.Kind != selected.Kind ||
+			index.Version(symbol.Path) != selected.Version {
 			return ErrDeclarationChanged
 		}
 		relations := index.Relations(symbol, impactDepth)
 		out = Detail{State: state, SourcedDeclaration: sourced(repository, index, symbol, maxSourceBytes), Truncated: relations.Impact.Truncated}
 		reference := func(r codeintel.Reference) Use {
-			return Use{Path: r.Path, Line: r.Line, Column: r.Column, Name: r.Name, Kind: r.Kind, Target: declaration(r.Target)}
+			return Use{Path: r.Path, Line: r.Line, Column: r.Column, Name: r.Name, Kind: r.Kind, Target: declaration(index, r.Target)}
 		}
 		caller := func(c codeintel.Caller) Use {
 			use := reference(c.Reference)
-			use.From = declaration(c.From)
+			use.From = declaration(index, c.From)
 			return use
 		}
 		out.References = uses(relations.References, reference, &out.Truncated)
@@ -250,7 +254,7 @@ func (s *Session) Declaration(ctx context.Context, id uint64, selected Declarati
 		out.Impact = uses(relations.Impact.Steps, func(step codeintel.ImpactStep) Use {
 			return Use{
 				Path: step.Site.Path, Line: step.Site.Line, Column: step.Site.Column, Depth: step.Depth,
-				From: declaration(step.From), Target: declaration(step.Target),
+				From: declaration(index, step.From), Target: declaration(index, step.Target),
 			}
 		}, &out.Truncated)
 		return nil
@@ -268,12 +272,13 @@ func uses[T any](rows []T, convert func(T) Use, truncated *bool) []Use {
 	return out
 }
 
-func declaration(symbol *codeintel.Symbol) *Declaration {
+func declaration(index *codeintel.Index, symbol *codeintel.Symbol) *Declaration {
 	if symbol == nil {
 		return nil
 	}
 	return &Declaration{
 		Path: symbol.Path, Line: symbol.Line, Column: symbol.Column, Name: symbol.Name, Kind: symbol.Kind,
 		Language: symbol.Language, StartLine: symbol.StartLine, EndLine: symbol.EndLine,
+		Version: index.Version(symbol.Path),
 	}
 }

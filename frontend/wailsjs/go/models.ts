@@ -48,6 +48,7 @@ export namespace coderepo {
 	    language: string;
 	    startLine: number;
 	    endLine: number;
+	    version: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Declaration(source);
@@ -63,6 +64,7 @@ export namespace coderepo {
 	        this.language = source["language"];
 	        this.startLine = source["startLine"];
 	        this.endLine = source["endLine"];
+	        this.version = source["version"];
 	    }
 	}
 	export class Use {

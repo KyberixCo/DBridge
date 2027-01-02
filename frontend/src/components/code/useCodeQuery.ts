@@ -47,6 +47,9 @@ export function useCodeQuery<T>(key: string | null, fetch: () => Promise<T>, onR
   latest.current = { fetch, onRepositoryChanged };
 
   useEffect(() => {
+    // A new request forgets the last answer: coming back to an earlier one
+    // must ask again rather than show what the file used to hold.
+    setAnswer(undefined);
     if (request === null) return;
     let current = true;
     latest.current.fetch().then(

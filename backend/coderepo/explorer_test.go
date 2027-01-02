@@ -125,3 +125,17 @@ func TestExplorerMarksTheLastSnapshotStaleWhenRefreshFails(t *testing.T) {
 		t.Fatalf("status = %+v, %v", status, err)
 	}
 }
+
+func TestExplorerDoesNotSwapHomonymsAfterAnEdit(t *testing.T) {
+	ctx := context.Background()
+	s, id, root := explorer(t, map[string]string{"a.go": "package a\nfunc (A) Run() {}\nfunc (B) Run() {}\n"})
+	found, err := s.Search(ctx, id, "Run")
+	if err != nil || len(found.Declarations) != 2 {
+		t.Fatalf("search = %+v, %v", found, err)
+	}
+	write(t, root, "a.go", "package a\nfunc (B) Run() {}\n")
+	detail, err := s.Declaration(ctx, id, found.Declarations[0].Declaration)
+	if !errors.Is(err, ErrDeclarationChanged) {
+		t.Fatalf("returned %q, %v", detail.Source, err)
+	}
+}
