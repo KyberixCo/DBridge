@@ -14,6 +14,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"oramcp/backend/audit"
+	"oramcp/backend/coderepo"
 	"oramcp/backend/hardening"
 	"oramcp/backend/integrations"
 	"oramcp/backend/mcp"
@@ -38,6 +39,8 @@ type App struct {
 
 	memoryMgr      *memory.Manager
 	hardeningStore *hardening.Store
+
+	code coderepo.Session // Repository of the desktop code explorer.
 
 	httpToken string
 	cancelBg  context.CancelFunc
@@ -170,6 +173,7 @@ func (a *App) domReady(ctx context.Context) {
 
 // shutdown is called when the app closes.
 func (a *App) shutdown(ctx context.Context) {
+	a.code.Close()
 	if a.mcpServer != nil {
 		_ = a.mcpServer.StopHTTP()
 	}

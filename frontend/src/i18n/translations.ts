@@ -1,9 +1,11 @@
 import { ShellStrings, shellEn, shellEs } from './shell';
+import { CodeStrings, codeEn, codeEs } from './code';
 
 export type Language = 'en' | 'es';
 
 export interface Translations {
   shell: ShellStrings;
+  code: CodeStrings;
   common: {
     oracleAiBridge: string;
     cancel: string;
@@ -540,6 +542,7 @@ export interface Translations {
 export const translations: Record<Language, Translations> = {
   en: {
     shell: shellEn,
+    code: codeEn,
     common: {
       oracleAiBridge: 'ORACLE AI BRIDGE',
       cancel: 'CANCEL',
@@ -1074,6 +1077,7 @@ export const translations: Record<Language, Translations> = {
   },
   es: {
     shell: shellEs,
+    code: codeEs,
     common: {
       oracleAiBridge: 'PUENTE ORACLE PARA IA',
       cancel: 'CANCELAR',

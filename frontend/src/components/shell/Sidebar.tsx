@@ -7,6 +7,7 @@ import {
   Brain,
   ScrollText,
   FolderGit2,
+  FileCode,
   ShieldCheck,
   Activity,
   Settings,
@@ -39,6 +40,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ current, onNavigate, contextSl
         { id: 'databases', label: t.shell.nav.databases, icon: <Database className={icon} /> },
         { id: 'query', label: t.shell.nav.queryStudio, icon: <TerminalSquare className={icon} /> },
         { id: 'ssh', label: t.shell.nav.ssh, icon: <Server className={icon} /> },
+        { id: 'code', label: t.code.nav, icon: <FileCode className={icon} /> },
       ],
     },
     {
