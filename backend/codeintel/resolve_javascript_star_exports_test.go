@@ -30,7 +30,7 @@ func TestResolveJavaScriptStandaloneStarExports(t *testing.T) {
 		{"alias and star cycle", consume, "export {send} from './mid.mjs';", "export * from './entry.mjs';", origin, 0, 1},
 		{"missing leaf", consume, "export * from './missing.mjs';", "", origin, 0, 1},
 		{"unproven origin", consume, star, "", "export function send() {} if (flag) { var send; }", 0, 1},
-		{"multiple stars outside scope", consume, star + "export * from './mid.mjs';", "", origin, 0, 0},
+		{"multiple stars with one empty origin", consume, star + "export * from './mid.mjs';", "", origin, 2, 2},
 		{"mixed star outside scope", consume, star + "export const {other} = source;", "", origin, 0, 0},
 		{"namespace forwarding outside scope", consume, "export * as send from './origin.mjs';", "", origin, 0, 0},
 		{"bare package outside scope", consume, "export * from 'external';", "", origin, 0, 0},

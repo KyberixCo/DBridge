@@ -655,13 +655,18 @@ func TestJavaScriptNamespaceReexportThroughStdioRefresh(t *testing.T) {
 		"entry.mjs":  "export * as service from './origin.mjs';",
 		"origin.mjs": "export function send() {}",
 		"other.mjs":  "\nexport function send() {}",
+		"alias.mjs":  "export * as actual from './other.mjs';",
+		"named.mjs":  "export * as service from './other.mjs';",
 	})
 	for _, step := range []struct {
 		name, content, target string
 		line                  int
 	}{
 		{"initial", "export * as service from './origin.mjs';", "origin.mjs", 1},
-		{"repointed namespace", "export * as service from './other.mjs';", "other.mjs", 2},
+		{"repointed mixed namespace", "export * as service from './other.mjs'; export const version = 1;", "other.mjs", 2},
+		{"forwarded namespace alias", "export {actual as service} from './alias.mjs';", "other.mjs", 2},
+		{"namespace through two wildcards", "export * from './named.mjs'; export * from './alias.mjs';", "other.mjs", 2},
+		{"colliding namespace", "export * as service from './other.mjs'; export function service() {}", "", 0},
 		{"removed namespace", "export {};", "", 0},
 	} {
 		t.Run(step.name, func(t *testing.T) {
@@ -789,6 +794,122 @@ func TestJavaScriptCommonJSDestructuredRequireThroughStdioRefresh(t *testing.T) 
 			} else if got == nil || got.Name != step.function || got.Path != "entry.cjs" ||
 				got.Line != step.line || got.Kind != "function" || got.Language != "javascript" {
 				t.Fatalf("wrong CommonJS destination: %s", payload)
+			}
+		})
+	}
+}
+
+func TestJavaScriptCommonJSObjectExportThroughStdioRefresh(t *testing.T) {
+	const refs = `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"code_references","arguments":{"name":"send"}}}` + "\n"
+	server, root := newCodeTargetTestServer(t, map[string]string{
+		"main.cjs":  "const {send: invoke} = require('./entry.cjs'); function run() { invoke(); }",
+		"entry.cjs": "function work() {}\nmodule.exports = {send: work};",
+	})
+	for _, step := range []struct {
+		name, source, target string
+		line                 int
+	}{
+		{"aliased export", "function work() {}\nmodule.exports = {send: work};", "work", 1},
+		{"shorthand export", "\nfunction send() {}\nmodule.exports = {send};", "send", 2},
+		{"nonfunction replaces export", "module.exports = {send: 0};", "", 0},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			if err := os.WriteFile(filepath.Join(root, "entry.cjs"), []byte(step.source), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			for _, req := range []struct{ request, name, kind string }{
+				{codeCallTargetRequest, "invoke", "call"},
+				{refs, "send", "export"},
+			} {
+				matches, payload := readCodeTargetMatches(t, server, req.request)
+				if len(matches) != 1 || matches[0].Name != req.name || matches[0].Kind != req.kind ||
+					strings.Contains(payload, root) {
+					t.Fatalf("unexpected CommonJS occurrence: %s", payload)
+				}
+				got := matches[0].Target
+				if step.line == 0 {
+					if got != nil {
+						t.Fatalf("stale CommonJS object export target: %s", payload)
+					}
+				} else if got == nil || got.Name != step.target || got.Path != "entry.cjs" ||
+					got.Line != step.line || got.Kind != "function" || got.Language != "javascript" {
+					t.Fatalf("wrong CommonJS object export target: %s", payload)
+				}
+			}
+		})
+	}
+}
+
+func TestJavaScriptMultiStarExportThroughStdioRefresh(t *testing.T) {
+	server, root := newCodeTargetTestServer(t, map[string]string{
+		"main.mjs":      "import {send as invoke} from './bridge.mjs'; function run() { invoke(); }",
+		"bridge.mjs":    "export * from './primary.mjs'; export * from './secondary.mjs';",
+		"primary.mjs":   "export function send() {}",
+		"secondary.mjs": "export function alternate() {}",
+	})
+	for _, step := range []struct {
+		name, source string
+		resolved     bool
+	}{
+		{"unique origin", "export function alternate() {}", true},
+		{"second function competes", "export function send() {}", false},
+		{"nonfunction still competes", "export const send = 0;", false},
+		{"name no longer competes", "export function alternate() {}", true},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			if err := os.WriteFile(filepath.Join(root, "secondary.mjs"), []byte(step.source), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			calls, payload := readCodeTargetMatches(t, server, codeCallTargetRequest)
+			if len(calls) != 1 || calls[0].Kind != "call" || calls[0].Name != "invoke" ||
+				strings.Contains(payload, root) {
+				t.Fatalf("wrong call: %s", payload)
+			}
+			got := calls[0].Target
+			if step.resolved {
+				if got == nil || got.Name != "send" || got.Path != "primary.mjs" || got.Line != 1 {
+					t.Fatalf("wrong resolved wildcard target: %s", payload)
+				}
+			} else if got != nil {
+				t.Fatalf("ambiguous wildcard retained a destination: %s", payload)
+			}
+		})
+	}
+}
+
+func TestJavaScriptMixedMultiStarExportThroughStdioRefresh(t *testing.T) {
+	const wildcards = "export * from './primary.mjs'; export * from './secondary.mjs';\n"
+	server, root := newCodeTargetTestServer(t, map[string]string{
+		"main.mjs":      "import {send as invoke} from './bridge.mjs'; function run() { invoke(); }",
+		"bridge.mjs":    wildcards,
+		"primary.mjs":   "export function send() {}",
+		"secondary.mjs": "export function alternate() {}",
+	})
+	for _, step := range []struct {
+		name, explicit, path string
+		line                 int
+	}{
+		{"unrelated explicit slot", "export const version = 1;", "primary.mjs", 1},
+		{"explicit const function wins", "export const send = () => {};", "bridge.mjs", 2},
+		{"nonfunction masks wildcard", "export const send = 0;", "", 0},
+		{"removing slot restores wildcard", "", "primary.mjs", 1},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			if err := os.WriteFile(filepath.Join(root, "bridge.mjs"), []byte(wildcards+step.explicit), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			calls, payload := readCodeTargetMatches(t, server, codeCallTargetRequest)
+			if len(calls) != 1 || calls[0].Kind != "call" || calls[0].Name != "invoke" ||
+				strings.Contains(payload, root) {
+				t.Fatalf("wrong call: %s", payload)
+			}
+			got := calls[0].Target
+			if step.path == "" {
+				if got != nil {
+					t.Fatalf("masked wildcard retained a destination: %s", payload)
+				}
+			} else if got == nil || got.Name != "send" || got.Path != step.path || got.Line != step.line {
+				t.Fatalf("wrong explicit or wildcard target: %s", payload)
 			}
 		})
 	}

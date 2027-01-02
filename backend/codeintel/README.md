@@ -51,6 +51,15 @@ relative path, 1-based line and byte column, name, language and kind.
 - **JavaScript:** named imports (including aliases) from explicit relative
   `.js`, `.mjs` or `.jsx` paths to directly exported named functions, and
   their direct identifier calls when no possible shadowing is detected.
+  In `.js` and `.jsx` importers, ESM specifiers without a recognized
+  extension, including directory ones such as `./pkg`, follow the bundler
+  convention: they resolve only when exactly one `.js`, `.mjs` or `.jsx` file
+  or `index` file matches and no other file (exact name, `.cjs`, `.json`,
+  TypeScript, native addon or `package.json`) could be chosen instead. `.mjs`
+  importers require extensions, as do `require` calls.
+  Reading an imported binding as a value (an argument, property value,
+  assigned value, returned value, member object or JSX expression) keeps the
+  destination; other non-call uses are still treated as possible shadowing.
   Direct exports include top-level `export const` bindings initialized by
   an arrow function or a function expression when the module proves a
   unique binding without indirect exports. Single-expression parentheses
@@ -73,13 +82,24 @@ relative path, 1-based line and byte column, name, language and kind.
   a re-export with the same outward name leave that name unresolved. Duplicate
   aliases and cycles do not get a re-export target. A sole bare
   `export * from "./module.mjs"` can forward named exports through a chain
-  of such modules, but never forwards `default`. One bare wildcard can
-  also coexist with explicit exports with known names. Explicit names take
+  of such modules, but never forwards `default`. Bare relative wildcards can
+  coexist with explicit exports whose names are known. Explicit names take
   precedence even if they have no function target. The wildcard occurrence
-  has no single target. A sole `export * as api from "./module.mjs"` can
-  resolve direct member calls through an unshadowed named import of `api`.
-  Multiple wildcards, mixed namespace exports, and nested namespace
-  access are not resolved. A local list such as `export {send as deliver}` can
+  has no single target. `export * as api from "./module.mjs"` also
+  coexists with disjoint named and wildcard exports. Plain calls such as
+  `api.io.send()` can follow nested namespace exports through unshadowed
+  named or namespace imports. Explicit relative aliases and unreserved
+  names from wildcard exports can forward those namespaces.
+  Every intermediate member must identify a proven namespace; ordinary
+  objects, computed members, and optional chains do not qualify.
+  A module with several bare wildcards can resolve a named export when its
+  reachable branches prove exactly one origin. Unknown branches and distinct
+  competing origins, including nonfunctions, leave the name unresolved.
+  An explicit slot in a branch stops wildcard lookup there. An explicit alias
+  is followed to its binding, including through further wildcard merges, and
+  branches agree when they reach the same function declaration or the same
+  module namespace. An unproven alias, or an alias cycle, keeps the merged
+  name unresolved. A local list such as `export {send as deliver}` can
   also target a unique top-level function declaration, a top-level `const`
   function binding, or a supported explicit relative named/default import.
   Export references use the outward name and do not create duplicate
@@ -87,7 +107,10 @@ relative path, 1-based line and byte column, name, language and kind.
   In `.cjs` files, a top-level `const api = require("./module.cjs")` can
   resolve direct `api.member()` calls to a uniquely declared module-level
   function assigned with `exports.member = name` or
-  `module.exports.member = name`. Plain destructured const bindings such
+  `module.exports.member = name`. A single `module.exports = {send, flush: work}`
+  object literal can also export declared functions using plain shorthand
+  or renamed fields. Mixed writes, computed fields, spreads, and methods
+  in the export object are not resolved. Plain destructured const bindings such
   as `const {send: deliver} = require("./module.cjs")` also resolve direct
   `deliver()` calls. Other uses of the same module object or unclassified
   require paths make this capture uncertain. Default values, rest, nested or computed patterns

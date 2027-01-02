@@ -72,5 +72,5 @@ func TestJavaScriptMixedStarSnapshotPrecedence(t *testing.T) {
 	t.Run("mixed-to-pure cycle stops both routes", func(t *testing.T) { check(t, cycle, false, false) })
 	files["bridge/mixed.mjs"] = &fstest.MapFile{Data: []byte("export * from '../leaf/api.mjs';\nexport * as other from '../leaf/api.mjs';")}
 	namespace := refresh()
-	t.Run("coexisting namespace excludes the unsupported star", func(t *testing.T) { check(t, namespace, false, false) })
+	t.Run("disjoint namespace preserves wildcard calls", func(t *testing.T) { check(t, namespace, true, true) })
 }

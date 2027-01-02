@@ -28,7 +28,8 @@ func (t treeSource) jsTopLevelBindingCounts(root *ts.Node, forDefault, provenExp
 			decl := t.field(n, "declaration")
 			if decl == nil {
 				if t.direct(n, "default") != nil || (forDefault && t.jsExportExcludesDefault(n)) ||
-					(provenExportSlots && (t.direct(n, "export_clause") != nil || t.direct(n, "*") != nil)) {
+					(provenExportSlots && (t.direct(n, "export_clause") != nil ||
+						t.direct(n, "*") != nil || t.direct(n, "namespace_export") != nil)) {
 					continue
 				}
 				return nil

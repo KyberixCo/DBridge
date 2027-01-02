@@ -197,6 +197,7 @@ func (t treeSource) jsDirectCallee(n *ts.Node) bool {
 func (t treeSource) jsCommonJSExports(root *ts.Node) (map[uint32]Reference, map[string]uint32) {
 	var refs map[uint32]Reference
 	var functions map[string]uint32
+	objectExported := false
 	wrapperWrites := make(map[uint32]bool)
 	exportValues := make(map[uint32]bool)
 	for i := 0; i < root.ChildCount(); i++ {
@@ -212,24 +213,34 @@ func (t treeSource) jsCommonJSExports(root *ts.Node) (map[uint32]Reference, map[
 			}
 		case "expression_statement":
 			assignment := t.direct(statement, "assignment_expression")
+			if assignment == nil {
+				continue
+			}
+			value := t.field(assignment, "right")
+			if owner := t.jsCommonJSModuleExports(t.field(assignment, "left")); owner != nil {
+				if objectExported || len(refs) != 0 {
+					return nil, nil
+				}
+				refs = make(map[uint32]Reference)
+				if !t.jsRecordCommonJSObject(value, refs, exportValues) {
+					return nil, nil
+				}
+				objectExported = true
+				wrapperWrites[owner.StartByte()] = true
+				continue
+			}
 			owner, member := t.jsCommonJSExportMember(assignment)
 			if owner == nil {
 				continue
 			}
-			wrapperWrites[owner.StartByte()] = true
-			value := t.field(assignment, "right")
-			var local string
-			if t.kind(value) == "identifier" {
-				local = t.identifier(value)
-				exportValues[value.StartByte()] = true
+			if objectExported {
+				return nil, nil
 			}
+			wrapperWrites[owner.StartByte()] = true
 			if refs == nil {
 				refs = make(map[uint32]Reference)
 			}
-			refs[assignment.StartByte()] = Reference{
-				Location: t.location(member), Name: t.identifier(member), Kind: jsReexportKind,
-				key: declarationKey{jsCommonJSLocal, t.path, local},
-			}
+			refs[assignment.StartByte()] = t.jsCommonJSExportRef(member, value, t.identifier(member), exportValues)
 		}
 	}
 	if len(refs) == 0 {
@@ -265,10 +276,68 @@ func (t treeSource) jsCommonJSExports(root *ts.Node) (map[uint32]Reference, map[
 	return refs, functions
 }
 
-func (t treeSource) jsCommonJSExportMember(assignment *ts.Node) (*ts.Node, *ts.Node) {
-	if assignment == nil {
-		return nil, nil
+func (t treeSource) jsRecordCommonJSObject(object *ts.Node, refs map[uint32]Reference, values map[uint32]bool) bool {
+	if t.kind(object) != "object" {
+		return false
 	}
+	for i := 0; i < object.ChildCount(); i++ {
+		item := object.Child(i)
+		if item == nil || !item.IsNamed() || t.kind(item) == "comment" {
+			continue
+		}
+		var key, value *ts.Node
+		var name string
+		switch t.kind(item) {
+		case "shorthand_property_identifier":
+			key, value = item, item
+			name = item.Text(t.source)
+		case "pair":
+			key, value = t.field(item, "key"), t.field(item, "value")
+			if t.kind(key) != "property_identifier" {
+				return false
+			}
+			name = t.identifier(key)
+			switch t.kind(value) {
+			case "identifier", "number", "string", "true", "false", "null":
+			default:
+				return false
+			}
+		default:
+			return false
+		}
+		if name == "" || len(name) > 256 || name == "__proto__" || strings.ContainsRune(name, '\\') {
+			return false
+		}
+		refs[item.StartByte()] = t.jsCommonJSExportRef(key, value, name, values)
+	}
+	return true
+}
+
+func (t treeSource) jsCommonJSExportRef(member, value *ts.Node, name string, values map[uint32]bool) Reference {
+	var local string
+	switch t.kind(value) {
+	case "identifier":
+		local = t.identifier(value)
+	case "shorthand_property_identifier":
+		local = name
+	}
+	if local != "" {
+		values[value.StartByte()] = true
+	}
+	return Reference{Location: t.location(member), Name: name, Kind: jsReexportKind,
+		key: declarationKey{jsCommonJSLocal, t.path, local}}
+}
+
+func (t treeSource) jsCommonJSModuleExports(access *ts.Node) *ts.Node {
+	if t.kind(access) == "member_expression" && t.identifier(t.field(access, "property")) == "exports" {
+		if module := t.field(access, "object"); t.kind(module) == "identifier" && t.identifier(module) == "module" {
+			return module
+		}
+	}
+	return nil
+}
+
+func (t treeSource) jsCommonJSExportMember(assignment *ts.Node) (*ts.Node, *ts.Node) {
 	left := t.field(assignment, "left")
 	if t.kind(left) != "member_expression" {
 		return nil, nil
@@ -281,10 +350,8 @@ func (t treeSource) jsCommonJSExportMember(assignment *ts.Node) (*ts.Node, *ts.N
 	if t.kind(object) == "identifier" && t.identifier(object) == "exports" {
 		return object, member
 	}
-	if t.kind(object) == "member_expression" && t.identifier(t.field(object, "property")) == "exports" {
-		if module := t.field(object, "object"); t.kind(module) == "identifier" && t.identifier(module) == "module" {
-			return module, member
-		}
+	if module := t.jsCommonJSModuleExports(object); module != nil {
+		return module, member
 	}
 	return nil, nil
 }

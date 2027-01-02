@@ -1,9 +1,6 @@
 package codeintel
 
-import (
-	"context"
-	"strings"
-)
+import "context"
 
 const (
 	jsReexportKind       = "export"
@@ -24,35 +21,48 @@ func (ref Reference) jsReexportKey() declarationKey {
 
 func (i *Index) collectJSReexportTargets(ctx context.Context) error {
 	var edges map[declarationKey]declarationKey
-	var stars map[string]string
-	var mixedStars map[string]jsMixedStar
+	var starGroups map[string]jsStarGroup
+	var catalogs, indirectCatalogs map[string]map[string]bool
+	var namespaces map[declarationKey]string
 	for _, ref := range i.references {
 		if err := ctx.Err(); err != nil {
 			return err
+		}
+		if ref.Kind == jsDirectExportCatalogKind {
+			if ref.jsStarReserved.indirect {
+				if indirectCatalogs == nil {
+					indirectCatalogs = make(map[string]map[string]bool)
+				}
+				indirectCatalogs[ref.Path] = ref.jsStarReserved.names
+			} else {
+				if catalogs == nil {
+					catalogs = make(map[string]map[string]bool)
+				}
+				catalogs[ref.Path] = ref.jsStarReserved.names
+			}
+			continue
 		}
 		if ref.Kind != jsReexportKind {
 			continue
 		}
 		if ref.key.domain == jsStarExportBinding {
-			if ref.jsStarReserved != nil {
-				if mixedStars == nil {
-					mixedStars = make(map[string]jsMixedStar)
-				}
-				mixedStars[ref.Path] = jsMixedStar{origin: ref.key.scope, reserved: ref.jsStarReserved.names}
-			} else {
-				if stars == nil {
-					stars = make(map[string]string)
-				}
-				stars[ref.Path] = ref.key.scope
+			if starGroups == nil {
+				starGroups = make(map[string]jsStarGroup)
 			}
+			group := starGroups[ref.Path]
+			group.origins = append(group.origins, ref.key.scope)
+			if ref.jsStarReserved != nil {
+				group.reserved = ref.jsStarReserved.names
+			}
+			starGroups[ref.Path] = group
 			continue
 		}
 		key := ref.jsReexportKey()
 		if ref.key.domain == jsNamespaceExport {
-			if i.jsNamespaceOrigins == nil {
-				i.jsNamespaceOrigins = make(map[declarationKey]string)
+			if namespaces == nil {
+				namespaces = make(map[declarationKey]string)
 			}
-			i.jsNamespaceOrigins[key] = ref.key.scope
+			namespaces[key] = ref.key.scope
 			continue
 		}
 		if edges == nil {
@@ -74,10 +84,44 @@ func (i *Index) collectJSReexportTargets(ctx context.Context) error {
 		}
 	}
 
+	var stars map[string]string
+	var mixedStars map[string]jsMixedStar
+	var multiStars map[string]jsStarGroup
+	for module, group := range starGroups {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		switch {
+		case len(group.origins) > 1:
+			if multiStars == nil {
+				multiStars = make(map[string]jsStarGroup)
+			}
+			multiStars[module] = group
+		case len(group.reserved) != 0:
+			if mixedStars == nil {
+				mixedStars = make(map[string]jsMixedStar)
+			}
+			mixedStars[module] = jsMixedStar{origin: group.origins[0], reserved: group.reserved}
+		default:
+			if stars == nil {
+				stars = make(map[string]string)
+			}
+			stars[module] = group.origins[0]
+		}
+	}
+
 	if err := i.collectJSStarOrigins(ctx, stars); err != nil {
 		return err
 	}
+	graph := jsStarGraph{multi: multiStars, mixed: mixedStars, catalogs: catalogs}
+	namespaceGraph := jsNamespaceGraph{stars: graph, direct: namespaces, edges: edges, indirectCatalogs: indirectCatalogs}
+	if err := i.collectJSNamespacePaths(ctx, namespaceGraph); err != nil {
+		return err
+	}
 	if err := i.collectJSMixedStarOrigins(ctx, mixedStars); err != nil {
+		return err
+	}
+	if err := i.collectJSMultiStarTargets(ctx, namespaceGraph); err != nil {
 		return err
 	}
 	var chain []declarationKey
@@ -110,16 +154,4 @@ func (i *Index) collectJSReexportTargets(ctx context.Context) error {
 		}
 	}
 	return ctx.Err()
-}
-
-func (i *Index) jsNamespaceMemberOrigin(key declarationKey) declarationKey {
-	// Both parts are plain identifiers; a dot separates the namespace slot
-	// from the requested member without changing the outward call spelling.
-	alias, member, ok := strings.Cut(key.name, ".")
-	if ok {
-		if origin := i.jsNamespaceOrigins[declarationKey{"js-export", key.scope, alias}]; origin != "" {
-			return declarationKey{"js-export", origin, member}
-		}
-	}
-	return declarationKey{}
 }

@@ -29,7 +29,7 @@ func (t treeSource) jsDefaultFunctionOffset(root *ts.Node, hoisted jsHoistedBind
 	return id.StartByte()
 }
 
-// A bare star forwards only named exports. An export clause can be ignored
+// A bare star forwards only named exports. Explicit forwarding can be ignored
 // for default uniqueness only when each outward name is known and not default.
 func (t treeSource) jsExportExcludesDefault(n *ts.Node) bool {
 	if clause := t.direct(n, "export_clause"); clause != nil {
@@ -48,7 +48,11 @@ func (t treeSource) jsExportExcludesDefault(n *ts.Node) bool {
 		}
 		return true
 	}
-	return t.direct(n, "*") != nil && t.direct(n, "namespace_export") == nil
+	if t.direct(n, "namespace_export") != nil {
+		ref, ok := t.jsModuleForward(n)
+		return ok && ref.key.domain == jsNamespaceExport
+	}
+	return t.direct(n, "*") != nil
 }
 
 type jsHoistedBindings struct {

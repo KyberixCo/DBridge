@@ -33,7 +33,7 @@ func TestResolveJavaScriptMixedStarExports(t *testing.T) {
 		{"default does not fall through", def, star + "export const local = 0;", "", "", "", 0},
 		{"explicit named default still works", def, star + "export default function chosen() {}", "", "entry.mjs", "chosen", 2},
 		{"named namespace consumes mixed origin", "import {api} from './entry.mjs'; function run() { api.send(); }", "export * as api from './middle.mjs';", star + "export const own = 0;", "origin.mjs", "send", 1},
-		{"multiple stars stay unsupported", caller, star + "export * from './middle.mjs';", "export function send() {}", "", "", 0},
+		{"multiple competing stars stay unresolved", caller, star + "export * from './middle.mjs';", "export function send() {}", "", "", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			index, err := codeintel.Build(t.Context(), fstest.MapFS{

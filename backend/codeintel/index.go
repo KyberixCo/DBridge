@@ -96,6 +96,7 @@ func Build(ctx context.Context, repository fs.FS) (*Index, error) {
 func build(ctx context.Context, repository fs.FS, parserFor func(string) extract) (*Index, error) {
 	index := &Index{}
 	var entries, totalBytes int
+	files := make(map[string]bool) // Walked entry to whether it is regular.
 	err := fs.WalkDir(repository, ".", func(name string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -113,6 +114,7 @@ func build(ctx context.Context, repository fs.FS, parserFor func(string) extract
 			}
 			return nil
 		}
+		files[name] = entry.Type().IsRegular()
 		parse := parserFor(name)
 		if parse == nil || !entry.Type().IsRegular() || strings.HasPrefix(entry.Name(), ".") {
 			return nil
@@ -161,9 +163,15 @@ func build(ctx context.Context, repository fs.FS, parserFor func(string) extract
 	if err != nil {
 		return nil, err
 	}
+	if err := index.resolveJSSpecifiers(ctx, files); err != nil {
+		return nil, err
+	}
 	if err := index.collectTargets(ctx); err != nil {
 		return nil, err
 	}
+	index.references = slices.DeleteFunc(index.references, func(ref Reference) bool {
+		return ref.Kind == jsDirectExportCatalogKind
+	})
 	return index, nil
 }
 

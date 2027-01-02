@@ -25,6 +25,7 @@ type treeResolver struct {
 	jsExportBindingCounts    map[string]int
 	jsHoisted                jsHoistedBindings
 	jsReexports              map[uint32]Reference
+	jsClosedExports          *jsStarReservation
 	jsLocalExportNames       map[string]bool
 	jsDefaultFunction        uint32
 	jsDefaultImports         map[string]uint32
@@ -50,7 +51,10 @@ func (t treeSource) scopeResolver(root *ts.Node, dialect string) *treeResolver {
 		r.jsNamespaces = t.jsNamespaceImports(root)
 		r.jsHoisted = t.jsHoistedVarBindings(root)
 		var provenExportSlots bool
-		r.jsReexports, provenExportSlots = t.jsExportAliases(root)
+		r.jsReexports, provenExportSlots, r.jsClosedExports = t.jsExportAliases(root)
+		if r.jsClosedExports == nil && len(r.jsReexports) == 0 {
+			r.jsClosedExports = t.jsDirectExportCatalog(root)
+		}
 		r.jsExportBindingCounts = t.jsTopLevelBindingCounts(root, false, provenExportSlots)
 		if provenExportSlots {
 			// Newly admitted mixed const exports must also exclude var
@@ -199,16 +203,21 @@ func (r *treeResolver) call(n *ts.Node, ref *Reference) {
 				ref.key = r.locals[ref.Name].key
 			}
 		} else if len(r.jsNamespaces) != 0 {
-			if object, member := r.jsNamespaceCallee(n); object != nil {
+			if object, member := r.jsNamespaceCallee(n, !r.jsCommonJS); object != nil {
 				if binding, ok := r.jsNamespaces[r.identifier(object)]; ok {
 					if r.jsCommonJS {
 						if binding.exported == "" {
 							ref.key = declarationKey{jsCommonJSExport, binding.module, member}
 						}
-					} else if binding.exported == "" {
-						ref.key = declarationKey{"js-export", binding.module, member}
 					} else {
-						ref.key = declarationKey{jsNamespaceMember, binding.module, binding.exported + "." + member}
+						if binding.exported != "" {
+							member = binding.exported + "." + member
+						}
+						domain := "js-export"
+						if strings.ContainsRune(member, '.') {
+							domain = jsNamespaceMember
+						}
+						ref.key = declarationKey{domain, binding.module, member}
 					}
 				}
 			}
@@ -290,11 +299,19 @@ func (r *treeResolver) observe(n *ts.Node, refs *[]Reference) {
 		}
 		return
 	}
+	if r.jsClosedExports != nil && r.kind(n) == "program" {
+		// Keep module facts with the cached extraction without exposing
+		// them as syntactic reference occurrences.
+		*refs = append(*refs, Reference{Location: Location{Path: r.path},
+			Kind: jsDirectExportCatalogKind, jsStarReserved: r.jsClosedExports})
+	}
 	if len(r.jsReexports) == 0 && len(r.imports) == 0 {
 		return
 	}
 	kind := r.kind(n)
-	if kind == "export_specifier" || kind == "export_statement" || (r.jsCommonJS && kind == "assignment_expression") {
+	commonJSExport := r.jsCommonJS && (kind == "assignment_expression" ||
+		kind == "pair" || kind == "shorthand_property_identifier")
+	if kind == "export_specifier" || kind == "export_statement" || commonJSExport {
 		if ref, ok := r.jsReexports[n.StartByte()]; ok {
 			*refs = append(*refs, ref)
 		}
@@ -336,9 +353,55 @@ func (r *treeResolver) observe(n *ts.Node, refs *[]Reference) {
 	if r.kind(parent) == "import_specifier" || (r.kind(parent) == "import_clause" && defaultImport) || (r.kind(parent) == "call_expression" && sameSpan(r.field(parent, "function"), n)) {
 		return
 	}
+	// An ESM import binding is immutable, so reading it as a value cannot change
+	// what its calls reach.
+	if r.imports[name].domain == "js-export" && r.jsValueRead(n) {
+		return
+	}
 	// Treat any other use as a possible shadowing binding. Conservative but
 	// scope-safe for parameters, destructuring, local declarations and catches.
 	r.blocked[name] = true
+}
+
+// jsValueRead lists positions that can never declare or assign a binding.
+// Any other position stays unclassified.
+func (r *treeResolver) jsValueRead(n *ts.Node) bool {
+	parent := n.Parent()
+	switch r.kind(parent) {
+	case "arguments", "return_statement", "binary_expression", "ternary_expression", "jsx_expression":
+		return true
+	case "variable_declarator":
+		return sameSpan(r.field(parent, "value"), n)
+	case "assignment_expression":
+		return sameSpan(r.field(parent, "right"), n)
+	case "member_expression":
+		return sameSpan(r.field(parent, "object"), n)
+	case "array":
+		return r.jsLiteralIsValue(parent)
+	case "pair":
+		return sameSpan(r.field(parent, "value"), n) && r.jsLiteralIsValue(parent)
+	}
+	return false
+}
+
+// jsLiteralIsValue reports whether the outermost enclosing literal is used as a
+// value. Destructuring targets can parse as literals, so its position decides.
+func (r *treeResolver) jsLiteralIsValue(n *ts.Node) bool {
+	for {
+		parent := n.Parent()
+		switch r.kind(parent) {
+		case "object", "array", "pair":
+			n = parent
+		case "arguments", "return_statement":
+			return true
+		case "variable_declarator":
+			return sameSpan(r.field(parent, "value"), n)
+		case "assignment_expression":
+			return sameSpan(r.field(parent, "right"), n)
+		default:
+			return false
+		}
+	}
 }
 
 func sameSpan(a, b *ts.Node) bool {
@@ -393,6 +456,7 @@ func (r treeSource) jsRelativeModulePath(source *ts.Node, commonJS bool) string 
 		return ""
 	}
 	// Check the raw final segment, before Join removes directory syntax.
+	var pending, directory string
 	switch path.Ext(module) {
 	case ".cjs":
 		if !commonJS {
@@ -403,13 +467,22 @@ func (r treeSource) jsRelativeModulePath(source *ts.Node, commonJS bool) string 
 			return ""
 		}
 	default:
-		return ""
+		// Bundlers complete these from .js and .jsx importers. Native ESM,
+		// which .mjs always uses, and require do not get that here.
+		if ext := path.Ext(r.path); commonJS || (ext != ".js" && ext != ".jsx") {
+			return ""
+		}
+		pending = jsPendingSpecifier
+		// A final slash or dot segment names a directory, never a file.
+		if last := module[strings.LastIndexByte(module, '/')+1:]; last == "" || last == "." || last == ".." {
+			directory = "/"
+		}
 	}
 	module = path.Join(path.Dir(r.path), module)
 	if !fs.ValidPath(module) {
 		return ""
 	}
-	return module
+	return pending + module + directory
 }
 
 func (r *treeResolver) bindImports(n *ts.Node) {
