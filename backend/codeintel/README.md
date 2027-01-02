@@ -57,9 +57,9 @@ relative path, 1-based line and byte column, name, language and kind.
   around a function initializer also work for local and exported bindings;
   sequences and conditional expressions are not resolved. Attributed named imports keep
   their syntactic references but have no resolved target. A relative
-  default import can resolve a uniquely declared named
-  `export default function`. Anonymous default functions and default
-  expressions have no target.
+  default import, including `import {default as name}`, can resolve a
+  uniquely declared named `export default function`. Anonymous default
+  functions and default expressions have no target.
   Direct identifier calls to top-level function declarations and local
   `const` function bindings in the same JavaScript file can resolve without
   an import. Mutable and nested variable bindings are not resolved. Local
@@ -67,8 +67,21 @@ relative path, 1-based line and byte column, name, language and kind.
   Direct `api.send()` calls through `import * as api from "./module.js"`
   can also resolve a unique directly exported named function when the
   namespace binding is unambiguous and the import has no attributes.
-  Re-exports, package imports, CommonJS, and optional, computed or dynamic
-  namespace calls are not resolved. The target identifies the static binding, not a guarantee of
+  Explicit re-exports such as `export {send as deliver} from "./io.mjs"`
+  can be followed through modules to the original function, including modules
+  with direct declarations whose outward names are known. A direct export and
+  a re-export with the same outward name leave that name unresolved. Duplicate
+  aliases and cycles do not get a re-export target. A sole bare
+  `export * from "./module.mjs"` can forward named exports through a chain
+  of such modules, but never forwards `default`. The wildcard occurrence
+  has no single target. Multiple or mixed wildcard exports and namespace
+  forwarding are not resolved. A local list such as `export {send as deliver}` can
+  also target a unique top-level function declaration, a top-level `const`
+  function binding, or a supported explicit relative named/default import.
+  Export references use the outward name and do not create duplicate
+  declaration symbols.
+  Package imports, CommonJS, and optional, computed or dynamic namespace calls
+  are not resolved. A target identifies the static binding, not a guarantee of
   the runtime function value.
 
 Unresolved references retain their source location and have no `target`.

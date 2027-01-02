@@ -1,0 +1,178 @@
+//go:build gotreesitter_no_copyleft
+
+package codeintel
+
+import (
+	"path"
+	"strings"
+
+	ts "github.com/odvcencio/gotreesitter"
+)
+
+// jsExportAliases admits explicit relative forwarding and local export
+// specifiers alongside direct declarations when all outward names are known.
+// A sole, bare wildcard has a module edge instead of an outward name.
+func (t treeSource) jsExportAliases(root *ts.Node) (map[uint32]Reference, bool) {
+	if path.Ext(t.path) == ".cjs" {
+		return nil, false
+	}
+	var refs map[uint32]Reference
+	var directStatements []*ts.Node
+	provenAliases := false
+	for i := 0; i < root.ChildCount(); i++ {
+		statement := root.Child(i)
+		if t.kind(statement) != "export_statement" {
+			continue
+		}
+		clause := t.direct(statement, "export_clause")
+		if clause == nil {
+			directStatements = append(directStatements, statement)
+			continue
+		}
+		domain, module := jsLocalExportBinding, t.path
+		if t.field(statement, "source") != nil {
+			domain, module = "js-export", t.jsImportModule(statement)
+			if module == "" || t.direct(statement, "import_attribute") != nil {
+				return nil, false
+			}
+		}
+		provenAliases = true
+		for j := 0; j < clause.ChildCount(); j++ {
+			item := clause.Child(j)
+			if t.kind(item) != "export_specifier" {
+				continue
+			}
+			source := t.field(item, "name")
+			out := t.field(item, "alias")
+			if out == nil {
+				out = source
+			}
+			from, name := t.jsModuleExportName(source), t.jsModuleExportName(out)
+			if from == "" || name == "" {
+				return nil, false
+			}
+			if refs == nil {
+				refs = make(map[uint32]Reference)
+			}
+			refs[item.StartByte()] = Reference{
+				Location: t.location(out), Name: name, Kind: jsReexportKind,
+				key: declarationKey{domain, module, from},
+			}
+		}
+	}
+	if !provenAliases {
+		if len(directStatements) == 1 {
+			if statement := directStatements[0]; t.direct(statement, "namespace_export") == nil &&
+				t.direct(statement, "import_attribute") == nil {
+				if star, origin := t.direct(statement, "*"), t.jsImportModule(statement); star != nil && origin != "" {
+					return map[uint32]Reference{statement.StartByte(): {
+						Location: t.location(star), Name: "*", Kind: jsReexportKind,
+						key: declarationKey{jsStarExportBinding, origin, ""},
+					}}, false
+				}
+			}
+		}
+		return nil, false
+	}
+	if len(directStatements) == 0 {
+		return refs, true
+	}
+	directNames := make(map[string]bool)
+	for _, statement := range directStatements {
+		if !t.jsReserveDirectExportNames(statement, directNames) {
+			return nil, false
+		}
+	}
+	for offset, ref := range refs {
+		if directNames[ref.Name] {
+			// Keep the occurrence, but reserve this outward slot as ambiguous.
+			ref.key = declarationKey{}
+			refs[offset] = ref
+		}
+	}
+	return refs, true
+}
+
+func (r *treeResolver) bindJSLocalExports() {
+	for offset, ref := range r.jsReexports {
+		name := ref.key.name
+		if ref.key.domain != jsLocalExportBinding || r.jsExportBindingCounts[name] != 1 {
+			continue
+		}
+		if imported := r.imports[name]; imported.domain == "js-export" {
+			ref.key = imported
+			r.jsReexports[offset] = ref
+			continue
+		}
+		if r.jsLocalExportNames == nil {
+			r.jsLocalExportNames = make(map[string]bool)
+		}
+		r.jsLocalExportNames[name] = true
+	}
+}
+
+func (r *treeResolver) jsIsLocalExport(n *ts.Node, symbol Symbol) bool {
+	if symbol.Kind != "function" || !r.jsLocalExportNames[symbol.Name] ||
+		r.identifier(r.field(n, "name")) != symbol.Name {
+		return false
+	}
+	parent := n.Parent()
+	switch r.kind(n) {
+	case "function_declaration", "generator_function_declaration":
+	case "variable_declarator":
+		if r.kind(parent) != "lexical_declaration" || r.direct(parent, "const") == nil {
+			return false
+		}
+		parent = parent.Parent()
+	default:
+		return false
+	}
+	if r.kind(parent) == "export_statement" {
+		parent = parent.Parent()
+	}
+	return r.kind(parent) == "program"
+}
+
+func (t treeSource) jsReserveDirectExportNames(statement *ts.Node, names map[string]bool) bool {
+	if t.direct(statement, "default") != nil {
+		names["default"] = true
+		return true
+	}
+	decl := t.field(statement, "declaration")
+	switch t.kind(decl) {
+	case "function_declaration", "generator_function_declaration", "class_declaration":
+		name := t.jsModuleExportName(t.field(decl, "name"))
+		if name == "" {
+			return false
+		}
+		names[name] = true
+		return true
+	case "lexical_declaration", "variable_declaration":
+		for i := 0; i < decl.ChildCount(); i++ {
+			item := decl.Child(i)
+			if t.kind(item) != "variable_declarator" {
+				continue
+			}
+			name := t.jsModuleExportName(t.field(item, "name"))
+			if name == "" {
+				return false
+			}
+			names[name] = true
+		}
+		return true
+	}
+	return false
+}
+
+func (t treeSource) jsModuleExportName(n *ts.Node) string {
+	if t.kind(n) == "default" {
+		return "default"
+	}
+	if t.kind(n) == "identifier" {
+		name := t.identifier(n)
+		if !strings.ContainsRune(name, '\\') {
+			return name
+		}
+	}
+	return ""
+}

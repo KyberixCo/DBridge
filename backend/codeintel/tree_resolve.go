@@ -21,8 +21,11 @@ type treeResolver struct {
 	imports                  map[string]declarationKey
 	jsNamespaces             map[string]jsNamespace
 	jsExportBindingCounts    map[string]int
+	jsHoisted                jsHoistedBindings
+	jsReexports              map[uint32]Reference
+	jsLocalExportNames       map[string]bool
 	jsDefaultFunction        uint32
-	jsDefaultImports         map[string]bool
+	jsDefaultImports         map[string]uint32
 	locals                   map[string]jsLocalFunction
 	blocked                  map[string]bool
 	importRefs               map[uint32]Reference
@@ -37,8 +40,20 @@ func (t treeSource) scopeResolver(root *ts.Node, dialect string) *treeResolver {
 	if dialect == "javascript" {
 		r.locals = t.jsLocalFunctions(root)
 		r.jsNamespaces = t.jsNamespaceImports(root)
-		r.jsExportBindingCounts = t.jsTopLevelBindingCounts(root, false)
-		r.jsDefaultFunction = t.jsDefaultFunctionOffset(root)
+		r.jsHoisted = t.jsHoistedVarBindings(root)
+		var provenAliases bool
+		r.jsReexports, provenAliases = t.jsExportAliases(root)
+		r.jsExportBindingCounts = t.jsTopLevelBindingCounts(root, false, provenAliases)
+		if provenAliases {
+			// Newly admitted mixed const exports must also exclude var
+			// bindings hoisted from module-level blocks.
+			for name := range r.jsExportBindingCounts {
+				if r.jsHoisted.mayBind(name) {
+					delete(r.jsExportBindingCounts, name)
+				}
+			}
+		}
+		r.jsDefaultFunction = t.jsDefaultFunctionOffset(root, r.jsHoisted)
 	}
 	for i := 0; i < root.ChildCount(); i++ {
 		n := root.Child(i)
@@ -52,6 +67,8 @@ func (t treeSource) scopeResolver(root *ts.Node, dialect string) *treeResolver {
 	if dialect == "java" {
 		r.javaOwners = t.javaReceiverOwners(root, r.javaPackage)
 		r.javaLocalMemberUncertain = bytes.Contains(t.source, []byte(`\u`)) || bytes.IndexFunc(t.source, javaIdentifierIgnorable) >= 0
+	} else {
+		r.bindJSLocalExports()
 	}
 	return r
 }
@@ -74,10 +91,12 @@ func (t treeSource) direct(n *ts.Node, kind string) *ts.Node {
 
 func (r *treeResolver) declaration(n *ts.Node, symbol *Symbol) {
 	if r.dialect == "javascript" {
+		symbol.jsLocalExport = r.jsIsLocalExport(n, *symbol)
 		if r.jsDirectFunctionExport(n, symbol.Kind) &&
 			(r.kind(n) != "variable_declarator" || r.jsExportBindingCounts[symbol.Name] == 1) {
 			symbol.key = declarationKey{"js-export", r.path, symbol.Name}
 			symbol.eligible = true
+			symbol.jsReexportable = r.jsExportBindingCounts[symbol.Name] == 1 && !r.jsHoisted.mayBind(symbol.Name)
 		} else if r.kind(n) == "function_declaration" || (r.kind(n) == "variable_declarator" && symbol.Kind == "function") {
 			id := r.field(n, "name")
 			if r.jsDefaultFunction != 0 && id != nil && id.StartByte() == r.jsDefaultFunction {
@@ -241,16 +260,25 @@ func (r *treeResolver) observe(n *ts.Node, refs *[]Reference) {
 		}
 		return
 	}
-	if len(r.imports) == 0 {
+	if len(r.jsReexports) == 0 && len(r.imports) == 0 {
 		return
 	}
 	kind := r.kind(n)
+	if kind == "export_specifier" || kind == "export_statement" {
+		if ref, ok := r.jsReexports[n.StartByte()]; ok {
+			*refs = append(*refs, ref)
+		}
+	}
+	if len(r.imports) == 0 {
+		return
+	}
 	if kind == "import_specifier" && len(r.jsDefaultImports) > 0 {
 		id := r.field(n, "alias")
 		if id == nil {
 			id = r.field(n, "name")
 		}
-		if name := r.identifier(id); r.jsDefaultImports[name] {
+		name := r.identifier(id)
+		if offset, ok := r.jsDefaultImports[name]; ok && offset != n.StartByte() {
 			r.blocked[name] = true
 		}
 	}
@@ -353,10 +381,6 @@ func (r *treeResolver) bindImports(n *ts.Node) {
 	clause := r.direct(n, "import_clause")
 	if id := r.direct(clause, "identifier"); id != nil {
 		r.recordJSImport(id, id, module, "default", attributed)
-		if r.jsDefaultImports == nil {
-			r.jsDefaultImports = make(map[string]bool)
-		}
-		r.jsDefaultImports[r.identifier(id)] = true
 	}
 	list := r.direct(clause, "named_imports")
 	for i := 0; list != nil && i < list.ChildCount(); i++ {
@@ -364,7 +388,7 @@ func (r *treeResolver) bindImports(n *ts.Node) {
 		if r.kind(spec) != "import_specifier" {
 			continue
 		}
-		remote := r.identifier(r.field(spec, "name"))
+		remote := r.jsModuleExportName(r.field(spec, "name"))
 		id := r.field(spec, "alias")
 		if id == nil {
 			id = r.field(spec, "name")
@@ -381,6 +405,14 @@ func (r *treeResolver) recordJSImport(binding, id *ts.Node, module, remote strin
 	if r.imports == nil {
 		r.imports, r.blocked = make(map[string]declarationKey), make(map[string]bool)
 		r.importRefs = make(map[uint32]Reference)
+	}
+	if remote == "default" {
+		if r.jsDefaultImports == nil {
+			r.jsDefaultImports = make(map[string]uint32)
+		}
+		// Named-list defaults are import specifiers themselves; do not
+		// mistake their own occurrence for an unindexed competing alias.
+		r.jsDefaultImports[local] = binding.StartByte()
 	}
 	var key declarationKey
 	if !attributed {

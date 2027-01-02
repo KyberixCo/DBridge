@@ -19,13 +19,19 @@ func (i *Index) collectTargets(ctx context.Context) error {
 		if symbol.key.domain != "" {
 			i.addTarget(symbol.key, symbol)
 		}
+		if symbol.jsLocalExport {
+			local := symbol
+			local.eligible, local.jsReexportable = true, true
+			i.addTarget(declarationKey{jsLocalExportBinding, symbol.Path, symbol.Name}, local)
+		}
 		if symbol.jsDefaultExport {
 			key := declarationKey{"js-export", symbol.Path, "default"}
 			symbol.eligible = true
+			symbol.jsReexportable = true
 			i.addTarget(key, symbol)
 		}
 	}
-	return ctx.Err()
+	return i.collectJSReexportTargets(ctx)
 }
 
 func (i *Index) addTarget(key declarationKey, symbol Symbol) {
@@ -72,6 +78,7 @@ func (i *Index) referenceTarget(key declarationKey) (Symbol, bool) {
 		method, ok := i.targets[declarationKey{"java-method", owner.symbol.javaStaticScope, key.name}]
 		return method.symbol, ok && !method.duplicate && method.symbol.javaStaticMethod
 	}
+	key, throughStar := i.jsFollowStar(key)
 	hit, ok := i.targets[key]
-	return hit.symbol, ok && !hit.duplicate && hit.symbol.eligible
+	return hit.symbol, ok && !hit.duplicate && hit.symbol.eligible && (!throughStar || hit.symbol.jsReexportable)
 }

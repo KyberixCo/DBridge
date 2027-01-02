@@ -401,3 +401,250 @@ func TestJavaScriptLocalConstTargetThroughStdioRefresh(t *testing.T) {
 		})
 	}
 }
+
+func TestJavaScriptReexportTargetThroughStdioRefresh(t *testing.T) {
+	server, root := newCodeTargetTestServer(t, map[string]string{
+		"main.mjs":   "import * as api from './barrel.mjs'; function run() { api.send(); }",
+		"barrel.mjs": "export {work as send} from './first.mjs';",
+		"first.mjs":  "export function work() {}",
+		"second.mjs": "\nexport function work() {}",
+	})
+	path := filepath.Join(root, "barrel.mjs")
+	for _, step := range []struct {
+		name, content, target string
+		line                  int
+	}{
+		{"initial", "export {work as send} from './first.mjs';", "first.mjs", 1},
+		{"retargeted alias", "export {work as send} from './second.mjs';", "second.mjs", 2},
+		{"deleted alias file", "", "", 0},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			if step.line == 0 {
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.WriteFile(path, []byte(step.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			matches, payload := readCodeTargetMatches(t, server, codeCallTargetRequest)
+			if len(matches) != 1 || matches[0].Name != "api.send" || matches[0].Kind != "call" ||
+				strings.Contains(payload, root) {
+				t.Fatalf("wrong calls: %s", payload)
+			}
+			got := matches[0].Target
+			if step.line == 0 {
+				if got != nil {
+					t.Fatalf("stale re-export target: %+v", got)
+				}
+			} else if got == nil || got.Name != "work" || got.Kind != "function" ||
+				got.Language != "javascript" || got.Path != step.target || got.Line != step.line {
+				t.Fatalf("wrong re-export destination: %s", payload)
+			}
+		})
+	}
+}
+
+func TestJavaScriptReexportOriginThroughStdioRefresh(t *testing.T) {
+	server, root := newCodeTargetTestServer(t, map[string]string{
+		"caller.mjs":   "import go from './api.mjs'; function run() { go(); }",
+		"api.mjs":      "export {send as default} from './dispatch.mjs';",
+		"dispatch.mjs": "export {work as send} from './origin.mjs';",
+		"origin.mjs":   "export function work() {}",
+	})
+	origin := filepath.Join(root, "origin.mjs")
+	for _, step := range []struct {
+		name    string
+		content string
+		line    int
+	}{
+		{"initial", "export function work() {}", 1},
+		{"moved", "\n\nexport function work() {}", 3},
+		{"removed", "", 0},
+		{"restored", "\nexport function work() {}", 2},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			if step.content == "" {
+				if err := os.Remove(origin); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.WriteFile(origin, []byte(step.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			for _, req := range []string{codeCallTargetRequest, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"code_references","arguments":{"name":"send"}}}` + "\n"} {
+				matches, payload := readCodeTargetMatches(t, server, req)
+				if len(matches) != 1 {
+					t.Fatalf("expected one retained occurrence: %s", payload)
+				}
+				target := matches[0].Target
+				if step.line == 0 {
+					if target != nil {
+						t.Fatalf("stale destination: %s", payload)
+					}
+				} else if target == nil || target.Path != "origin.mjs" || target.Line != step.line || target.Name != "work" || target.Kind != "function" {
+					t.Fatalf("wrong destination: %s", payload)
+				}
+			}
+		})
+	}
+}
+
+func TestJavaScriptMixedExportsThroughStdioRefresh(t *testing.T) {
+	const bridge = "export const own = () => {};\nexport {work as relay} from './origin.mjs';"
+	server, root := newCodeTargetTestServer(t, map[string]string{
+		"main.mjs":   "import * as api from './mixed.mjs'; function run() { api.own(); api.relay(); }",
+		"mixed.mjs":  bridge,
+		"origin.mjs": "export function work() {}",
+	})
+	for _, step := range []struct {
+		name, source string
+		resolved     bool
+	}{
+		{"disjoint exports", bridge, true},
+		{"local conflict added", bridge + "\nexport class relay {}", false},
+		{"local conflict removed", bridge, true},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			if err := os.WriteFile(filepath.Join(root, "mixed.mjs"), []byte(step.source), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			calls, payload := readCodeTargetMatches(t, server, codeCallTargetRequest)
+			if len(calls) != 2 || calls[0].Name != "api.own" || calls[1].Name != "api.relay" ||
+				strings.Contains(payload, root) {
+				t.Fatalf("wrong calls: %s", payload)
+			}
+			if got := calls[0].Target; got == nil || got.Path != "mixed.mjs" || got.Name != "own" || got.Line != 1 {
+				t.Fatalf("wrong direct destination: %s", payload)
+			}
+			got := calls[1].Target
+			if step.resolved {
+				if got == nil || got.Path != "origin.mjs" || got.Name != "work" || got.Line != 1 {
+					t.Fatalf("wrong forwarded destination: %s", payload)
+				}
+			} else if got != nil {
+				t.Fatalf("conflicting forwarding destination: %s", payload)
+			}
+		})
+	}
+}
+
+func TestJavaScriptLocalExportListThroughStdioRefresh(t *testing.T) {
+	const refsRequest = `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"code_references","arguments":{"name":"relay"}}}` + "\n"
+	const forward = "export {send as relay};"
+	server, root := newCodeTargetTestServer(t, map[string]string{
+		"main.mjs":  "import {relay as invoke} from './entry.mjs'; function run() { invoke(); }",
+		"entry.mjs": "const send = () => {};\n" + forward,
+	})
+	for _, step := range []struct {
+		name, source string
+		line         int
+	}{
+		{"initial local declaration", "const send = () => {};\n" + forward, 1},
+		{"removed local declaration", forward, 0},
+		{"restored at a new line", "\nconst send = () => {};\n" + forward, 2},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			if err := os.WriteFile(filepath.Join(root, "entry.mjs"), []byte(step.source), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			for _, req := range []struct {
+				json, kind, name string
+			}{
+				{codeCallTargetRequest, "call", "invoke"},
+				{refsRequest, "export", "relay"},
+			} {
+				matches, payload := readCodeTargetMatches(t, server, req.json)
+				if len(matches) != 1 || matches[0].Kind != req.kind || matches[0].Name != req.name ||
+					strings.Contains(payload, root) {
+					t.Fatalf("unexpected occurrence: %s", payload)
+				}
+				got := matches[0].Target
+				if step.line == 0 {
+					if got != nil {
+						t.Fatalf("stale local target: %s", payload)
+					}
+				} else if got == nil || got.Name != "send" || got.Kind != "function" ||
+					got.Language != "javascript" || got.Path != "entry.mjs" || got.Line != step.line {
+					t.Fatalf("wrong local export target: %s", payload)
+				}
+			}
+		})
+	}
+}
+
+func TestJavaScriptStarExportThroughStdioRefresh(t *testing.T) {
+	const stars = `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"code_references","arguments":{"name":"*"}}}` + "\n"
+	server, root := newCodeTargetTestServer(t, map[string]string{
+		"main.mjs":   "import * as api from './entry.mjs'; function run() { api.send(); }",
+		"entry.mjs":  "export * from './bridge.mjs';",
+		"bridge.mjs": "export * from './origin.mjs';",
+		"origin.mjs": "export function send() {}",
+	})
+	for _, step := range []struct {
+		name, content string
+		line          int
+	}{
+		{"initial", "export function send() {}", 1},
+		{"retargeted leaf", "export * from './other.mjs';", 2},
+		{"cyclic leaf", "export * from './entry.mjs';", 0},
+		{"restored leaf", "\n\nexport function send() {}", 3},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			if err := os.WriteFile(filepath.Join(root, "origin.mjs"), []byte(step.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if step.name == "retargeted leaf" {
+				if err := os.WriteFile(filepath.Join(root, "other.mjs"), []byte("\nexport function send() {}"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			matches, payload := readCodeTargetMatches(t, server, codeCallTargetRequest)
+			if len(matches) != 1 || matches[0].Name != "api.send" || matches[0].Kind != "call" ||
+				strings.Contains(payload, root) {
+				t.Fatalf("unexpected calls: %s", payload)
+			}
+			got := matches[0].Target
+			if step.line == 0 {
+				if got != nil {
+					t.Fatalf("unexpected cyclic target: %s", payload)
+				}
+			} else {
+				path := "origin.mjs"
+				if step.name == "retargeted leaf" {
+					path = "other.mjs"
+				}
+				if got == nil || got.Path != path || got.Name != "send" || got.Line != step.line {
+					t.Fatalf("wrong wildcard target: %s", payload)
+				}
+			}
+			refs, _ := readCodeTargetMatches(t, server, stars)
+			want := 2
+			if step.name == "retargeted leaf" || step.name == "cyclic leaf" {
+				want++
+			}
+			if len(refs) != want {
+				t.Fatalf("wanted %d wildcard references: %+v", want, refs)
+			}
+			for _, ref := range refs {
+				if ref.Name != "*" || ref.Kind != "export" || ref.Target != nil {
+					t.Errorf("wrong wildcard reference: %+v", ref)
+				}
+			}
+		})
+	}
+}
+
+func TestJavaScriptNamedDefaultImportThroughStdio(t *testing.T) {
+	matches, payload, root := codeTargetMatchesThroughStdio(t, codeCallTargetRequest, map[string]string{
+		"main.mjs":   "import {default as deliver} from './origin.mjs'; function run() { deliver(); }",
+		"origin.mjs": "export default function work() {}",
+	})
+	if len(matches) != 1 || matches[0].Name != "deliver" || matches[0].Kind != "call" ||
+		strings.Contains(payload, root) {
+		t.Fatalf("wrong named-default call: %s", payload)
+	}
+	got := matches[0].Target
+	if got == nil || got.Name != "work" || got.Kind != "function" ||
+		got.Language != "javascript" || got.Path != "origin.mjs" || got.Line != 1 {
+		t.Fatalf("wrong named-default target: %s", payload)
+	}
+}
