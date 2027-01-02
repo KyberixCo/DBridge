@@ -16,9 +16,50 @@ repository code or requiring language runtimes.
 | SQL | `.sql` | Tables, views, function calls and directly named sources in `FROM` |
 | Oracle PL/SQL | `.plsql`, `.pls`, `.pks`, `.pkb`, `.prc`, `.fnc`, `.trg` | Packages, procedures, functions, triggers and named calls |
 
-A call such as `gateway.send()` is returned as a syntactic occurrence:
-its receiver and target are not type-resolved. Computed or complex receivers
-may be omitted. Queries use exact, case-sensitive spelling. The index does not retain full source text.
+Reference and call entries may include a `target` declaration with its
+relative path, 1-based line and byte column, name, language and kind.
+
+- **Java:** exact non-static imports of indexed top-level types and
+  no-argument, unqualified or `this` calls to a unique private method in
+  the same top-level class, when that class has no explicit superclass
+  or implemented interfaces. An explicit no-argument `this.run()` can
+  also identify a unique non-private instance declaration in that class
+  when its receiver and spelling are unambiguous. The destination is the
+  source declaration, not the implementation selected at runtime.
+  A no-argument call such as `Tools.run()` can
+  also target a unique public static method on an indexed public class
+  identified by an explicit import or in the caller's named package.
+  Comments alone do not count as arguments or parameters. Qualified
+  calls require classes without explicit inheritance and no potential
+  shadowing, overloads, static or wildcard imports. Simple `new Widget()`
+  expressions are indexed as calls and can resolve to an explicit,
+  unique public no-argument constructor on an eligible non-abstract
+  class. Implicit or overloaded constructors, explicit constructor type
+  arguments, and anonymous allocations have no target. Simple named field,
+  interface constant, parameter, local variable and method return types
+  are indexed as type references. Uses in supported top-level class
+  scopes can resolve to a unique indexed public top-level type.
+  Java identifier-ignorable characters also disable these type targets.
+  Explicit `this.field` references can resolve to a unique instance field
+  in the same top-level class without explicit inheritance. Java Unicode
+  escapes or identifier-ignorable characters in the file disable field
+  targets without removing the occurrences.
+  These cross-file rules abstain if the snapshot contains a Java module
+  descriptor, Java Unicode escape spellings, or an omitted
+  Java file. DBridge analyzes the indexed source only: it does not load
+  a classpath, generate sources, run a build, or infer runtime dispatch.
+- **JavaScript:** named imports (including aliases) from explicit relative
+  `.js`, `.mjs` or `.jsx` paths to directly exported named functions, and
+  their direct identifier calls when no possible shadowing is detected.
+  Direct identifier calls to top-level function declarations in the same
+  JavaScript file can also resolve without an import. Local resolution
+  abstains if it sees possible shadowing, escaped bindings, `with`, or `eval`.
+  Re-exports, package imports, CommonJS and dynamic member calls are not
+  resolved. The target identifies the static binding, not a guarantee of
+  the runtime function value.
+
+Unresolved references retain their source location and have no `target`.
+Queries use exact, case-sensitive spelling. The index retains no source text.
 
 The non-Go adapters use embedded Go parsers and grammars. A `.sql` file
 that begins with an obvious procedural Oracle header is routed to the Oracle

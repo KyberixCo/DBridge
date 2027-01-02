@@ -1,0 +1,82 @@
+//go:build gotreesitter_no_copyleft
+
+package codeintel
+
+import (
+	"path"
+	"strings"
+
+	ts "github.com/odvcencio/gotreesitter"
+)
+
+type jsLocalFunction struct {
+	key        declarationKey
+	nameOffset uint32
+}
+
+// jsLocalFunctions proves a narrow case without attempting a full scope
+// analysis. An additional use that could be a binding suppresses that name
+// throughout the file rather than guessing which calls are shadowed.
+func (t treeSource) jsLocalFunctions(root *ts.Node) map[string]jsLocalFunction {
+	if path.Ext(t.path) == ".cjs" {
+		return nil
+	}
+	locals := make(map[string]jsLocalFunction)
+	for i := 0; i < root.ChildCount(); i++ {
+		n := root.Child(i)
+		domain := "js-local"
+		if t.kind(n) == "export_statement" {
+			if t.direct(n, "default") == nil {
+				domain = "js-export"
+			}
+			n = t.direct(n, "function_declaration")
+		}
+		if t.kind(n) != "function_declaration" {
+			continue
+		}
+		id := t.field(n, "name")
+		name := t.identifier(id)
+		if name == "" {
+			continue
+		}
+		if _, duplicate := locals[name]; duplicate {
+			locals[name] = jsLocalFunction{}
+		} else {
+			locals[name] = jsLocalFunction{
+				key: declarationKey{domain, t.path, name}, nameOffset: id.StartByte(),
+			}
+		}
+	}
+	if len(locals) == 0 {
+		return nil
+	}
+
+	stack := []*ts.Node{root}
+	for len(stack) > 0 {
+		last := len(stack) - 1
+		n := stack[last]
+		stack = stack[:last]
+		switch t.kind(n) {
+		case "with_statement":
+			return nil
+		case "identifier", "shorthand_property_identifier_pattern":
+			name := n.Text(t.source)
+			// An escaped spelling or eval can obscure which binding is used.
+			if name == "eval" || strings.ContainsRune(name, '\\') {
+				return nil
+			}
+			if binding, ok := locals[name]; ok && binding.key.domain != "" && n.StartByte() != binding.nameOffset {
+				parent := n.Parent()
+				if t.kind(parent) != "call_expression" || !sameSpan(t.field(parent, "function"), n) {
+					locals[name] = jsLocalFunction{}
+				}
+			}
+		}
+		for i := n.ChildCount() - 1; i >= 0; i-- {
+			if child := n.Child(i); child != nil && child.IsNamed() {
+				stack = append(stack, child)
+			}
+		}
+	}
+	return locals
+}

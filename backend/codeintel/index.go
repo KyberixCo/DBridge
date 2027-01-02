@@ -3,6 +3,7 @@
 package codeintel
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 const (
@@ -33,15 +35,25 @@ type Symbol struct {
 	Name     string `json:"name"`
 	Kind     string `json:"kind"`
 	Language string `json:"language"`
+
+	key                declarationKey
+	eligible           bool
+	javaPublicType     bool
+	javaStaticScope    string
+	javaStaticMethod   bool
+	javaInstanceMethod bool
 }
 
-// Reference is a syntactic occurrence, not a claim that a particular
-// declaration is its target. Caller is set for calls inside a named routine.
+// Reference is a syntactic occurrence. Target is present only when the
+// supported static rules identify a unique declaration.
 type Reference struct {
 	Location
-	Name   string `json:"name"`
-	Kind   string `json:"kind"`
-	Caller string `json:"caller,omitempty"`
+	Name   string  `json:"name"`
+	Kind   string  `json:"kind"`
+	Caller string  `json:"caller,omitempty"`
+	Target *Symbol `json:"target,omitempty"`
+
+	key declarationKey
 }
 
 // SkippedSource identifies a supported source omitted from this snapshot.
@@ -60,9 +72,12 @@ type extract func(string, []byte) ([]Symbol, []Reference, error)
 // Index is one immutable snapshot of source. It retains extracted metadata,
 // not source contents.
 type Index struct {
-	symbols    []Symbol
-	references []Reference
-	skipped    []SkippedSource
+	symbols             []Symbol
+	references          []Reference
+	skipped             []SkippedSource
+	targets             map[declarationKey]declarationTarget
+	javaStaticUncertain bool
+	javaTypeUncertain   bool
 }
 
 // Build indexes supported regular files from repository. The filesystem must
@@ -99,6 +114,15 @@ func build(ctx context.Context, repository fs.FS, parserFor func(string) extract
 		if err != nil {
 			return fmt.Errorf("read %s: %w", name, err)
 		}
+		javaFile := path.Ext(name) == ".java"
+		if javaFile && (path.Base(name) == "module-info.java" || bytes.Contains(content, []byte(`\u`)) || len(content) > maxFileBytes) {
+			// A flat parsed Java namespace cannot establish visibility or
+			// uniqueness when modules, lexical escapes, or omissions exist.
+			index.javaStaticUncertain = true
+		}
+		if javaFile && !index.javaTypeUncertain {
+			index.javaTypeUncertain = bytes.IndexFunc(content, javaIdentifierIgnorable) >= 0
+		}
 		totalBytes += len(content)
 		if totalBytes > maxIndexBytes {
 			return fmt.Errorf("source index exceeds %d bytes", maxIndexBytes)
@@ -113,9 +137,11 @@ func build(ctx context.Context, repository fs.FS, parserFor func(string) extract
 		}
 		switch {
 		case errors.Is(err, errParserLimit):
+			index.javaStaticUncertain = index.javaStaticUncertain || javaFile
 			index.skipped = append(index.skipped, SkippedSource{Path: name, Reason: "parser_resource_limit"})
 			return nil
 		case errors.Is(err, errParserSyntax):
+			index.javaStaticUncertain = index.javaStaticUncertain || javaFile
 			index.skipped = append(index.skipped, SkippedSource{Path: name, Reason: "syntax_error"})
 			return nil
 		case err != nil:
@@ -126,6 +152,9 @@ func build(ctx context.Context, repository fs.FS, parserFor func(string) extract
 		return nil
 	})
 	if err != nil {
+		return nil, err
+	}
+	if err := index.collectTargets(ctx); err != nil {
 		return nil, err
 	}
 	return index, nil
@@ -177,8 +206,20 @@ func (i *Index) filterReferences(match func(Reference) bool) []Reference {
 	out := []Reference{}
 	for _, ref := range i.references {
 		if match(ref) {
+			if target, ok := i.referenceTarget(ref.key); ok {
+				// Do not expose a pointer into the snapshot.
+				ref.Target = &target
+			}
 			out = append(out, ref)
 		}
 	}
 	return out
+}
+
+// JLS 3.8 ignores these characters when comparing identifiers. Until the
+// index normalizes Java names, a spelling anywhere can hide an indexed
+// alternative or a shadowing declaration for a direct type reference.
+func javaIdentifierIgnorable(r rune) bool {
+	return r <= 0x08 || (r >= 0x0e && r <= 0x1b) ||
+		(r >= 0x7f && r <= 0x9f) || (r > 0x9f && unicode.Is(unicode.Cf, r))
 }

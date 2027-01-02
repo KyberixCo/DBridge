@@ -1,0 +1,211 @@
+//go:build gotreesitter_no_copyleft
+
+package mcp
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"oramcp/backend/codeintel"
+)
+
+const codeCallTargetRequest = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"code_calls","arguments":{"name":"run"}}}` + "\n"
+
+func TestCodeTargetsThroughStdio(t *testing.T) {
+	matches, payload, root := codeTargetMatchesThroughStdio(t, codeCallTargetRequest, map[string]string{
+		"main.js":   "import {send as deliver} from './module.js';\nfunction run() { deliver(); unknown(); }\n",
+		"module.js": "export function send() {}\n",
+	})
+	if len(matches) != 2 {
+		t.Fatalf("invalid JavaScript matches: %s", payload)
+	}
+	first, second := matches[0], matches[1]
+	if first.Name != "deliver" || first.Target == nil || first.Target.Path != "module.js" ||
+		first.Target.Name != "send" || first.Target.Line != 1 || second.Name != "unknown" ||
+		second.Target != nil || strings.Contains(payload, root) {
+		t.Fatalf("incorrect target metadata: %s", payload)
+	}
+}
+
+func TestJavaConstructorTargetThroughStdio(t *testing.T) {
+	matches, payload, root := codeTargetMatchesThroughStdio(t, codeCallTargetRequest, map[string]string{
+		"Runner.java": "package app; import lib.Widget; class Runner { void run() { new Widget(); new Missing(); } }",
+		"Widget.java": "package lib;\npublic class Widget {\n public Widget() {}\n}",
+	})
+	if len(matches) != 2 || matches[0].Name != "Widget" || matches[1].Name != "Missing" ||
+		matches[1].Target != nil || strings.Contains(payload, root) {
+		t.Fatalf("invalid Java matches: %s", payload)
+	}
+	got := matches[0].Target
+	if got == nil || got.Name != "Widget" || got.Kind != "constructor" || got.Language != "java" || got.Line != 3 || got.Path != "Widget.java" {
+		t.Fatalf("incorrect Java target metadata: %s", payload)
+	}
+}
+
+func TestJavaTypeReferenceTargetThroughStdio(t *testing.T) {
+	const request = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"code_references","arguments":{"name":"Shape"}}}` + "\n"
+	matches, payload, root := codeTargetMatchesThroughStdio(t, request, map[string]string{
+		"Runner.java": "package app; import lib.Shape; class Runner { Shape field; }",
+		"Shape.java":  "package lib;\npublic interface Shape {}",
+	})
+	if len(matches) != 1 || matches[0].Name != "Shape" || matches[0].Kind != "type" ||
+		matches[0].Path != "Runner.java" || strings.Contains(payload, root) {
+		t.Fatalf("invalid Java type reference: %s", payload)
+	}
+	got := matches[0].Target
+	if got == nil || got.Name != "Shape" || got.Kind != "interface" || got.Language != "java" || got.Line != 2 || got.Path != "Shape.java" {
+		t.Fatalf("incorrect Java type destination: %s", payload)
+	}
+}
+
+func TestJavaFieldReferenceTargetThroughStdio(t *testing.T) {
+	const request = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"code_references","arguments":{"name":"this.count"}}}` + "\n"
+	matches, payload, root := codeTargetMatchesThroughStdio(t, request, map[string]string{
+		"Runner.java": "class Runner {\n private int count;\n int get() { return this.count; }\n}",
+	})
+	if len(matches) != 1 || matches[0].Name != "this.count" || matches[0].Kind != "field" ||
+		matches[0].Path != "Runner.java" || matches[0].Line != 3 || strings.Contains(payload, root) {
+		t.Fatalf("invalid Java field reference: %s", payload)
+	}
+	got := matches[0].Target
+	if got == nil || got.Name != "count" || got.Kind != "variable" || got.Language != "java" || got.Line != 2 || got.Path != "Runner.java" {
+		t.Fatalf("incorrect Java field destination: %s", payload)
+	}
+}
+
+func TestJavaInstanceMethodTargetThroughStdio(t *testing.T) {
+	matches, payload, root := codeTargetMatchesThroughStdio(t, codeCallTargetRequest, map[string]string{
+		"Runner.java": "class Runner {\n public void work() {}\n void run() { this.work(); work(); }\n}",
+	})
+	if len(matches) != 2 || matches[0].Name != "this.work" || matches[0].Kind != "call" ||
+		matches[1].Name != "work" || matches[1].Target != nil || strings.Contains(payload, root) {
+		t.Fatalf("invalid Java method calls: %s", payload)
+	}
+	got := matches[0].Target
+	if got == nil || got.Name != "work" || got.Kind != "method" || got.Language != "java" || got.Line != 2 || got.Path != "Runner.java" {
+		t.Fatalf("incorrect Java method destination: %s", payload)
+	}
+}
+
+func TestJavaNavigationThroughStdioRefresh(t *testing.T) {
+	const symbols = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"code_symbols","arguments":{"name":"Widget"}}}` + "\n"
+	const references = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"code_references","arguments":{"name":"Widget"}}}` + "\n"
+	const widget = "package lib;\npublic class Widget {\n public Widget() {}\n}"
+	server, root := newCodeTargetTestServer(t, map[string]string{
+		"Runner.java": "package app; import lib.Widget; class Runner { void run() { new Widget(); this.work(); } public void work() {} }",
+		"Viewer.java": "package app; import lib.Widget; class Viewer { Widget field; }",
+		"Widget.java": widget,
+	})
+	read := func(t *testing.T, request string) []codeintel.Reference {
+		t.Helper()
+		matches, payload := readCodeTargetMatches(t, server, request)
+		if strings.Contains(payload, root) {
+			t.Fatalf("server returned absolute root: %s", payload)
+		}
+		return matches
+	}
+	for _, step := range []struct {
+		name, source string
+		classLine    int
+	}{
+		{"initial declarations", widget, 2},
+		{"moved declarations", "\n" + widget, 3},
+		{"deleted declarations", "", 0},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			path := filepath.Join(root, "Widget.java")
+			if step.classLine == 0 {
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.WriteFile(path, []byte(step.source), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			declarations := read(t, symbols)
+			if step.classLine == 0 {
+				if len(declarations) != 0 {
+					t.Fatalf("stale declarations: %+v", declarations)
+				}
+			} else if len(declarations) != 2 || declarations[0].Kind != "class" ||
+				declarations[0].Path != "Widget.java" || declarations[0].Line != step.classLine ||
+				declarations[1].Kind != "constructor" || declarations[1].Line != step.classLine+1 {
+				t.Fatalf("wrong Java declarations: %+v", declarations)
+			}
+			refs := read(t, references)
+			if len(refs) != 2 || refs[0].Kind != "call" || refs[0].Path != "Runner.java" ||
+				refs[1].Kind != "type" || refs[1].Path != "Viewer.java" {
+				t.Fatalf("wrong Java references: %+v", refs)
+			}
+			calls := read(t, codeCallTargetRequest)
+			if len(calls) != 2 || calls[0].Name != "Widget" || calls[1].Name != "this.work" ||
+				calls[1].Target == nil || calls[1].Target.Kind != "method" || calls[1].Target.Path != "Runner.java" {
+				t.Fatalf("wrong Java calls: %+v", calls)
+			}
+			for _, check := range []struct {
+				ref  codeintel.Reference
+				kind string
+				line int
+			}{
+				{refs[0], "constructor", step.classLine + 1},
+				{refs[1], "class", step.classLine},
+				{calls[0], "constructor", step.classLine + 1},
+			} {
+				target := check.ref.Target
+				if step.classLine == 0 {
+					if target != nil {
+						t.Fatalf("stale Java destination: %+v", target)
+					}
+				} else if target == nil || target.Kind != check.kind || target.Name != "Widget" ||
+					target.Language != "java" || target.Path != "Widget.java" || target.Line != check.line {
+					t.Fatalf("wrong Java destination for %+v: %+v", check.ref, target)
+				}
+			}
+		})
+	}
+}
+
+func codeTargetMatchesThroughStdio(t *testing.T, request string, sources map[string]string) ([]codeintel.Reference, string, string) {
+	t.Helper()
+	server, root := newCodeTargetTestServer(t, sources)
+	matches, payload := readCodeTargetMatches(t, server, request)
+	return matches, payload, root
+}
+
+func newCodeTargetTestServer(t *testing.T, sources map[string]string) (*MCPServer, string) {
+	t.Helper()
+	root := t.TempDir()
+	codeTestGit(t, root, "init", "-q", "--template=")
+	for name, body := range sources {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	server := NewMCPServer(nil, nil, nil)
+	t.Cleanup(server.CloseCodeRepository)
+	if err := server.ConfigureCodeRepository(root); err != nil {
+		t.Fatal(err)
+	}
+	return server, root
+}
+
+func readCodeTargetMatches(t *testing.T, server *MCPServer, request string) ([]codeintel.Reference, string) {
+	t.Helper()
+	var output bytes.Buffer
+	if err := server.runStdio(t.Context(), io.NopCloser(strings.NewReader(request)), &output); err != nil {
+		t.Fatal(err)
+	}
+	var response codeToolReply
+	if err := json.Unmarshal(output.Bytes(), &response); err != nil || response.failed() || len(response.Result.Content) != 1 {
+		t.Fatalf("invalid response: %s", output.String())
+	}
+	var payload struct{ Matches []codeintel.Reference }
+	if err := json.Unmarshal([]byte(response.Result.Content[0].Text), &payload); err != nil {
+		t.Fatalf("invalid matches: %s", response.Result.Content[0].Text)
+	}
+	return payload.Matches, response.Result.Content[0].Text
+}
