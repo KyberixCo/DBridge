@@ -212,9 +212,41 @@ Cada operación MCP tiene un plazo predeterminado de 30 segundos; `--timeout` pe
 
 Después de actualizar el ejecutable, reiniciar el servidor desde **MCP: List Servers** y ejecutar **MCP: Reset Cached Tools**. Comprobar que Copilot usa las herramientas MCP, no la terminal para lanzar Python. Las decisiones de confianza y aprobación siguen perteneciendo a VS Code. Opcionalmente, macOS y Linux permiten `sandboxEnabled`; configurar el acceso a `.oramcp`, wallets, credenciales del sistema y los hosts Oracle, y validar la conexión antes de activarlo. Ver la [configuración MCP oficial de VS Code](https://code.visualstudio.com/docs/agents/reference/mcp-configuration).
 
+### Navegación de código local por STDIO
+
+Agregue `--code-root` y la ruta absoluta de la raíz Git a los argumentos del
+cliente STDIO: `dbridge --mcp --code-root /ruta/absoluta/al/repositorio`.
+DBridge usa Git local para validar la raíz al iniciar. Habilita seis herramientas:
+
+- `code_explore`: recibe en `query` nombres de símbolos o palabras y devuelve
+  hasta 8 declaraciones con su código, quién las llama, qué llaman y las rutas
+  de llamadas entre ellas.
+- `code_symbols`: declaraciones; `source: true` agrega su código actual.
+- `code_references`: referencias sintácticas.
+- `code_calls`: llamadas salientes de una rutina.
+- `code_callers`: quién llama a un nombre, con la declaración que lo hace.
+- `code_impact`: usos transitivos de una declaración, `depth` 1–5 (3 por defecto).
+
+Las cinco últimas reciben un `name` exacto; todas menos `code_explore` aceptan
+`limit` (1–100; 25 por defecto).
+
+El cliente no puede cambiar el repositorio. Cada consulta comprueba los archivos
+actuales y reutiliza el análisis en memoria de los que no cambiaron. Devuelve rutas
+relativas y posiciones. Solo `code_explore`, y `code_symbols` con `source`,
+devuelven código, hasta 16 KB por declaración y 64 KB por respuesta, y solo de
+archivos que siguen iguales a lo indexado. `code_impact` sigue únicamente las
+llamadas demostradas y lista aparte las no demostradas con el mismo nombre; un
+resultado vacío no prueba que un cambio sea seguro. Una coincidencia incluye `target`, con
+la declaración y su posición relativa al repositorio, solo cuando el código
+fuente demuestra un destino único.
+Las herramientas no están habilitadas por defecto, en el HTTP de escritorio
+ni con `--inspect`. Consulte los [lenguajes compatibles](backend/codeintel/README.md).
+El índice omite enlaces simbólicos, rutas ocultas, `vendor`, `node_modules` y los
+archivos sin seguimiento que Git ignora, como los generados al compilar.
+
 ### Herramientas de Memoria de Proyecto y Hardening
 
-Todas aceptan un `project_path` opcional (ruta absoluta del repositorio). Es **obligatorio sobre HTTP/SSE**, donde el servidor no conoce el directorio de trabajo del agente; en stdio toma el directorio de trabajo del proceso. La respuesta de `initialize` incluye instrucciones para que los agentes llamen a `hardening_get_rules` y `mem_context` al iniciar sesión.
+Las herramientas de memoria y hardening aceptan un `project_path` opcional (ruta absoluta del repositorio). Es **obligatorio sobre HTTP/SSE**, donde el servidor no conoce el directorio de trabajo del agente; en stdio toma el directorio de trabajo del proceso. La respuesta de `initialize` incluye instrucciones para que los agentes llamen a `hardening_get_rules` y `mem_context` al iniciar sesión.
 
 | Herramienta | Descripción | Parámetros |
 | :--- | :--- | :--- |
@@ -231,6 +263,28 @@ Todas aceptan un `project_path` opcional (ruta absoluta del repositorio). Es **o
 | `mem_save_prompt` | Guarda la petición del usuario que motivó el trabajo. | `content` (obligatorio), `session_id` |
 
 ---
+
+## Explorador de código de escritorio
+
+**Código**, en la barra lateral, explora un repositorio Git local dentro de la
+aplicación. Es independiente del servidor MCP: no necesita `--code-root` ni da
+acceso alguno a los agentes.
+
+1. Elige la raíz del repositorio con el selector de carpetas. Es la única forma
+   de fijarla o cambiarla.
+2. Revisa su estado: último refresco correcto, duración, recuentos y archivos
+   omitidos. Si un refresco falla, se conserva el último índice válido y se marca
+   como desactualizado.
+3. Busca por símbolo o palabra, o recorre las carpetas y abre las declaraciones
+   de un archivo.
+4. Abre una declaración para ver sus referencias, quién la llama, a qué llama y
+   su impacto transitivo (hasta tres niveles), y síguelos.
+
+Las relaciones confirmadas aparecen separadas de los usos con el mismo nombre sin
+destino demostrado. Un impacto vacío no demuestra que un cambio sea seguro. Si un
+archivo cambia después de seleccionar una de sus declaraciones, vuelve a buscar:
+el explorador no adivina a cuál te referías. No ejecuta, escribe ni envía nada, y
+el índice vive solo en memoria.
 
 ## Configuración con Asistentes IA
 
@@ -331,7 +385,7 @@ Genera los binarios empaquetados e instaladores:
 
 ```bash
 # Compilar para el sistema operativo actual (macOS o Windows)
-wails build -clean
+wails build -clean -tags gotreesitter_no_copyleft
 
 # Ubicación del ejecutable generado:
 # macOS:   build/bin/dbridge.app

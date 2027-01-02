@@ -211,9 +211,46 @@ MCP operations default to a 30-second deadline; `--timeout` accepts positive dur
 
 After replacing the executable, restart it through **MCP: List Servers** and run **MCP: Reset Cached Tools**. Check that Copilot calls MCP tools instead of running Python in the terminal. VS Code controls trust and tool approvals. Optional `sandboxEnabled` support on macOS/Linux needs access rules compatible with `.oramcp`, wallets, the system credential store and Oracle hosts; validate those dependencies before enabling it. See the [official VS Code MCP configuration reference](https://code.visualstudio.com/docs/agents/reference/mcp-configuration).
 
+### Local code navigation over STDIO
+
+Add `--code-root` and your repository's absolute Git worktree path to the STDIO
+client arguments:
+
+```bash
+dbridge --mcp --code-root /absolute/path/to/repository
+```
+
+DBridge uses local Git at startup to validate the worktree root. This opt-in
+exposes six tools:
+
+- `code_explore`: takes a `query` of symbol names or words and returns up to 8
+  declarations with source, callers, callees and the call paths among them.
+- `code_symbols`: declarations; `source: true` adds their current source.
+- `code_references`: syntactic occurrences.
+- `code_calls`: outgoing calls from a named routine.
+- `code_callers`: who calls a name, with the calling declaration.
+- `code_impact`: transitive users of a declaration, `depth` 1–5 (default 3).
+
+The last five take an exact `name`; all but `code_explore` accept a `limit`
+(1–100, default 25). For example, call `code_impact` with `{"name":"Run"}`.
+
+The client cannot change the repository or supply a file path. Each query
+scans current working-tree files under the pinned root and reuses in-memory
+analysis for unchanged files. Results contain relative paths and positions.
+Source text is returned only by `code_explore` and by `code_symbols` with
+`source`, up to 16 KB of source per declaration and 64 KB per response, and only from
+files that still match the indexed content. `code_impact` follows proven calls
+only and lists same-named unproven calls apart, so an empty result does not
+prove that a change is safe. A match includes a `target` declaration, with its
+repository-relative position, only when source alone proves a unique one. Other
+matches have no `target`; the tool does not guess at dynamic dispatch. The tool
+ignores symlinks, hidden paths, `vendor`, `node_modules` and untracked files
+that Git ignores, such as build output. Tools are not enabled by default, in desktop HTTP, or in
+`--inspect` mode. See the [supported languages](backend/codeintel/README.md).
+
 ### Project Memory & Hardening Tools
 
-Every tool accepts an optional `project_path` (absolute path of the repository). It is **required over HTTP/SSE**, where the server cannot know the agent's working directory; over stdio it defaults to the process working directory. The `initialize` response includes instructions asking agents to call `hardening_get_rules` and `mem_context` at session start.
+The memory and hardening tools accept an optional `project_path` (absolute path of the repository). It is **required over HTTP/SSE**, where the server cannot know the agent's working directory; over stdio it defaults to the process working directory. The `initialize` response includes instructions asking agents to call `hardening_get_rules` and `mem_context` at session start.
 
 | Tool Name | Description | Parameters |
 | :--- | :--- | :--- |
@@ -230,6 +267,26 @@ Every tool accepts an optional `project_path` (absolute path of the repository).
 | `mem_save_prompt` | Stores the user request that motivated the work. | `content` (required), `session_id` |
 
 ---
+
+## Desktop Code Explorer
+
+**Code** in the sidebar explores one local Git repository inside the app. It is
+independent of the MCP server: it needs no `--code-root` and gives agents no
+access to anything.
+
+1. Choose the repository root with the folder dialog. It is the only way to set
+   or change it.
+2. Check its status: last successful refresh, duration, counts and omitted files.
+   A failed refresh keeps the last valid index and marks it as stale.
+3. Search by symbol or word, or browse folders and open a file's declarations.
+4. Open a declaration to see its references, callers, callees and transitive
+   impact (up to three levels), and follow them.
+
+Confirmed relations are listed apart from same-named uses with no proven
+destination. An empty impact list does not prove that a change is safe. If a file
+changes after you select one of its declarations, search again: the explorer does
+not guess which declaration you meant. Nothing is executed, written or sent
+anywhere, and the index lives in memory only.
 
 ## AI Client Setup
 
@@ -330,7 +387,7 @@ Package self-contained binaries:
 
 ```bash
 # Build for current OS (macOS or Windows)
-wails build -clean
+wails build -clean -tags gotreesitter_no_copyleft
 
 # Output binary location:
 # macOS:   build/bin/dbridge.app

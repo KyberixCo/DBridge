@@ -6,6 +6,38 @@ export function ClearAuditLogs() {
   return window['go']['main']['App']['ClearAuditLogs']();
 }
 
+export function CodeCancel() {
+  return window['go']['main']['App']['CodeCancel']();
+}
+
+export function CodeDeclaration(arg1, arg2) {
+  return window['go']['main']['App']['CodeDeclaration'](arg1, arg2);
+}
+
+export function CodeFiles(arg1, arg2) {
+  return window['go']['main']['App']['CodeFiles'](arg1, arg2);
+}
+
+export function CodeOutline(arg1, arg2) {
+  return window['go']['main']['App']['CodeOutline'](arg1, arg2);
+}
+
+export function CodeSearch(arg1, arg2) {
+  return window['go']['main']['App']['CodeSearch'](arg1, arg2);
+}
+
+export function CodeSelectRepository() {
+  return window['go']['main']['App']['CodeSelectRepository']();
+}
+
+export function CodeSelection() {
+  return window['go']['main']['App']['CodeSelection']();
+}
+
+export function CodeStatus(arg1) {
+  return window['go']['main']['App']['CodeStatus'](arg1);
+}
+
 export function ConfigureMCPClient(arg1, arg2, arg3, arg4, arg5) {
   return window['go']['main']['App']['ConfigureMCPClient'](arg1, arg2, arg3, arg4, arg5);
 }

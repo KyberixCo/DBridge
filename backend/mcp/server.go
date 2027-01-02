@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"oramcp/backend/audit"
+	"oramcp/backend/coderepo"
 	"oramcp/backend/hardening"
 	"oramcp/backend/memory"
 	"oramcp/backend/models"
@@ -99,6 +100,7 @@ type MCPServer struct {
 	inspectionProfile *models.ConnectionProfile
 	sshExec           sshExecutor
 	sshDisabled       bool
+	codeRepository    *coderepo.Repository
 
 	// connOverride holds per-context connection switches (key: Chain.Key()).
 	// It lives only in memory and never changes the persisted active connection.
@@ -734,6 +736,7 @@ func (s *MCPServer) getToolsList() []ToolDefinition {
 	if s.inspectionProfile == nil {
 		// Inspection mode keeps its minimal Oracle-only surface.
 		tools = append(tools, knowledgeToolDefinitions()...)
+		tools = append(tools, s.codeTools()...)
 	}
 	filtered := make([]ToolDefinition, 0, len(tools))
 	for _, tool := range tools {
@@ -764,6 +767,9 @@ func (s *MCPServer) callTool(ctx context.Context, name string, args map[string]i
 	}
 	if err := s.validateToolArguments(name, args); err != nil {
 		return err.Error(), true
+	}
+	if isCodeTool(name) {
+		return s.callCodeTool(ctx, name, args)
 	}
 	if isKnowledgeTool(name) {
 		return s.callKnowledgeTool(ctx, name, args, clientInfo)

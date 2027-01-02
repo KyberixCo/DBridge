@@ -105,6 +105,7 @@ WAILS_ARGS=(
   build
   -platform "windows/$ARCH"
   -skipbindings
+  -tags gotreesitter_no_copyleft
   -o "$BINARY.exe"
   -ldflags "-X 'main.appTitle=$TITLE' -X main.appBackground=$BACKGROUND -X main.appTheme=$THEME"
 )

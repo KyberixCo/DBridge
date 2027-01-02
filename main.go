@@ -163,6 +163,12 @@ func runStdioMCP(args []string) error {
 		fmt.Fprintf(os.Stderr, "dbridge: audit log persistence disabled: %v\n", err)
 	}
 	server := mcp.NewMCPServer(cfg, ora, aud)
+	if opts.codeRoot != "" {
+		if err := server.ConfigureCodeRepository(opts.codeRoot); err != nil {
+			return err
+		}
+		defer server.CloseCodeRepository()
+	}
 	traces, traceErr := attachTraces(server, cfg.Dir())
 	if traceErr != nil {
 		fmt.Fprintln(os.Stderr, "dbridge: MCP trace storage is unavailable:", traceErr)
