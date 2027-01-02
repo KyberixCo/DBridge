@@ -3,6 +3,7 @@ package codeintel
 import (
 	"go/ast"
 	"go/token"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -23,6 +24,7 @@ type goUse struct {
 	kind      goUseKind
 	qualifier string // Import name; empty for the caller's own package.
 	owner     string // Receiver type of a method call.
+	fields    string // Dotted field names between the owner and the method.
 	name      string
 }
 
@@ -41,12 +43,13 @@ var goPredeclared = map[string]bool{
 
 // goScopes follows the lexical bindings of one file.
 type goScopes struct {
-	file   *goFile
-	scopes []map[string]bool     // Names declared by each open scope.
-	bound  map[string][]*goNamed // Bindings of a name, innermost last.
-	calls  map[*ast.CallExpr]*goUse
-	caller string
-	typeAt func(ast.Expr, string, *goUse)
+	file    *goFile
+	scopes  []map[string]bool     // Names declared by each open scope.
+	bound   map[string][]*goNamed // Bindings of a name, innermost last.
+	calls   map[*ast.CallExpr]*goUse
+	caller  string
+	structs map[*ast.TypeSpec]map[string]*goNamed // Named field types.
+	typeAt  func(ast.Expr, string, *goUse)
 }
 
 func (w *goScopes) push() { w.scopes = append(w.scopes, map[string]bool{}) }
@@ -305,8 +308,30 @@ func (w *goScopes) general(d *ast.GenDecl) {
 			}
 			w.fields(s.TypeParams)
 			w.typ(s.Type)
+			if body, ok := s.Type.(*ast.StructType); ok && len(w.scopes) == 1 {
+				w.structFields(s, body) // While type parameters are bound.
+			}
 			w.pop()
 		}
+	}
+}
+
+// structFields records the fields of a package-level struct whose type is a
+// package-level name. Embedded fields are not recorded.
+func (w *goScopes) structFields(spec *ast.TypeSpec, body *ast.StructType) {
+	fields := make(map[string]*goNamed)
+	for _, field := range body.Fields.List {
+		if named := w.named(field.Type); named != nil {
+			for _, id := range field.Names {
+				fields[id.Name] = named
+			}
+		}
+	}
+	if len(fields) > 0 {
+		if w.structs == nil {
+			w.structs = make(map[*ast.TypeSpec]map[string]*goNamed)
+		}
+		w.structs[spec] = fields
 	}
 }
 
@@ -340,6 +365,10 @@ func (w *goScopes) call(call *ast.CallExpr) {
 				use = &goUse{file: w.file, kind: goFuncUse, qualifier: q.Name, name: fun.Sel.Name}
 			} else if named != nil {
 				use = &goUse{file: w.file, kind: goMethodUse, qualifier: named.qualifier, owner: named.name, name: fun.Sel.Name}
+			}
+		} else if root, fields := goFieldChain(fun.X); root != "" {
+			if named, _ := w.lookup(root); named != nil {
+				use = &goUse{file: w.file, kind: goMethodUse, qualifier: named.qualifier, owner: named.name, fields: fields, name: fun.Sel.Name}
 			}
 		}
 	}
@@ -497,4 +526,26 @@ func goImports(file *ast.File) (imports []goImport, dot bool) {
 		}
 	}
 	return imports, dot
+}
+
+// goMaxFieldChain bounds the fields followed to reach a receiver.
+const goMaxFieldChain = 8
+
+// goFieldChain splits x.a.b into x and "a.b".
+func goFieldChain(x ast.Expr) (root, fields string) {
+	var names []string
+	for len(names) < goMaxFieldChain {
+		selector, ok := ast.Unparen(x).(*ast.SelectorExpr)
+		if !ok {
+			break
+		}
+		names = append(names, selector.Sel.Name)
+		x = selector.X
+	}
+	id, ok := ast.Unparen(x).(*ast.Ident)
+	if !ok || len(names) == 0 {
+		return "", ""
+	}
+	slices.Reverse(names)
+	return id.Name, strings.Join(names, ".")
 }

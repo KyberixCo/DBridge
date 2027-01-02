@@ -27,9 +27,10 @@ type goFile struct {
 
 type goDecl struct {
 	file     *goFile
-	concrete bool   // A named type, neither alias nor interface literal.
-	receiver string // Receiver type name of a method, as written.
-	alias    string // Aliased type name of an alias declaration.
+	concrete bool                // A named type, neither alias nor interface literal.
+	receiver string              // Receiver type name of a method, as written.
+	alias    string              // Aliased type name of an alias declaration.
+	fields   map[string]*goNamed // Field types of a struct, as written in file.
 }
 
 // goSnapshot is the cross-file state of one index.
@@ -222,46 +223,81 @@ func (i *Index) goTarget(use *goUse) (Symbol, bool) {
 	if file.broken {
 		return Symbol{}, false
 	}
-	dir, pkg, imported := file.dir, file.pkg, use.qualifier != ""
-	if imported {
-		if _, conflict := i.targets[declarationKey{"go", goScope(dir, pkg), use.qualifier}]; conflict {
-			return Symbol{}, false
-		}
-		found := i.golang.imports[file][use.qualifier]
-		if found.matches != 1 || found.dir == "" || !token.IsExported(use.name) ||
-			use.owner != "" && !token.IsExported(use.owner) {
-			return Symbol{}, false
-		}
-		dir, pkg = found.dir, found.pkg
+	name := use.name
+	if use.kind == goMethodUse {
+		name = use.owner
 	}
-	if i.golang.uncertain[dir] {
-		return Symbol{}, false
-	}
-	lookup := func(name string) (Symbol, bool) {
-		hit, ok := i.targets[declarationKey{"go", goScope(dir, pkg), name}]
-		if !ok || hit.duplicate {
-			return Symbol{}, false
-		}
-		// Test files are visible only to tests of their own directory.
-		visible := !isGoTestFile(hit.symbol.Path) || !imported && isGoTestFile(use.from)
-		// A constrained declaration is only known to exist for its own build.
-		built := hit.symbol.goDecl.file.constraint
-		visible = visible && (built == "" || built == file.constraint)
-		return hit.symbol, visible && !hit.symbol.goDecl.file.broken &&
-			!strings.HasPrefix(path.Base(hit.symbol.Path), "_")
-	}
+	found, pkg, ok := i.goLookup(use, file, use.qualifier, name)
 	switch use.kind {
 	case goFuncUse:
-		target, ok := lookup(use.name)
-		return target, ok && target.Kind == "function"
+		return found, ok && found.Kind == "function"
 	case goTypeUse:
-		target, ok := lookup(use.name)
-		return target, ok && target.Kind == "type"
-	default:
-		owner, ok := lookup(use.owner)
-		if !ok || owner.Kind != "type" || !owner.goDecl.concrete {
-			return Symbol{}, false
-		}
-		return lookup(use.owner + "." + use.name)
+		return found, ok && found.Kind == "type"
 	}
+	owner := found
+	if use.fields != "" {
+		for field := range strings.SplitSeq(use.fields, ".") {
+			if !ok || owner.Kind != "type" {
+				return Symbol{}, false
+			}
+			// Another package sees only exported fields.
+			if goScope(pkg.dir, pkg.pkg) != goScope(file.dir, file.pkg) && !token.IsExported(field) {
+				return Symbol{}, false
+			}
+			named := owner.goDecl.fields[field]
+			if named == nil {
+				return Symbol{}, false
+			}
+			// The field type is written in the file that declares its struct.
+			owner, pkg, ok = i.goLookup(use, owner.goDecl.file, named.qualifier, named.name)
+		}
+	}
+	if !ok || owner.Kind != "type" || !owner.goDecl.concrete ||
+		goScope(pkg.dir, pkg.pkg) != goScope(file.dir, file.pkg) && !token.IsExported(use.name) {
+		return Symbol{}, false
+	}
+	method, ok := i.goDeclared(use, pkg, owner.Name+"."+use.name)
+	return method, ok
+}
+
+type goPackage struct{ dir, pkg string }
+
+// goLookup finds the declaration that name, qualified or not, stands for where
+// written is the file that says it.
+func (i *Index) goLookup(use *goUse, written *goFile, qualifier, name string) (Symbol, goPackage, bool) {
+	at := goPackage{written.dir, written.pkg}
+	if written.broken {
+		return Symbol{}, at, false
+	}
+	if qualifier != "" {
+		if _, conflict := i.targets[declarationKey{"go", goScope(at.dir, at.pkg), qualifier}]; conflict {
+			return Symbol{}, at, false
+		}
+		found := i.golang.imports[written][qualifier]
+		if found.matches != 1 || found.dir == "" || !token.IsExported(name) {
+			return Symbol{}, at, false
+		}
+		at = goPackage{found.dir, found.pkg}
+	}
+	symbol, ok := i.goDeclared(use, at, name)
+	return symbol, at, ok
+}
+
+// goDeclared looks up one declaration of a package as visible from the use.
+func (i *Index) goDeclared(use *goUse, at goPackage, name string) (Symbol, bool) {
+	if i.golang.uncertain[at.dir] {
+		return Symbol{}, false
+	}
+	hit, ok := i.targets[declarationKey{"go", goScope(at.dir, at.pkg), name}]
+	if !ok || hit.duplicate {
+		return Symbol{}, false
+	}
+	// Test files are visible only to tests of their own directory.
+	own := goScope(at.dir, at.pkg) == goScope(use.file.dir, use.file.pkg)
+	visible := !isGoTestFile(hit.symbol.Path) || at.dir == use.file.dir && own && isGoTestFile(use.from)
+	// A constrained declaration is only known to exist for its own build.
+	built := hit.symbol.goDecl.file.constraint
+	visible = visible && (built == "" || built == use.file.constraint)
+	return hit.symbol, visible && !hit.symbol.goDecl.file.broken &&
+		!strings.HasPrefix(path.Base(hit.symbol.Path), "_")
 }

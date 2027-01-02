@@ -17,6 +17,10 @@ const (
 	maxOracleSteps = 500_000
 )
 
+// oracleParseTime backs up the step budget. The first parse of a process builds
+// the grammar's tables, which takes several times longer on a slow machine.
+const oracleParseTime = 5 * time.Second
+
 func extractOracle(path string, source []byte) (symbols []Symbol, refs []Reference, err error) {
 	if len(source) > maxOracleBytes {
 		return nil, nil, errParserLimit
@@ -42,7 +46,7 @@ func extractOracle(path string, source []byte) (symbols []Symbol, refs []Referen
 	parser := oracle.NewPlSqlParser(tokens)
 	parser.RemoveErrorListeners()
 	parser.AddErrorListener(syntax)
-	tokens.deadline = time.Now().Add(time.Second)
+	tokens.deadline = time.Now().Add(oracleParseTime)
 	root := parser.Sql_script()
 	if syntax.invalid {
 		return nil, nil, errParserSyntax

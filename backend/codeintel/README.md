@@ -31,7 +31,9 @@ relative path, 1-based line and byte column, name, language and kind.
   package in the caller's own module, found through the nearest `go.mod`; the
   default import name comes from the package clause. `x.M()` targets the method
   declared on the named type of `x`, when `x` is a receiver, parameter, result,
-  `var x T`, `x := T{}` or `x := &T{}`. Named type uses are listed as `type`
+  `var x T`, `x := T{}` or `x := &T{}`. `x.a.b.M()` follows
+  named struct fields, up to eight, from such an `x`; embedded and promoted
+  members stay unresolved, as do unexported fields of another package. Named type uses are listed as `type`
   references and target the type declaration under the same rules. A file with a
   dot import gets no destinations for unqualified names. Test files are visible
   only to tests of their directory. Files with parse errors have no
