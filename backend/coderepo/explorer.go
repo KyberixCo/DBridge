@@ -65,6 +65,7 @@ type State struct {
 	Stale        bool   `json:"stale"`
 	Incomplete   bool   `json:"incomplete"`
 	OmittedCount int    `json:"omittedCount"`
+	PartialCount int    `json:"partialCount"`
 }
 
 // Status describes the selected repository and its index.
@@ -76,6 +77,7 @@ type Status struct {
 	Declarations int                       `json:"declarations"`
 	References   int                       `json:"references"`
 	Omissions    []codeintel.SkippedSource `json:"omissions"`
+	Partial      []string                  `json:"partial"` // Parsed with errors.
 	Failure      string                    `json:"failure,omitempty"`
 }
 
@@ -125,10 +127,11 @@ func (s *Session) view(ctx context.Context, id uint64, read func(*Repository, Sn
 			}
 			return errIndex
 		}
-		omitted := snapshot.Index.Counts().Omitted
+		counts := snapshot.Index.Counts()
 		return read(repository, snapshot, State{
 			RefreshedAt: snapshot.RefreshedAt.UTC().Format(time.RFC3339),
-			Stale:       snapshot.Stale, Incomplete: snapshot.Stale || omitted > 0, OmittedCount: omitted,
+			Stale:       snapshot.Stale, Incomplete: snapshot.Stale || counts.Omitted+counts.Partial > 0,
+			OmittedCount: counts.Omitted, PartialCount: counts.Partial,
 		})
 	})
 }
@@ -139,8 +142,10 @@ func (s *Session) Status(ctx context.Context, id uint64) (Status, error) {
 	err := s.view(ctx, id, func(repository *Repository, snapshot Snapshot, state State) error {
 		counts := snapshot.Index.Counts()
 		omissions := append([]codeintel.SkippedSource{}, snapshot.Index.SkippedSources()...)
+		partial := append([]string{}, snapshot.Index.Partial()...)
 		out = Status{
-			State: state, Root: repository.Path(), DurationMs: snapshot.Duration.Milliseconds(),
+			Partial: partial[:min(len(partial), maxOmissions)],
+			State:   state, Root: repository.Path(), DurationMs: snapshot.Duration.Milliseconds(),
 			Files: counts.Files, Declarations: counts.Declarations, References: counts.References,
 			Omissions: omissions[:min(len(omissions), maxOmissions)],
 		}

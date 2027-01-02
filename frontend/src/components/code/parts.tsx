@@ -41,12 +41,13 @@ export function QueryState<T>({ query }: { query: CodeQuery<T> }) {
 }
 
 /** What the snapshot behind an answer is worth. */
-export const SnapshotNotice: React.FC<{ state: { stale: boolean; incomplete: boolean; omittedCount: number } }> = ({ state }) => {
+export const SnapshotNotice: React.FC<{ state: { stale: boolean; incomplete: boolean; omittedCount: number; partialCount: number } }> = ({ state }) => {
   const { t } = useI18n();
   return (
     <>
       {state.stale && <Warning>{t.code.notice.stale}</Warning>}
       {state.omittedCount > 0 && <Warning>{t.code.notice.incomplete(state.omittedCount)}</Warning>}
+      {state.partialCount > 0 && <Warning>{t.code.notice.partial(state.partialCount)}</Warning>}
     </>
   );
 };

@@ -83,3 +83,34 @@ func TestBrowseListsAFolderAndItsDeclarations(t *testing.T) {
 		t.Fatalf("counts = %+v", counts)
 	}
 }
+
+func TestMisparsedFilesAreReportedAsPartial(t *testing.T) {
+	// Valid TSX that the embedded grammar misreads.
+	tsx := "function F() {\n" + strings.Repeat("  u<A>(c);\n", 5) + "  g(() => {\n    f((k) => k + 1);\n  });\n}\n"
+	files := fstest.MapFS{
+		"page.tsx": {Data: []byte(tsx)},
+		"ok.ts":    {Data: []byte("export function ok() {}\n")},
+	}
+	cache := NewRepositoryIndex(files)
+	for range 2 { // The mark survives a cached refresh.
+		index, err := cache.Refresh(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := index.Partial(); len(got) != 1 || got[0] != "page.tsx" || index.Counts().Partial != 1 {
+			t.Fatalf("partial = %v", got)
+		}
+		// It is not an omission: MCP replies stay as they were.
+		if len(index.SkippedSources()) != 0 {
+			t.Fatalf("omitted = %v", index.SkippedSources())
+		}
+		for _, entry := range index.List("") {
+			if entry.Partial != (entry.Path == "page.tsx") {
+				t.Fatalf("entry = %+v", entry)
+			}
+		}
+		for _, ref := range index.References("F") {
+			t.Fatalf("unexpected reference %+v", ref)
+		}
+	}
+}

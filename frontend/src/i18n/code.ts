@@ -32,11 +32,12 @@ export interface CodeStrings {
     references: string;
     omitted: string;
     omittedList: (shown: number, total: number) => string;
+    partialList: (shown: number, total: number) => string;
     stale: string;
     partial: string;
     complete: string;
   };
-  notice: { stale: string; incomplete: (omitted: number) => string };
+  notice: { stale: string; incomplete: (omitted: number) => string; partial: (files: number) => string };
   tabSearch: string;
   tabFiles: string;
   searchPlaceholder: string;
@@ -50,6 +51,7 @@ export interface CodeStrings {
   filesBelow: (n: number) => string;
   declarationCount: (n: number) => string;
   omittedFile: (reason: string) => string;
+  partialFile: string;
   noDeclarations: string;
   pickDeclaration: string;
   noSource: string;
@@ -103,6 +105,8 @@ export const codeEn: CodeStrings = {
     references: 'References',
     omitted: 'Omitted files',
     omittedList: (shown, total) => (shown < total ? `Omitted files (${shown} of ${total} listed)` : `Omitted files (${total})`),
+    partialList: (shown, total) =>
+      shown < total ? `Partially analyzed files (${shown} of ${total} listed)` : `Partially analyzed files (${total})`,
     stale: 'Out of date',
     partial: 'Partial index',
     complete: 'Up to date',
@@ -110,6 +114,7 @@ export const codeEn: CodeStrings = {
   notice: {
     stale: 'The last refresh failed. This is the last valid snapshot and may be out of date.',
     incomplete: (omitted) => `Analysis incomplete: ${omitted} file(s) were not analyzed.`,
+    partial: (files) => `Partial analysis: the parser could not read ${files} file(s) whole, so declarations or destinations may be missing.`,
   },
   tabSearch: 'Search',
   tabFiles: 'Files',
@@ -124,6 +129,7 @@ export const codeEn: CodeStrings = {
   filesBelow: (n) => `${n} file(s)`,
   declarationCount: (n) => `${n} declaration(s)`,
   omittedFile: (reason) => `not analyzed: ${reason}`,
+  partialFile: 'partial analysis',
   noDeclarations: 'No declarations in this file.',
   pickDeclaration: 'Select a declaration to see its code and relations.',
   noSource: 'The code is not available: the file changed or cannot be read. Refresh the index.',
@@ -177,6 +183,8 @@ export const codeEs: CodeStrings = {
     references: 'Referencias',
     omitted: 'Archivos omitidos',
     omittedList: (shown, total) => (shown < total ? `Archivos omitidos (${shown} de ${total} listados)` : `Archivos omitidos (${total})`),
+    partialList: (shown, total) =>
+      shown < total ? `Archivos con análisis parcial (${shown} de ${total} listados)` : `Archivos con análisis parcial (${total})`,
     stale: 'Desactualizado',
     partial: 'Índice parcial',
     complete: 'Al día',
@@ -184,6 +192,7 @@ export const codeEs: CodeStrings = {
   notice: {
     stale: 'El último refresco falló. Esta es la última instantánea válida y puede estar desactualizada.',
     incomplete: (omitted) => `Análisis incompleto: ${omitted} archivo(s) sin analizar.`,
+    partial: (files) => `Análisis parcial: el parser no pudo leer ${files} archivo(s) por completo; pueden faltar declaraciones o destinos.`,
   },
   tabSearch: 'Buscar',
   tabFiles: 'Archivos',
@@ -198,6 +207,7 @@ export const codeEs: CodeStrings = {
   filesBelow: (n) => `${n} archivo(s)`,
   declarationCount: (n) => `${n} declaración(es)`,
   omittedFile: (reason) => `sin analizar: ${reason}`,
+  partialFile: 'análisis parcial',
   noDeclarations: 'No hay declaraciones en este archivo.',
   pickDeclaration: 'Selecciona una declaración para ver su código y sus relaciones.',
   noSource: 'El código no está disponible: el archivo cambió o no se puede leer. Refresca el índice.',

@@ -56,6 +56,18 @@ export const StatusPanel: React.FC<Props> = ({ selectionId, root, generation, on
       </div>
       <QueryState query={query} />
       {status && <SnapshotNotice state={status} />}
+      {status && status.partial.length > 0 && (
+        <details>
+          <summary className="cursor-pointer text-fg-muted">{s.partialList(status.partial.length, status.partialCount)}</summary>
+          <ul className="mt-1 max-h-32 overflow-y-auto text-[11px] text-fg-muted select-text">
+            {status.partial.map((path) => (
+              <li key={path} className="break-all">
+                {path}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       {status && status.omissions.length > 0 && (
         <details>
           <summary className="cursor-pointer text-fg-muted">{s.omittedList(status.omissions.length, status.omittedCount)}</summary>

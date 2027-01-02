@@ -139,3 +139,13 @@ func TestExplorerDoesNotSwapHomonymsAfterAnEdit(t *testing.T) {
 		t.Fatalf("returned %q, %v", detail.Source, err)
 	}
 }
+
+func TestExplorerMarksPartialAnalysis(t *testing.T) {
+	ctx := context.Background()
+	s, id, _ := explorer(t, map[string]string{"broken.js": "function a() {}\nfunction (((\n"})
+	status, err := s.Status(ctx, id)
+	if err != nil || !status.Incomplete || status.PartialCount != 1 || status.OmittedCount != 0 ||
+		len(status.Partial) != 1 || status.Partial[0] != "broken.js" {
+		t.Fatalf("status = %+v, %v", status, err)
+	}
+}
