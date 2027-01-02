@@ -1,7 +1,7 @@
 # Local source index
 
-The index is an internal DBridge backend; it is not exposed by MCP yet. It
-extracts source positions, declarations and syntactic calls without running
+The index powers the optional [STDIO code tools](../../README.md#local-code-navigation-over-stdio).
+It extracts source positions, declarations and syntactic calls without running
 repository code or requiring language runtimes.
 
 | Language | Files | Extracted declarations |
@@ -33,3 +33,8 @@ Run the parser fixtures with
 `go test -tags gotreesitter_no_copyleft ./backend/codeintel`.
 Per-file parser limits, oversized sources and Oracle syntax errors are reported
 through `SkippedSources` without discarding healthy files.
+
+Each STDIO process keeps one in-memory cache for its approved worktree.
+Queries still walk and read supported files, so edits with unchanged size
+or timestamps are detected. Only changed or new files and previous omissions
+need parsing again; deleted files disappear from the refreshed results.

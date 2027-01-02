@@ -211,9 +211,32 @@ MCP operations default to a 30-second deadline; `--timeout` accepts positive dur
 
 After replacing the executable, restart it through **MCP: List Servers** and run **MCP: Reset Cached Tools**. Check that Copilot calls MCP tools instead of running Python in the terminal. VS Code controls trust and tool approvals. Optional `sandboxEnabled` support on macOS/Linux needs access rules compatible with `.oramcp`, wallets, the system credential store and Oracle hosts; validate those dependencies before enabling it. See the [official VS Code MCP configuration reference](https://code.visualstudio.com/docs/agents/reference/mcp-configuration).
 
+### Local code navigation over STDIO
+
+Add `--code-root` and your repository's absolute Git worktree path to the STDIO
+client arguments:
+
+```bash
+dbridge --mcp --code-root /absolute/path/to/repository
+```
+
+DBridge uses local Git at startup to validate the worktree root. This opt-in
+exposes `code_symbols` (declarations), `code_references`
+(syntactic occurrences), and `code_calls` (outgoing calls from a named routine).
+Each takes an exact `name` and an optional `limit` (1–100, default 25).
+For example, call `code_symbols` with `{"name":"Run","limit":10}`.
+
+The client cannot change the repository or supply a file path. Each query
+scans current working-tree files under the pinned root and reuses in-memory
+analysis for unchanged files. Results contain relative paths and positions,
+not source text or resolved call targets. The tool
+ignores symlinks, hidden paths, `vendor` and `node_modules`; it does not use
+Git's ignore rules. Tools are not enabled by default, in desktop HTTP, or in
+`--inspect` mode. See the [supported languages](backend/codeintel/README.md).
+
 ### Project Memory & Hardening Tools
 
-Every tool accepts an optional `project_path` (absolute path of the repository). It is **required over HTTP/SSE**, where the server cannot know the agent's working directory; over stdio it defaults to the process working directory. The `initialize` response includes instructions asking agents to call `hardening_get_rules` and `mem_context` at session start.
+The memory and hardening tools accept an optional `project_path` (absolute path of the repository). It is **required over HTTP/SSE**, where the server cannot know the agent's working directory; over stdio it defaults to the process working directory. The `initialize` response includes instructions asking agents to call `hardening_get_rules` and `mem_context` at session start.
 
 | Tool Name | Description | Parameters |
 | :--- | :--- | :--- |
