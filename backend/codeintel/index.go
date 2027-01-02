@@ -76,6 +76,7 @@ type Reference struct {
 	ps             *psUse
 	psModule       *psModule
 	psTarget       *Symbol
+	sqlTarget      *Symbol
 	hidden         bool // Module fact that is not a reported occurrence.
 }
 
@@ -109,6 +110,7 @@ type Index struct {
 	pyModules           map[string]*pyModule
 	shModules           map[string]*shModule
 	psModules           map[string]*psModule
+	sql                 sqlCatalog
 }
 
 // Build indexes supported regular files from repository. The filesystem must
@@ -159,8 +161,15 @@ func build(ctx context.Context, repository fs.FS, parserFor func(string) extract
 		if path.Ext(name) == ".go" && !entry.Type().IsRegular() && !strings.HasPrefix(entry.Name(), ".") {
 			index.golang.skip(name)
 		}
+		// An unread SQL file may declare or remove any name.
+		if isSQLSource(name) && !entry.Type().IsRegular() && !strings.HasPrefix(entry.Name(), ".") {
+			index.sql.off = true
+		}
 		parse := parserFor(name)
-		if parse == nil || !entry.Type().IsRegular() || strings.HasPrefix(entry.Name(), ".") {
+		// An SQL file with no parser, such as one ending in .SQL, still
+		// declares and removes names.
+		unparsed := parse == nil && isSQLSource(name)
+		if (parse == nil && !unparsed) || !entry.Type().IsRegular() || strings.HasPrefix(entry.Name(), ".") {
 			return nil
 		}
 		content, err := readSource(repository, name)
@@ -179,6 +188,16 @@ func build(ctx context.Context, repository fs.FS, parserFor func(string) extract
 		totalBytes += len(content)
 		if totalBytes > maxIndexBytes {
 			return fmt.Errorf("source index exceeds %d bytes", maxIndexBytes)
+		}
+		if isSQLSource(name) {
+			if len(content) > maxFileBytes {
+				index.sql.off = true
+			} else {
+				index.sql.add(name, content)
+			}
+		}
+		if unparsed {
+			return nil
 		}
 		if len(content) > maxFileBytes {
 			if path.Ext(name) == ".go" {
@@ -230,6 +249,13 @@ func build(ctx context.Context, repository fs.FS, parserFor func(string) extract
 				index.shModules[name] = ref.shModule
 				continue
 			}
+			if ref.Kind == sqlPostgresKind {
+				if index.sql.postgres == nil {
+					index.sql.postgres = make(map[string]bool)
+				}
+				index.sql.postgres[name] = true
+				continue
+			}
 			if ref.Kind == psModuleKind {
 				if index.psModules == nil {
 					index.psModules = make(map[string]*psModule)
@@ -263,6 +289,9 @@ func build(ctx context.Context, repository fs.FS, parserFor func(string) extract
 		return nil, err
 	}
 	if err := index.resolvePowerShell(ctx, files); err != nil {
+		return nil, err
+	}
+	if err := index.resolveSQL(ctx); err != nil {
 		return nil, err
 	}
 	index.references = slices.DeleteFunc(index.references, func(ref Reference) bool {

@@ -4,9 +4,9 @@ package codeintel
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/antlr4-go/antlr/v4"
 	oracle "github.com/bytebase/parser/plsql"
@@ -203,61 +203,24 @@ func oracleCall(node antlr.Tree) (antlr.ParserRuleContext, string) {
 	return nil, ""
 }
 
-// oracleSQLPrefix only routes obvious procedural .sql scripts. The SQL and
-// Oracle grammars, not this header check, produce all index data.
-func oracleSQLPrefix(source []byte) bool {
-	s := strings.TrimPrefix(string(source[:min(len(source), 4096)]), "\ufeff")
-	next := func() string {
-		for {
-			s = strings.TrimLeftFunc(s, unicode.IsSpace)
-			switch {
-			case strings.HasPrefix(s, "--"):
-				if i := strings.IndexByte(s, '\n'); i >= 0 {
-					s = s[i+1:]
-					continue
-				}
-				return ""
-			case strings.HasPrefix(s, "/*"):
-				if i := strings.Index(s[2:], "*/"); i >= 0 {
-					s = s[i+4:]
-					continue
-				}
-				return ""
-			}
-			i := 0
-			for i < len(s) && ((s[i] >= 'A' && s[i] <= 'Z') || (s[i] >= 'a' && s[i] <= 'z') || s[i] == '_') {
-				i++
-			}
-			word := strings.ToUpper(s[:i])
-			s = s[i:]
-			return word
-		}
-	}
-	switch next() {
-	case "DECLARE", "BEGIN":
-		return true
-	case "CREATE":
-		word := next()
-		if word == "OR" {
-			if next() != "REPLACE" {
-				return false
-			}
-			word = next()
-		}
-		if word == "EDITIONABLE" || word == "NONEDITIONABLE" {
-			word = next()
-		}
-		switch word {
-		case "PACKAGE", "PROCEDURE", "FUNCTION", "TRIGGER":
-			return true
-		}
-	}
-	return false
-}
-
 func extractSQL(path string, source []byte) ([]Symbol, []Reference, error) {
+	var rejected error
 	if oracleSQLPrefix(source) {
-		return extractOracle(path, source)
+		symbols, refs, err := extractOracle(path, source)
+		if !errors.Is(err, errParserSyntax) || !sqlPostgres(source) {
+			return symbols, refs, err
+		}
+		rejected = err
 	}
-	return extractTree(path, source, treeSQL)
+	symbols, refs, err := extractTree(path, source, treeSQL)
+	switch {
+	case err == nil:
+		symbols = append(symbols, sqlFunctionSymbols(path, source)...)
+		if rejected != nil {
+			refs = append(refs, Reference{Kind: sqlPostgresKind})
+		}
+	case rejected != nil && !errors.Is(err, errParserLimit):
+		return nil, nil, rejected
+	}
+	return symbols, refs, err
 }
