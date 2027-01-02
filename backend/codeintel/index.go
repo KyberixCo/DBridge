@@ -38,6 +38,7 @@ type Symbol struct {
 
 	key                declarationKey
 	eligible           bool
+	jsDefaultExport    bool
 	javaPublicType     bool
 	javaStaticScope    string
 	javaStaticMethod   bool

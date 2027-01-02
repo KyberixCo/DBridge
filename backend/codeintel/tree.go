@@ -212,11 +212,13 @@ func (t treeSource) declaration(n *ts.Node, dialect string) (kind string, routin
 		return "function", true
 	case "variable_declarator":
 		if dialect == "javascript" || dialect == "typescript" {
-			if value := t.field(n, "value"); value != nil {
-				switch value.Type(t.lang) {
-				case "arrow_function", "function_expression", "generator_function":
-					return "function", true
-				}
+			value := t.field(n, "value")
+			if dialect == "javascript" {
+				value = t.jsUngroupExpression(value)
+			}
+			switch t.kind(value) {
+			case "arrow_function", "function_expression", "generator_function":
+				return "function", true
 			}
 		}
 		return "variable", false

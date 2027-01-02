@@ -51,11 +51,24 @@ relative path, 1-based line and byte column, name, language and kind.
 - **JavaScript:** named imports (including aliases) from explicit relative
   `.js`, `.mjs` or `.jsx` paths to directly exported named functions, and
   their direct identifier calls when no possible shadowing is detected.
-  Direct identifier calls to top-level function declarations in the same
-  JavaScript file can also resolve without an import. Local resolution
-  abstains if it sees possible shadowing, escaped bindings, `with`, or `eval`.
-  Re-exports, package imports, CommonJS and dynamic member calls are not
-  resolved. The target identifies the static binding, not a guarantee of
+  Direct exports include top-level `export const` bindings initialized by
+  an arrow function or a function expression when the module proves a
+  unique binding without indirect exports. Single-expression parentheses
+  around a function initializer also work for local and exported bindings;
+  sequences and conditional expressions are not resolved. Attributed named imports keep
+  their syntactic references but have no resolved target. A relative
+  default import can resolve a uniquely declared named
+  `export default function`. Anonymous default functions and default
+  expressions have no target.
+  Direct identifier calls to top-level function declarations and local
+  `const` function bindings in the same JavaScript file can resolve without
+  an import. Mutable and nested variable bindings are not resolved. Local
+  resolution abstains on possible shadowing, escaped bindings, `with`, or `eval`.
+  Direct `api.send()` calls through `import * as api from "./module.js"`
+  can also resolve a unique directly exported named function when the
+  namespace binding is unambiguous and the import has no attributes.
+  Re-exports, package imports, CommonJS, and optional, computed or dynamic
+  namespace calls are not resolved. The target identifies the static binding, not a guarantee of
   the runtime function value.
 
 Unresolved references retain their source location and have no `target`.
