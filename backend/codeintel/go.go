@@ -81,7 +81,7 @@ func extractGo(name string, source []byte) ([]Symbol, []Reference, error) {
 			if d.Body != nil {
 				scan(d.Body, d.Name.Name)
 			}
-			if d.Recv == nil && d.Name.Name != "_" {
+			if d.Name.Name != "_" {
 				symbols[len(symbols)-1].goDecl.results = walker.returns[d.Type]
 			}
 		case *ast.GenDecl:

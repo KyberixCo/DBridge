@@ -31,7 +31,7 @@ type goDecl struct {
 	receiver string              // Receiver type name of a method, as written.
 	alias    string              // Aliased type name of an alias declaration.
 	fields   map[string]*goNamed // Field types of a struct, as written in file.
-	results  []*goNamed          // Result types of a function, as written in file.
+	results  []*goNamed          // Result types of a function or method, as written.
 }
 
 // goSnapshot is the cross-file state of one index.
@@ -224,29 +224,15 @@ func (i *Index) goTarget(use *goUse) (Symbol, bool) {
 	if file.broken {
 		return Symbol{}, false
 	}
-	name := use.name
-	if use.kind == goMethodUse {
-		name = use.owner
-	}
-	found, pkg, ok := i.goLookup(use, file, use.qualifier, name)
 	switch use.kind {
 	case goFuncUse:
+		found, _, ok := i.goLookup(use, file, use.qualifier, use.name)
 		return found, ok && found.Kind == "function"
 	case goTypeUse:
+		found, _, ok := i.goLookup(use, file, use.qualifier, use.name)
 		return found, ok && found.Kind == "type"
 	}
-	owner := found
-	if use.result > 0 {
-		if !ok || owner.Kind != "function" || use.result > len(owner.goDecl.results) {
-			return Symbol{}, false
-		}
-		named := owner.goDecl.results[use.result-1]
-		if named == nil {
-			return Symbol{}, false
-		}
-		// The result type is written in the file that declares the function.
-		owner, pkg, ok = i.goLookup(use, owner.goDecl.file, named.qualifier, named.name)
-	}
+	owner, pkg, ok := i.goTypeOf(use, use.receiver)
 	if use.fields != "" {
 		for field := range strings.SplitSeq(use.fields, ".") {
 			if !ok || owner.Kind != "type" {
@@ -270,6 +256,36 @@ func (i *Index) goTarget(use *goUse) (Symbol, bool) {
 	}
 	method, ok := i.goDeclared(use, pkg, owner.Name+"."+use.name)
 	return method, ok
+}
+
+// goTypeOf finds the declared type of a binding.
+func (i *Index) goTypeOf(use *goUse, named *goNamed) (Symbol, goPackage, bool) {
+	if named.result == 0 {
+		return i.goLookup(use, use.file, named.qualifier, named.name)
+	}
+	var function Symbol
+	var ok bool
+	if named.via == nil {
+		function, _, ok = i.goLookup(use, use.file, named.qualifier, named.name)
+		ok = ok && function.Kind == "function"
+	} else {
+		owner, pkg, found := i.goTypeOf(use, named.via)
+		// Another package calls only exported methods.
+		if !found || owner.Kind != "type" || !owner.goDecl.concrete ||
+			goScope(pkg.dir, pkg.pkg) != goScope(use.file.dir, use.file.pkg) && !token.IsExported(named.name) {
+			return Symbol{}, goPackage{}, false
+		}
+		function, ok = i.goDeclared(use, pkg, owner.Name+"."+named.name)
+	}
+	if !ok || named.result > len(function.goDecl.results) {
+		return Symbol{}, goPackage{}, false
+	}
+	result := function.goDecl.results[named.result-1]
+	if result == nil {
+		return Symbol{}, goPackage{}, false
+	}
+	// The result type is written in the file that declares the function.
+	return i.goLookup(use, function.goDecl.file, result.qualifier, result.name)
 }
 
 type goPackage struct{ dir, pkg string }

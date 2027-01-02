@@ -22,21 +22,26 @@ type goUse struct {
 	file      *goFile
 	from      string // Path of the occurrence.
 	kind      goUseKind
-	qualifier string // Import name; empty for the caller's own package.
-	owner     string // Receiver type of a method call.
-	fields    string // Dotted field names between the owner and the method.
-	result    int    // When set, owner is a function and this its result, from 1.
+	qualifier string   // Import name; empty for the caller's own package.
+	receiver  *goNamed // Binding whose type receives a method call.
+	fields    string   // Dotted field names between the receiver and the method.
 	name      string
 }
 
 // goNamed is a type written as a package-level name. A nil value is a binding
 // whose static type is unknown or unsupported.
-// With result set, name is instead the function whose result, counted from 1,
-// gives the type.
+// With result set, name is instead a function, or a method of via's type, whose
+// result, counted from 1, gives the type.
 type goNamed struct {
 	qualifier, name string
 	result          int
+	via             *goNamed
+	depth           int // Method results behind this binding.
 }
+
+// goResultDepth bounds the method results one binding may depend on, which keeps
+// a long chain of reassignments linear.
+const goResultDepth = 4
 
 // goPredeclared names never produce type occurrences.
 var goPredeclared = map[string]bool{
@@ -346,7 +351,8 @@ func (w *goScopes) structFields(spec *ast.TypeSpec, body *ast.StructType) {
 	}
 }
 
-// result names the n-th result of a call to a package-level function.
+// result names the n-th result of a call to a package-level function, or to a
+// method of a local variable with a known type.
 func (w *goScopes) result(x ast.Expr, n int) *goNamed {
 	call, ok := ast.Unparen(x).(*ast.CallExpr)
 	if !ok || w.file.dot {
@@ -359,8 +365,12 @@ func (w *goScopes) result(x ast.Expr, n int) *goNamed {
 		}
 	case *ast.SelectorExpr:
 		if q, ok := fun.X.(*ast.Ident); ok {
-			if _, bound := w.lookup(q.Name); !bound {
+			receiver, bound := w.lookup(q.Name)
+			if !bound {
 				return &goNamed{qualifier: q.Name, name: fun.Sel.Name, result: n}
+			}
+			if receiver != nil && receiver.depth < goResultDepth {
+				return &goNamed{name: fun.Sel.Name, result: n, via: receiver, depth: receiver.depth + 1}
 			}
 		}
 	}
@@ -423,11 +433,11 @@ func (w *goScopes) call(call *ast.CallExpr) {
 			if named, bound := w.lookup(q.Name); !bound {
 				use = &goUse{file: w.file, kind: goFuncUse, qualifier: q.Name, name: fun.Sel.Name}
 			} else if named != nil {
-				use = &goUse{file: w.file, kind: goMethodUse, qualifier: named.qualifier, owner: named.name, result: named.result, name: fun.Sel.Name}
+				use = &goUse{file: w.file, kind: goMethodUse, receiver: named, name: fun.Sel.Name}
 			}
 		} else if root, fields := goFieldChain(fun.X); root != "" {
 			if named, _ := w.lookup(root); named != nil {
-				use = &goUse{file: w.file, kind: goMethodUse, qualifier: named.qualifier, owner: named.name, result: named.result, fields: fields, name: fun.Sel.Name}
+				use = &goUse{file: w.file, kind: goMethodUse, receiver: named, fields: fields, name: fun.Sel.Name}
 			}
 		}
 	}
