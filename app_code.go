@@ -45,7 +45,8 @@ func (a *App) selectCodeRepository(pick func() (string, error)) (CodeRepositoryS
 		return a.CodeSelection(), errors.New("failed")
 	}
 	if path != "" {
-		if _, err := a.code.Select(context.Background(), path); err != nil {
+		_, err := a.code.Select(context.Background(), path)
+		if err != nil && !errors.Is(err, coderepo.ErrRepositoryChanged) {
 			code := "not_repository"
 			if strings.Contains(err.Error(), "home or filesystem root") {
 				code = "root_forbidden"

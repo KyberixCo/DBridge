@@ -18,16 +18,31 @@ type Session struct {
 	id      uint64
 	ctx     context.Context // Cancelled when running queries must stop.
 	cancel  context.CancelFunc
+
+	requested uint64                                             // Newest selection asked for; older ones are discarded.
+	open      func(context.Context, string) (*Repository, error) // Nil means Open.
 }
 
 // Select replaces the repository. A selection that fails keeps the previous one.
+// One superseded by a newer Select, Cancel or Close returns ErrRepositoryChanged.
 func (s *Session) Select(ctx context.Context, path string) (uint64, error) {
-	next, err := Open(ctx, path)
+	s.mu.Lock()
+	s.requested++
+	request, open := s.requested, s.open
+	s.mu.Unlock()
+	if open == nil {
+		open = Open
+	}
+	next, err := open(ctx, path)
 	if err != nil {
 		return 0, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if request != s.requested {
+		_ = next.Close()
+		return 0, ErrRepositoryChanged
+	}
 	s.replace(next)
 	return s.id, nil
 }
@@ -90,6 +105,7 @@ func (s *Session) Do(parent context.Context, id uint64, query func(context.Conte
 func (s *Session) Cancel() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.requested++
 	s.stop()
 }
 
@@ -97,5 +113,6 @@ func (s *Session) Cancel() {
 func (s *Session) Close() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.requested++
 	s.replace(nil)
 }

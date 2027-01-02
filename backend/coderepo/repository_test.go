@@ -164,3 +164,46 @@ func TestSessionCancelsAndInvalidatesRunningQueries(t *testing.T) {
 		})
 	}
 }
+
+func TestSessionDiscardsSupersededSelections(t *testing.T) {
+	a, b := gitRepo(t, nil), gitRepo(t, nil)
+	canonicalB, err := filepath.EvalSymlinks(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name      string
+		meanwhile func(*Session)
+		want      string
+	}{
+		{"newer selection", func(s *Session) { _, _ = s.Select(context.Background(), b) }, canonicalB},
+		{"close", func(s *Session) { s.Close() }, ""},
+		{"cancel", func(s *Session) { s.Cancel() }, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			started, release := make(chan struct{}), make(chan struct{})
+			s := Session{open: func(ctx context.Context, path string) (*Repository, error) {
+				if path == a {
+					close(started)
+					<-release
+				}
+				return Open(ctx, path)
+			}}
+			defer s.Close()
+			done := make(chan error, 1)
+			go func() {
+				_, err := s.Select(context.Background(), a)
+				done <- err
+			}()
+			<-started
+			tc.meanwhile(&s)
+			close(release)
+			if err := <-done; !errors.Is(err, ErrRepositoryChanged) {
+				t.Fatalf("superseded selection: %v", err)
+			}
+			if _, path, _ := s.Current(); path != tc.want {
+				t.Fatalf("selected %q, want %q", path, tc.want)
+			}
+		})
+	}
+}
